@@ -41,5 +41,12 @@ def test_unknown_operator_falls_back_to_the_operator_name(monkeypatch):
     assert out[0]["type"] == "Sentry"
 
 
+def test_operator_given_as_a_dict_is_still_typed(monkeypatch):
+    # newer replays nest operator as {"name": ...}; it must not crash the whole decode
+    monkeypatch.setattr(G, "placed_entities", lambda data, t_at: [(0xF0001234, 10.0, 1.0, 0.0, 5.0)])
+    out = G.decode_gadgets(b"", _positions(), (lambda off: 0.0), {"muteguy": {"name": "Mute"}})
+    assert len(out) == 1 and out[0]["type"] == "Jammer"
+
+
 def test_none_positions_returns_none():
     assert G.decode_gadgets(b"", None, (lambda off: 0.0), {}) is None

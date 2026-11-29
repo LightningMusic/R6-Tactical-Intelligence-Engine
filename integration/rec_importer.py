@@ -269,7 +269,7 @@ class RecImporter:
             self._log(f"  (drone data unavailable for {rec_file.name}: {e})")
         try:
             from integration.gadgets import decode_gadgets
-            op_of = {p["username"].lower(): (p.get("operator") or "") for p in round_obj.raw_player_stats}
+            op_of = {(p.get("username") or "").lower(): (p.get("operator") or "") for p in round_obj.raw_player_stats}
             gadgets = decode_gadgets(data, round_obj.positions, t_at, op_of)
             if gadgets is not None:
                 round_obj.positions["gadgets"] = gadgets

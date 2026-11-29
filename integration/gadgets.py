@@ -106,6 +106,9 @@ def decode_gadgets(data: bytes, positions: Optional[dict], t_at: Optional[Callab
             continue
         who = best[1]
         op = op_of.get(_norm(who)) or ""
+        if isinstance(op, dict):                       # newer replays nest operator as {"name": ...}
+            op = op.get("name") or ""
+        op = str(op)
         out.append({"t": round(t, 1), "x": round(x, 1), "y": round(y, 1), "z": round(z, 1),
                     "who": who, "op": op, "type": OP_GADGET.get(op.lower(), op or "gadget")})
     return sorted(out, key=lambda g: g["t"])
