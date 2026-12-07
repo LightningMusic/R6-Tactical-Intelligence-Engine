@@ -500,6 +500,150 @@ def trade_geometry_lines(tg: dict[str, dict[str, int]]) -> list[str]:
     return out
 
 
+COMMIT_M = 5.0                 # a body this close to the site-model centre, same floor, has reached the OBJECTIVE
+ATTACK_TEMPO_MIN_ROUNDS = 3    # fewer attack rounds than this is too small to say anything
+
+
+def _reached_objective(pts: list, cx: float, cy: float, cz: float, fl: list) -> Optional[float]:
+    """First round-second a path comes within COMMIT_M of the bomb-site centre on its floor, else None."""
+    from analysis.places import floor_of
+    cf = floor_of(fl, cz)[0] if fl else cz
+    for p in pts or []:
+        if math.hypot(p[1] - cx, p[2] - cy) <= COMMIT_M:
+            pf = floor_of(fl, p[3])[0] if fl else p[3]
+            if abs(pf - cf) < 0.1:
+                return p[0]
+    return None
+
+
+def attack_tempo(match: Any, ours: Optional[set[str]], positions: dict[int, dict],
+                 model: dict, fl: list, events: Optional[dict[int, dict]] = None) -> dict[str, Any]:
+    """On our ATTACK rounds: whether each of us got a body INTO the objective itself (within COMMIT_M of the
+    site-model centre, on its floor) and who was last in. Reaching the site AREA is not the same as committing
+    to the plant spot -- this measures the latter, the 'we worked the edge but never went in' pattern. With
+    `events`, also how many of the rounds we got a body in actually became a plant (entry -> conversion). Needs
+    the map's site model (places)."""
+    side = {int(r.round_number): (r.side or "").lower() for r in match.rounds}
+    site_of = {int(r.round_number): (r.site or "") for r in match.rounds}
+    att_rounds = committed = committed_planted = 0
+    per: dict[str, dict[str, Any]] = {}
+
+    def rec(n):
+        return per.setdefault(n, {"att": 0, "in": 0, "last": 0})
+
+    for rn, pos in sorted(positions.items()):
+        if side.get(rn) != "attack":
+            continue
+        s = model.get(site_of.get(rn)) if model else None
+        if not s:
+            continue
+        players = pos.get("players") or {}
+        mine = [n for n in players if ours is None or norm(n) in ours]
+        if not mine:
+            continue
+        att_rounds += 1
+        arrivals: dict[str, float] = {}
+        for n in mine:
+            rec(n)["att"] += 1
+            te = _reached_objective(players[n].get("pts") or [], s["x"], s["y"], s["z"], fl)
+            if te is not None:
+                rec(n)["in"] += 1
+                arrivals[n] = te
+        if arrivals:
+            committed += 1
+            ev = (events or {}).get(rn) or {}
+            if ev.get("bomb_planted") and ev.get("planted_by_us"):
+                committed_planted += 1
+            if len(mine) >= 2:                                  # who got in last, when more than one of us played
+                rec(max(arrivals, key=lambda k: arrivals[k]))["last"] += 1
+    return {"att_rounds": att_rounds, "committed": committed, "committed_planted": committed_planted,
+            "plant_known": events is not None, "per": per}
+
+
+def attack_tempo_lines(d: dict[str, Any], display: Optional[dict] = None) -> list[str]:
+    display = display or {}
+    ar = d.get("att_rounds") or 0
+    if ar < ATTACK_TEMPO_MIN_ROUNDS:
+        return []
+    out = [f"- A body reached the objective itself (within {COMMIT_M:.0f} m of the plant spot, not just the site "
+           f"area) in {d.get('committed', 0)} of {ar} attack round(s)."]
+    cm = d.get("committed", 0)
+    if d.get("plant_known") and cm >= 3 and (d.get("committed_planted") or 0) < cm:
+        out.append(f"  - Of those {cm}, it became a plant in {d.get('committed_planted', 0)} — getting a body in "
+                   f"isn't converting to a plant.")
+    per = d.get("per") or {}
+    rare = sorted(((r["in"], r["att"], display.get(norm(n), n)) for n, r in per.items() if r["att"] >= 3),
+                  key=lambda t: (t[0] / t[1], -t[1]))
+    for inn, att, nm in rare[:2]:
+        if inn / att <= 0.34:
+            out.append(f"  - {nm} got into the objective in only {inn} of {att} attack rounds.")
+    lasts = sorted(((r["last"], display.get(norm(n), n)) for n, r in per.items() if r["last"] >= 2), reverse=True)
+    if lasts:
+        out.append(f"  - Last of the group into the objective most often: {lasts[0][1]} ({lasts[0][0]} rounds).")
+    return out
+
+
+_ACTION_START = 45.0           # prep ends here; the action phase is what we judge movement over
+MOVE_HZ_DEFAULT = 4.0
+ANCHOR_ATTACK_PCT = 0.40       # body still at least this share of the action phase on attack
+MOVE_MIN_ATT_ROUNDS = 3
+MOVE_MIN_DEF_ROUNDS = 2
+
+
+def _stationary_frac(pts: list, hz: float) -> Optional[float]:
+    """Share of the ACTION phase a body wasn't moving, from sample density: a still body stops sending
+    position, so moving-time ~= samples / hz. None when too little of the round is covered to judge."""
+    s = [p for p in (pts or []) if p[0] >= _ACTION_START]
+    if len(s) < 4:
+        return None
+    span = s[-1][0] - s[0][0]
+    if span < 20:
+        return None
+    move = min(span, (len(s) - 1) / (hz or MOVE_HZ_DEFAULT))
+    return max(0.0, 1.0 - move / span)
+
+
+def movement_profile(match: Any, ours: Optional[set[str]], positions: dict[int, dict]) -> dict[str, dict[str, list]]:
+    """Per player, the action-phase stationary share each round, split attack vs defense. On attack a high
+    share means playing it like an anchor (holding / in the drone) instead of translating into space. Uses
+    only the body paths -- no site model needed."""
+    side = {int(r.round_number): (r.side or "").lower() for r in match.rounds}
+    acc: dict[str, dict[str, list]] = {}
+    for rn, pos in positions.items():
+        sd = side.get(int(rn))
+        if sd not in ("attack", "defense"):
+            continue
+        hz = pos.get("hz") or MOVE_HZ_DEFAULT
+        for n, pl in (pos.get("players") or {}).items():
+            if ours is not None and norm(n) not in ours:
+                continue
+            f = _stationary_frac(pl.get("pts") or [], hz)
+            if f is not None:
+                acc.setdefault(n, {"attack": [], "defense": []})[sd].append(f)
+    return acc
+
+
+def movement_profile_lines(acc: dict[str, dict[str, list]], display: Optional[dict] = None) -> list[str]:
+    display = display or {}
+    flagged = []
+    for n, d in acc.items():
+        a = d.get("attack") or []
+        dv = d.get("defense") or []
+        if len(a) < MOVE_MIN_ATT_ROUNDS or len(dv) < MOVE_MIN_DEF_ROUNDS:
+            continue
+        am, dm = statistics.median(a), statistics.median(dv)
+        if am >= ANCHOR_ATTACK_PCT and am >= dm - 0.03:     # as still on attack as on defense = an anchor's profile
+            flagged.append((am, dm, len(a), display.get(norm(n), n)))
+    flagged.sort(reverse=True)
+    out = []
+    for am, dm, na, nm in flagged[:3]:
+        rel = (f"even more than on defense ({dm:.0%})" if am >= dm + 0.08
+               else f"about as much as on defense ({dm:.0%})")
+        out.append(f"- {nm}'s body was still {am:.0%} of the action phase on attack ({na} rounds), {rel} — "
+                   f"an anchor's movement on attack, not translating into space.")
+    return out
+
+
 def death_places(match: Any, ours: Optional[set[str]], positions: dict[int, dict], model: dict, fl: list,
                  rooms: Optional[list] = None) -> list[str]:
     """Where our players died, as places ('2F Security Room', or '2F at Armory Lockers / Archives' when
@@ -1460,6 +1604,7 @@ def build_match_facts(match: Any, ours: Optional[set[str]], events: dict[int, di
     gaps.sort(key=lambda g: (g[2] / g[3], -g[3]))
 
     pos_lines: list[str] = []
+    attack_tempo_out: list[str] = []
     if positions and ours:
         try:
             walk = places[2] if places and len(places) > 2 else None
@@ -1475,6 +1620,10 @@ def build_match_facts(match: Any, ours: Optional[set[str]], events: dict[int, di
                 _lost, _won = opening_places(match, ours, events, positions, places[0], places[1], rooms)
                 pos_lines += opening_place_lines(_lost, _won)
             pos_lines += _rd.droned_pick_lines(_rd.droned_picks(match, ours, events, positions))
+            pos_lines += movement_profile_lines(movement_profile(match, ours, positions), display)
+            if places and places[0]:
+                attack_tempo_out = attack_tempo_lines(
+                    attack_tempo(match, ours, positions, places[0], places[1], events), display)
         except Exception:                                  # a nicety: never a reason to lose the debrief
             pos_lines = []
     wall_lines: list[str] = []
@@ -1487,6 +1636,7 @@ def build_match_facts(match: Any, ours: Optional[set[str]], events: dict[int, di
 
     return {
         "positioning_lines": pos_lines,
+        "attack_tempo_lines": attack_tempo_out,
         "callout_lines": callout_coverage_lines(match, timeline),
         "setup_lines": wall_lines,
         "ours": ours,
@@ -1522,7 +1672,8 @@ def section_body(text: str, header: str) -> str:
 def assemble_report(model_text: str, facts: dict[str, Any], focus: str) -> str:
     """The final debrief: the model writes the summary and the comms paragraph; everything that
     is counted or judged comes from code, in a fixed order."""
-    objective = "\n".join((facts.get("objective_lines") or []) + (facts.get("plant_timing_lines") or []))
+    objective = "\n".join((facts.get("objective_lines") or []) + (facts.get("plant_timing_lines") or [])
+                          + (facts.get("attack_tempo_lines") or []))
     utility = []
     if facts.get("utility", {}).get("measured"):
         utility += facts.get("utility_lines") or []
