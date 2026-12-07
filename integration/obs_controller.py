@@ -242,11 +242,16 @@ class OBSController:
         _clear_obs_crash_sentinel()
         try:
             subprocess.Popen(
+                # --portable: force portable mode so the stick's OBS keeps its config/profiles/scenes in
+                # <OBS>/config on the USB and NEVER reads or writes %APPDATA%\obs-studio. Without this the
+                # stick's OBS shares the machine's installed-OBS config and clobbers it (the whole reason this
+                # is meant to be USB-centralised). Belt-and-suspenders with the portable_mode.txt marker on the
+                # stick, so a hand-launch is portable too.
                 # --disable-shutdown-check: kept because it still suppresses the "Safe Mode?" dialog on OBS
                 # versions that honour it (harmlessly ignored on those that don't -- see _clear_obs_crash_sentinel).
                 # --disable-missing-files-check likewise suppresses the "some sources are missing" prompt on a
                 # fresh profile.
-                [str(OBS_EXE_PATH), "--disable-shutdown-check", "--disable-missing-files-check"],
+                [str(OBS_EXE_PATH), "--portable", "--disable-shutdown-check", "--disable-missing-files-check"],
                 cwd=str(OBS_EXE_PATH.parent),
                 # no CREATE_NO_WINDOW — let it show
             )
