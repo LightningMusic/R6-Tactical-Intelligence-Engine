@@ -154,8 +154,9 @@ Foundation_V5 §14 runs through ~Oct 14 (fast transcription, `/solo`). Since the
   - `c097876` + `0fdf637` — **OBS is now USB-centralised**: the stick's OBS runs `--portable --multi`
     with `portable_mode.txt` markers (never touches an installed OBS's `%APPDATA%` config), the app
     counts only the stick's exe as "ours" and connects to the stick's own obs-websocket (port **4466**,
-    config in `G:\OBS-Studio\config\...`), not a machine's installed OBS. Needs a rebuild+deploy to
-    reach the stick exe (the markers already make config-isolation live under the old exe).
+    config in `G:\OBS-Studio\config\...`), not a machine's installed OBS. Rebuilt + deployed to the
+    stick 2026-12-07; unverified in a real practice session yet (first Start Session on the practice
+    PC is the test — look for "OBS connected").
 
 ## 9. References
 
