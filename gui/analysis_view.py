@@ -1,9 +1,11 @@
+from pathlib import Path
+
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QComboBox,
     QPushButton, QTableWidget, QTableWidgetItem, QMessageBox,
     QHeaderView, QTabWidget, QTextEdit, QSplitter, QInputDialog,
     QDialog, QDialogButtonBox, QFormLayout, QLineEdit,
-    QScrollArea, QFrame
+    QScrollArea, QFrame, QApplication
 )
 from PySide6.QtCore import Qt
 
@@ -146,10 +148,216 @@ class AnalysisView(QWidget):
         inspector_widget = self._build_inspector_tab()
         self._tabs.addTab(inspector_widget, "🔍 Data Inspector")
 
+        # Tab 5: Film Room — jump into the game VOD at each round / death
+        self._tabs.addTab(self._build_film_room_tab(), "🎬 Film Room")
+
         layout.addWidget(self._tabs)
 
         scroll.setWidget(content)
         outer.addWidget(scroll)
+
+    # =====================================================
+    # FILM ROOM TAB  (jump into the game VOD at each moment)
+    # =====================================================
+
+    def _build_film_room_tab(self) -> QWidget:
+        w = QWidget()
+        layout = QVBoxLayout(w)
+        layout.setContentsMargins(0, 8, 0, 0)
+        layout.setSpacing(8)
+
+        info = QLabel(
+            "Jump into your POV recording at the moment the data flags — round starts, every death on "
+            "the team, your kills, plants. Needs this match's game VOD in the recordings folder. Install "
+            "VLC or mpv for one-click seeking; otherwise the video opens and the time is copied to scrub to. "
+            "A ~ marks an estimated time (this match predates per-round timestamps — the in-game clock helps)."
+        )
+        info.setWordWrap(True)
+        info.setStyleSheet("color: #888; font-size: 11px;")
+        layout.addWidget(info)
+
+        self._film_status = QLabel("")
+        self._film_status.setWordWrap(True)
+        self._film_status.setStyleSheet("color: #aaa; font-size: 11px; padding: 2px 0;")
+        layout.addWidget(self._film_status)
+
+        self._film_table = QTableWidget(0, 5)
+        self._film_table.setHorizontalHeaderLabels(["Round", "Clock", "Moment", "VOD time", ""])
+        hh = self._film_table.horizontalHeader()
+        hh.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
+        hh.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
+        hh.setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
+        hh.setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
+        hh.setSectionResizeMode(4, QHeaderView.ResizeMode.ResizeToContents)
+        self._film_table.setAlternatingRowColors(True)
+        self._film_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self._film_table.verticalHeader().setVisible(False)
+        layout.addWidget(self._film_table)
+        self._film_vod_dir = None
+        return w
+
+    _KIND_LABEL = {"round": "▸ Round", "your_death": "✖ Death", "your_kill": "◎ Kill",
+                   "plant": "⬣ Plant", "defuse": "⬣ Defuse"}
+    _KIND_COLOR = {"your_death": Qt.GlobalColor.red, "your_kill": Qt.GlobalColor.green,
+                   "plant": Qt.GlobalColor.darkYellow, "defuse": Qt.GlobalColor.darkYellow}
+
+    def _load_film_room(self, match_id, repo=None, recordings_dir=None) -> None:
+        tbl = self._film_table
+        tbl.setRowCount(0)
+        self._film_status.setText("")
+        if match_id is None:
+            return
+        try:
+            from analysis.vod_index import build_vod_index
+            if repo is None:
+                from database.repositories import Repository
+                repo = Repository()
+            if recordings_dir is None:
+                from app.config import RECORDINGS_DIR
+                recordings_dir = RECORDINGS_DIR
+
+            match = repo.get_match_full(match_id)
+            if match is None:
+                return
+            events = self._load_round_events(repo, match_id)
+            round_times = self._load_round_times(repo, match_id)
+            ours, display = self._resolve_film_ours(repo, match_id, match, events)
+
+            self._film_vod_dir = str(recordings_dir)
+            idx = build_vod_index(match, round_times, Path(recordings_dir),
+                                  events=events, ours=ours, display=display)
+            if not idx["found"]:
+                self._film_status.setText(
+                    f"No game VOD for this match: {idx['reason']}. Record your gameplay (R6_Game scene) "
+                    "and keep it in the recordings folder to use the Film Room."
+                )
+                return
+
+            vids = ", ".join(idx["video"]) or "—"
+            note = "   ·   ~ = estimated time" if idx["approx_any"] else ""
+            self._film_status.setText(f"VOD: {vids}{note}")
+
+            for mo in idx["moments"]:
+                row = tbl.rowCount()
+                tbl.insertRow(row)
+                tbl.setItem(row, 0, QTableWidgetItem(f"R{mo['round']}"))
+                tbl.setItem(row, 1, QTableWidgetItem(mo.get("clock") or ""))
+                kind_label = self._KIND_LABEL.get(mo["kind"], mo["kind"])
+                moment_item = QTableWidgetItem(f"{kind_label}  {mo['label']}")
+                color = self._KIND_COLOR.get(mo["kind"])
+                if color is not None:
+                    moment_item.setForeground(color)
+                tbl.setItem(row, 2, moment_item)
+                vod_text = ("~ " if mo["approx"] else "") + mo["offset_hms"]
+                tbl.setItem(row, 3, QTableWidgetItem(vod_text))
+
+                btn = QPushButton("▶ Watch")
+                btn.setMaximumWidth(90)
+                btn.clicked.connect(self._film_watcher(mo["file"], mo["offset_sec"]))
+                tbl.setCellWidget(row, 4, btn)
+        except Exception as e:
+            self._film_status.setText(f"Film Room error: {e}")
+
+    def _film_watcher(self, file_name: str, offset_sec: float):
+        """A fresh click handler per row (closure over this row's file + offset)."""
+        def _go():
+            self._watch_moment(file_name, offset_sec)
+        return _go
+
+    def _watch_moment(self, file_name: str, offset_sec: float) -> None:
+        from integration.vod_player import open_vod_at
+        if not self._film_vod_dir:
+            return
+        res = open_vod_at(Path(self._film_vod_dir), file_name, offset_sec)
+        if not res["opened"]:
+            self._film_status.setText(f"Couldn't open the VOD: {res.get('error')}")
+            return
+        name = Path(res["path"]).name if res.get("path") else file_name
+        if res["seeked"]:
+            self._film_status.setText(f"▶ {name} at {res['offset_hms']} ({res['player']}).")
+        else:
+            try:
+                QApplication.clipboard().setText(res["offset_hms"])
+                copied = " (copied)"
+            except Exception:
+                copied = ""
+            self._film_status.setText(
+                f"▶ Opened {name} — scrub to {res['offset_hms']}{copied}. Install VLC/mpv for auto-seek."
+            )
+
+    def _load_round_events(self, repo, match_id: int) -> dict:
+        import json
+        out: dict[int, dict] = {}
+        try:
+            with repo.db.get_connection() as conn:
+                rows = conn.execute(
+                    """SELECT metric_name, metric_text FROM derived_metrics
+                       WHERE match_id = ? AND metric_name LIKE 'round_%_events'
+                         AND metric_text IS NOT NULL""",
+                    (match_id,),
+                ).fetchall()
+            for r in rows:
+                try:
+                    n = int(str(r["metric_name"]).split("_")[1])
+                    out[n] = json.loads(r["metric_text"])
+                except (ValueError, IndexError, TypeError):
+                    continue
+        except Exception:
+            pass
+        return out
+
+    def _load_round_times(self, repo, match_id: int) -> dict:
+        import json
+        try:
+            with repo.db.get_connection() as conn:
+                row = conn.execute(
+                    "SELECT metric_text FROM derived_metrics WHERE match_id = ? AND metric_name = 'round_times'",
+                    (match_id,),
+                ).fetchone()
+            if row and row[0]:
+                return {int(k): v for k, v in json.loads(row[0]).items()}
+        except Exception:
+            pass
+        return {}
+
+    def _resolve_film_ours(self, repo, match_id: int, match, events: dict):
+        """(ours, display): normalized usernames on our team, and username->shown-name for them. From the
+        stored our_players metric where present, then by resolving every event username to a team member,
+        so the Film Room still filters correctly on matches that never had AI analysis run."""
+        import json
+        ours: set[str] = set()
+        display: dict[str, str] = {}
+
+        try:
+            with repo.db.get_connection() as conn:
+                row = conn.execute(
+                    "SELECT metric_text FROM derived_metrics WHERE match_id = ? AND metric_name = 'our_players'",
+                    (match_id,),
+                ).fetchone()
+            if row and row[0]:
+                for u in json.loads(row[0]):
+                    ours.add(str(u).strip().lower())
+        except Exception:
+            pass
+
+        usernames: set[str] = set()
+        for ev in events.values():
+            for k in (ev or {}).get("kills") or []:
+                for who in (k.get("killer"), k.get("victim")):
+                    if who:
+                        usernames.add(str(who))
+            for who in ((ev or {}).get("player_derived") or {}):
+                usernames.add(str(who))
+        for u in usernames:
+            try:
+                p = repo.resolve_player_by_username(u)
+            except Exception:
+                p = None
+            if p is not None and getattr(p, "is_team_member", False):
+                ours.add(u.strip().lower())
+                display[u.strip().lower()] = p.name
+
+        return (ours or None), display
 
     # =====================================================
     # DATA INSPECTOR TAB
@@ -410,6 +618,7 @@ class AnalysisView(QWidget):
                 self.match_dropdown.setCurrentIndex(target_index)
                 self._load_rounds_tab(matches[target_index].match_id)
                 self._refresh_inspector()
+                self._load_film_room(matches[target_index].match_id)
 
         except Exception as e:
             QMessageBox.critical(self, "Error", str(e))
@@ -420,6 +629,7 @@ class AnalysisView(QWidget):
             self._load_rounds_tab(match_id)
             self._update_summary_bar(match_id)
             self._refresh_inspector()
+            self._load_film_room(match_id)
 
     # =====================================================
     # RUN ANALYSIS
