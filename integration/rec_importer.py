@@ -112,6 +112,10 @@ class RecImporter:
                 # round, so the match score is the LAST round's. Taking the
                 # first file's (as this used to) made every match 1-0 or 0-1.
                 ts = meta.get("timestamp")
+                # Keep each round's own wall-clock start on the round, so it can be persisted and
+                # later used to place the round inside the game VOD (analysis/vod_index.py). The
+                # match's single datetime only anchors round 1; later rounds need their own stamp.
+                round_obj.timestamp = str(ts) if ts else None
                 if ts:
                     round_timestamps.append(str(ts))
                 if ts and (played_at is None or str(ts) < played_at):

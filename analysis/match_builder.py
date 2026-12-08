@@ -157,6 +157,29 @@ def build_matches_from_import_results(
                     except Exception as pos_err:
                         log(f"    Could not save positions for R{round_obj.round_number}: {pos_err}")
 
+            # Per-round wall-clock starts, so the game VOD can be cued to each round/death later
+            # (analysis/vod_index.py). One metric per match: {round_number: local-ISO}.
+            round_times = {
+                int(ro.round_number): getattr(ro, "timestamp", None)
+                for ro in result.rounds if getattr(ro, "timestamp", None)
+            }
+            if round_times:
+                try:
+                    with repo.db.get_connection() as conn:
+                        conn.execute(
+                            "DELETE FROM derived_metrics WHERE match_id = ? AND metric_name = 'round_times'",
+                            (match_id,),
+                        )
+                        conn.execute(
+                            """INSERT INTO derived_metrics
+                               (match_id, metric_name, metric_value, is_ai_generated, metric_text)
+                               VALUES (?, 'round_times', 0, 0, ?)""",
+                            (match_id, json.dumps(round_times)),
+                        )
+                        conn.commit()
+                except Exception as rt_err:
+                    log(f"    Could not save round times: {rt_err}")
+
             log(
                 f"  ✓ Created match {match_id}: {map_name} "
                 f"({len(result.rounds)} rounds, "

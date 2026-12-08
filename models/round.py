@@ -38,6 +38,10 @@ class Round:
     # Every player's path through the round (integration.positions.decode_round), when the replay has it
     positions: Optional[dict] = field(default=None)
 
+    # This round's own wall-clock start (replay 'timestamp', local-time ISO), used to place the
+    # round inside the game VOD. Import pipeline only — persisted as the round_times derived metric.
+    timestamp: Optional[str] = field(default=None)
+
     # ----------------------------------
     # Validation Layer
     # ----------------------------------
