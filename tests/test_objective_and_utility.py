@@ -438,7 +438,7 @@ def importer():
 
 def test_gadget_usage_is_attached_per_player_and_zero_means_no_countable_gadget(monkeypatch, tmp_path):
     from integration import replay_utility as ru
-    monkeypatch.setattr(ru, "analyze_rec_full", lambda path, roles: (
+    monkeypatch.setattr(ru, "analyze_rec_full", lambda path, roles, data=None: (
         {"Zed": ru.GadgetUse(start=3, used=2, series=[3, 2, 1])}, {"Zed": ru.GadgetUse(start=2, used=1, series=[2, 1])}, []))
     rd = importer_round(["Zed", "Warden_Guy"])
     importer()._attach_gadget_usage(tmp_path / "r.rec", rd)
@@ -452,7 +452,7 @@ def test_gadget_usage_is_attached_per_player_and_zero_means_no_countable_gadget(
 
 def test_plant_attempts_are_attached_with_the_operator_each_player_was_on(monkeypatch, tmp_path):
     from integration import replay_utility as ru
-    monkeypatch.setattr(ru, "analyze_rec_full", lambda path, roles: ({}, {}, [
+    monkeypatch.setattr(ru, "analyze_rec_full", lambda path, roles, data=None: ({}, {}, [
         ru.ObjectiveAttempt("plant", False, "Zed", "clear", 3.66, 100),
         ru.ObjectiveAttempt("plant", True, "Amy", "likely", 0.003, 900)]))
     rd = importer_round(["Zed", "Amy"], {"Zed": "Thermite", "Amy": "Montagne"})
@@ -466,9 +466,36 @@ def test_plant_attempts_are_attached_with_the_operator_each_player_was_on(monkey
 
 def test_an_unreadable_replay_adds_nothing(monkeypatch, tmp_path):
     from integration import replay_utility as ru
-    monkeypatch.setattr(ru, "analyze_rec_full", lambda path, roles: ({}, {}, None))
+    monkeypatch.setattr(ru, "analyze_rec_full", lambda path, roles, data=None: ({}, {}, None))
     rd = importer_round(["Zed"])
     importer()._attach_gadget_usage(tmp_path / "r.rec", rd)
     assert rd.raw_player_stats == [{"username": "Zed", "side": "attack", "operator": ""}]
     ev = rd.round_events
     assert not (ev.utility_tracked or ev.secondary_tracked or ev.objective_tracked or ev.player_derived)
+
+
+# ── single-pass import: the replay body is decompressed once and reused, not read again per reader ──
+
+def test_analyze_rec_full_reuses_a_provided_body_and_does_not_read_again(monkeypatch, tmp_path):
+    from integration import replay_utility as ru
+    def boom(_p):
+        raise AssertionError("read_rec must not be called when a decompressed body is provided")
+    monkeypatch.setattr(ru, "read_rec", boom)
+    # Garbage body: the sub-readers simply find nothing (empties), but nothing re-reads the .rec.
+    usage, secondary, attempts = ru.analyze_rec_full(tmp_path / "r.rec", {"Zed": "attack"}, data=b"garbage body")
+    assert usage == {} and secondary == {}
+
+
+def test_attach_positions_reuses_the_shared_body(monkeypatch, tmp_path):
+    from integration import replay_utility as ru, positions as pos
+    def boom(_p):
+        raise AssertionError("read_rec must not be called when a shared body is provided")
+    monkeypatch.setattr(ru, "read_rec", boom)
+    seen = {}
+    def fake_decode(data, raw, hz=2.0):
+        seen["data"] = data
+        return {"players": {}}, None
+    monkeypatch.setattr(pos, "decode_round_timed", fake_decode)
+    rd = importer_round(["Zed"])
+    importer()._attach_positions(tmp_path / "r.rec", {"players": []}, rd, data=b"SHARED-BODY")
+    assert seen["data"] == b"SHARED-BODY"

@@ -343,16 +343,18 @@ def objective_attempts(data: bytes, roles: dict[str, str]) -> list[ObjectiveAtte
     return out
 
 
-def analyze_rec_full(path: Path, roles: dict[str, str]
+def analyze_rec_full(path: Path, roles: dict[str, str], data: Optional[bytes] = None
                      ) -> tuple[dict[str, GadgetUse], dict[str, GadgetUse], Optional[list[ObjectiveAttempt]]]:
     """One read of the replay for everything: (operator gadgets, secondary gadgets, plant/defuse
     attempts). Never raises; a part that can't be read comes back empty ({} / None) so 'not measured'
-    is never shown as 'did nothing'."""
-    try:
-        data = read_rec(path)
-    except Exception as e:                                   # noqa: BLE001 - optional enrichment
-        print(f"[ReplayUtility] could not read {Path(path).name}: {type(e).__name__}: {str(e)[:80]}")
-        return {}, {}, None
+    is never shown as 'did nothing'. `data` lets the caller pass the already-decompressed replay body
+    (one read_rec), so a single import doesn't zstd-decompress the same .rec twice (gadgets + positions)."""
+    if data is None:
+        try:
+            data = read_rec(path)
+        except Exception as e:                               # noqa: BLE001 - optional enrichment
+            print(f"[ReplayUtility] could not read {Path(path).name}: {type(e).__name__}: {str(e)[:80]}")
+            return {}, {}, None
     if not data:
         # No readable state stream at all: that is "unknown", not "nobody planted".
         print(f"[ReplayUtility] {Path(path).name} has no readable state stream")
