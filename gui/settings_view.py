@@ -498,9 +498,9 @@ class SettingsView(QWidget):
         layout.setSpacing(16)
 
         info = QLabel(
-            "Configure Twitch streaming settings.\n"
-            "Set your stream key in OBS: Settings → Stream → Service: Twitch → Stream Key.\n"
-            "Use '📡 Start Stream' in the Recording tab to go live."
+            "Configure Twitch streaming. Paste your stream key here — it's saved on the stick and the "
+            "app sends it to OBS for you, so there's no need to open OBS's own Settings → Stream page.\n"
+            "Then use '📡 Start Stream' in the Recording tab to go live."
         )
         info.setWordWrap(True)
         info.setStyleSheet("color: #aaa; font-size: 11px;")
@@ -508,6 +508,11 @@ class SettingsView(QWidget):
 
         stream_group = QGroupBox("Twitch Stream Settings")
         form = QFormLayout(stream_group)
+
+        self._twitch_key_edit = QLineEdit()
+        self._twitch_key_edit.setEchoMode(QLineEdit.EchoMode.Password)
+        self._twitch_key_edit.setPlaceholderText("Twitch → Dashboard → Settings → Stream → Primary Stream key")
+        form.addRow("Stream Key:", self._twitch_key_edit)
 
         self._twitch_channel_edit = QLineEdit()
         self._twitch_channel_edit.setPlaceholderText("Your Twitch channel name (e.g. shroud)")
@@ -1200,6 +1205,7 @@ class SettingsView(QWidget):
     # =========================================================
 
     def _load_twitch_settings(self) -> None:
+        self._twitch_key_edit.setText(str(settings.get("twitch_stream_key") or ""))
         self._twitch_channel_edit.setText(str(settings.get("twitch_channel") or ""))
         self._twitch_title_edit.setText(str(settings.get("twitch_title") or ""))
         self._twitch_auto_start_cb.setChecked(bool(settings.get("twitch_auto_start")))
@@ -1207,13 +1213,15 @@ class SettingsView(QWidget):
 
     def _save_twitch(self) -> None:
         settings.set_many({
+            "twitch_stream_key": self._twitch_key_edit.text().strip(),
             "twitch_channel":    self._twitch_channel_edit.text().strip(),
             "twitch_title":      self._twitch_title_edit.text().strip(),
             "twitch_auto_start": self._twitch_auto_start_cb.isChecked(),
             "twitch_auto_stop":  self._twitch_auto_stop_cb.isChecked(),
         })
         settings.save()
-        QMessageBox.information(self, "Saved", "Twitch settings saved.")
+        QMessageBox.information(self, "Saved",
+                                "Twitch settings saved. The stream key will be sent to OBS on Start Stream.")
 
     # =========================================================
     # REMOTE SYNC — load / save / test connection
