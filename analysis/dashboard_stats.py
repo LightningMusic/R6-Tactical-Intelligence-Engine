@@ -68,6 +68,8 @@ def build_dashboard(matches: list, team_ids: set[int], roster: list[tuple[int, s
         "recent": _recent(matches[-12:][::-1]),
         "maps": _maps(decided),
         "operators": _operators(decided),
+        "trends": _trends(decided),
+        "opponents": _opponents(decided),
         **_players(decided, team_ids, roster),
     }
 
@@ -112,6 +114,67 @@ def _maps(decided: list) -> list[dict]:
         } for name, d in data.items()),
         key=lambda x: (-x["played"], x["map"]),
     )
+
+
+def _side_breakdown(group: list) -> dict:
+    """Win rate overall / per round / per side for a group of (match, result, derived)."""
+    w = sum(1 for _, r, _ in group if r == "win")
+    rw = rt = aw = at_ = dw = dt = 0
+    for m, _, _ in group:
+        for r in m.rounds:
+            if r.outcome not in ("win", "loss"):
+                continue
+            rt += 1; rw += r.outcome == "win"
+            if r.side == "attack":
+                at_ += 1; aw += r.outcome == "win"
+            elif r.side == "defense":
+                dt += 1; dw += r.outcome == "win"
+    return {"matches": len(group), "win_rate": _rate(w, len(group)), "round_rate": _rate(rw, rt),
+            "atk_rate": _rate(aw, at_), "def_rate": _rate(dw, dt)}
+
+
+def _trends(decided: list) -> Optional[dict]:
+    """How the team is trending: the most recent third of decided matches vs everything before it, on win
+    rate, round win rate, and each side. None until there are enough matches to split meaningfully, so a
+    thin history doesn't read as a 'trend'. The caller shows the deltas ('attack win rate is sliding')."""
+    if len(decided) < 6:
+        return None
+    ordered = sorted(decided, key=lambda t: (t[0].datetime_played or "", t[0].match_id or 0))
+    split = max(2, len(ordered) // 3)
+    earlier, recent = ordered[:-split], ordered[-split:]
+    e, r = _side_breakdown(earlier), _side_breakdown(recent)
+
+    def delta(a: Optional[float], b: Optional[float]) -> Optional[float]:
+        return (b - a) if (a is not None and b is not None) else None
+
+    return {
+        "earlier": e, "recent": r,
+        "delta_win": delta(e["win_rate"], r["win_rate"]),
+        "delta_round": delta(e["round_rate"], r["round_rate"]),
+        "delta_atk": delta(e["atk_rate"], r["atk_rate"]),
+        "delta_def": delta(e["def_rate"], r["def_rate"]),
+    }
+
+
+def _opponents(decided: list) -> list[dict]:
+    """Our record against each opponent (by the name stored on the match). Recurring opponents (played 2+)
+    are the real scrim teams; 'Imported'/'—' is the pub/unknown bucket. Sorted by games played."""
+    data: dict[str, dict] = {}
+    for m, res, _ in decided:
+        name = (getattr(m, "opponent_name", None) or "—").strip() or "—"
+        d = data.setdefault(name, {"played": 0, "wins": 0, "rw": 0, "rl": 0})
+        d["played"] += 1
+        d["wins"] += res == "win"
+        for r in m.rounds:
+            if r.outcome == "win":
+                d["rw"] += 1
+            elif r.outcome == "loss":
+                d["rl"] += 1
+    out = [{"opponent": name, "played": d["played"], "wins": d["wins"], "losses": d["played"] - d["wins"],
+            "win_rate": _rate(d["wins"], d["played"]), "rounds_won": d["rw"], "rounds_lost": d["rl"]}
+           for name, d in data.items()]
+    out.sort(key=lambda x: (-x["played"], x["opponent"]))
+    return out
 
 
 def _operators(decided: list) -> dict[str, list[dict]]:

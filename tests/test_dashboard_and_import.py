@@ -3,6 +3,7 @@ import os
 import time
 from datetime import datetime
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -134,3 +135,96 @@ def test_finished_folders_are_stable_without_waiting(tmp_path: Path):
     t = time.time()
     assert sm._is_folder_stable(folder) is True
     assert time.time() - t < 1.0
+
+
+# --- smarter analysis: team trends over time + record per opponent ---------
+#
+# _trends and _opponents take `decided` = [(match, result, derived), ...] and do
+# not touch MetricsEngine, so they're unit-tested directly on lightweight stand-in
+# matches (a real Match would drag in the whole import path for nothing here).
+
+
+def _ns_match(match_id, played_at, result, opponent, rounds):
+    """A stand-in match: just the attributes _trends/_opponents read."""
+    rnds = [SimpleNamespace(side=side, outcome=outcome) for side, outcome in rounds]
+    return SimpleNamespace(
+        match_id=match_id, datetime_played=played_at, result=result,
+        opponent_name=opponent, rounds=rnds,
+    )
+
+
+def _decided(match):
+    return (match, match.result, False)
+
+
+def test_team_trend_compares_recent_matches_against_earlier_ones():
+    from analysis.dashboard_stats import _trends
+
+    # Six early losses, then three recent wins. One attack + one defense round
+    # per match, each echoing the match result, so every rate moves together.
+    def m(i, result):
+        oc = "win" if result == "win" else "loss"
+        return _ns_match(i, f"2026-11-{i:02d}T10:00:00Z", result, None,
+                         [("attack", oc), ("defense", oc)])
+
+    decided = [_decided(m(i, "loss")) for i in range(1, 7)] + \
+              [_decided(m(i, "win")) for i in range(7, 10)]
+    t = _trends(decided)
+
+    assert t is not None
+    assert t["earlier"]["matches"] == 6 and t["recent"]["matches"] == 3
+    assert t["earlier"]["win_rate"] == 0.0 and t["recent"]["win_rate"] == 1.0
+    assert t["delta_win"] == 1.0 and t["delta_round"] == 1.0
+    assert t["delta_atk"] == 1.0 and t["delta_def"] == 1.0
+
+
+def test_team_trend_orders_by_date_not_insertion():
+    from analysis.dashboard_stats import _trends
+
+    # Feed them out of order; the recent third must still be the latest by date.
+    def m(day, result):
+        oc = "win" if result == "win" else "loss"
+        return _ns_match(day, f"2026-11-{day:02d}T10:00:00Z", result, None, [("attack", oc)])
+
+    decided = [_decided(m(9, "win")), _decided(m(1, "loss")), _decided(m(8, "win")),
+               _decided(m(2, "loss")), _decided(m(7, "win")), _decided(m(3, "loss"))]
+    t = _trends(decided)
+    # split = max(2, 6//3) = 2 -> recent = the two latest days (8, 9), both wins;
+    # earlier = days 1,2,3 (losses) + day 7 (win) = 1 win of 4.
+    assert t["recent"]["matches"] == 2 and t["recent"]["win_rate"] == 1.0
+    assert t["earlier"]["matches"] == 4 and t["earlier"]["win_rate"] == 0.25
+
+
+def test_team_trend_is_none_without_enough_history():
+    from analysis.dashboard_stats import _trends
+
+    few = [_decided(_ns_match(i, "2026-11-01T10:00:00Z", "win", None, [("attack", "win")]))
+           for i in range(5)]
+    assert _trends(few) is None
+
+
+def test_opponents_group_by_name_with_our_record():
+    from analysis.dashboard_stats import _opponents
+
+    def m(i, opp, result, rw, rl):
+        rounds = [("attack", "win")] * rw + [("defense", "loss")] * rl
+        return _ns_match(i, "2026-11-01T10:00:00Z", result, opp, rounds)
+
+    decided = [
+        _decided(m(1, "Imported", "win", 7, 3)),
+        _decided(m(2, "Imported", "loss", 4, 7)),
+        _decided(m(3, "UNI", "loss", 2, 7)),
+        _decided(m(4, None, "win", 7, 1)),     # no opponent name -> the "—" bucket
+    ]
+    by_name = {o["opponent"]: o for o in _opponents(decided)}
+
+    imp = by_name["Imported"]
+    assert imp["played"] == 2 and imp["wins"] == 1 and imp["losses"] == 1
+    assert imp["rounds_won"] == 11 and imp["rounds_lost"] == 10
+    assert imp["win_rate"] == 0.5
+
+    assert by_name["UNI"]["played"] == 1 and by_name["UNI"]["win_rate"] == 0.0
+    assert by_name["—"]["played"] == 1
+
+    # Sorted most-played first.
+    assert _opponents(decided)[0]["opponent"] == "Imported"

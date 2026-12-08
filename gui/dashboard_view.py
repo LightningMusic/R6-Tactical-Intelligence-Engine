@@ -363,6 +363,26 @@ class DashboardView(QWidget):
         form_row.addStretch()
         lay.addLayout(form_row)
 
+        # Trends — where recent form sits versus earlier matches
+        trend_head = QHBoxLayout()
+        trend_head.addWidget(self._section("Where the team is heading"))
+        trend_head.addSpacing(12)
+        self._trend_caption = QLabel("")
+        self._trend_caption.setStyleSheet(f"color: {FAINT}; font-size: 11px;")
+        trend_head.addWidget(self._trend_caption)
+        trend_head.addStretch()
+        lay.addLayout(trend_head)
+
+        tcards = QGridLayout()
+        tcards.setSpacing(12)
+        self._t_win = _Card("Match win rate trend", GREEN)
+        self._t_round = _Card("Round win rate trend", PURPLE)
+        self._t_atk = _Card("Attack trend", BLUE)
+        self._t_def = _Card("Defense trend", ORANGE)
+        for i, c in enumerate((self._t_win, self._t_round, self._t_atk, self._t_def)):
+            tcards.addWidget(c, 0, i)
+        lay.addLayout(tcards)
+
         # Recent matches | Maps
         two = QHBoxLayout()
         two.setSpacing(16)
@@ -371,6 +391,12 @@ class DashboardView(QWidget):
         two.addLayout(self._panel("Recent matches", self._recent), 3)
         two.addLayout(self._panel("Map performance", self._maps), 2)
         lay.addLayout(two)
+
+        # Opponents — our record against each team we've faced
+        self._opponents = self._table(
+            ["Opponent", "Played", "W–L", "Win %", "Rounds", "Round %"], stretch=0)
+        lay.addLayout(self._panel(
+            "Record by opponent  ·  recurring scrim teams first", self._opponents))
 
         # Leaderboard
         self._board = self._table(["Player", "Matches", "Kills", "Deaths", "Assists", "K/D", "Survival", "Avg TPS"], stretch=0)
@@ -590,9 +616,11 @@ class DashboardView(QWidget):
                            "wins in a row" if kind == "win" else "losses in a row" if kind else "",
                            GREEN if kind == "win" else RED if kind else TEXT)
         self._form.set_form(vm.get("form", []))
+        self._render_trends(vm.get("trends"))
 
         self._render_recent(vm.get("recent", []))
         self._render_maps(vm.get("maps", []))
+        self._render_opponents(vm.get("opponents", []))
         self._render_board(vm.get("leaderboard", []))
         self._render_ops(self._ops_atk, vm.get("operators", {}).get("attack", [])[:10])
         self._render_ops(self._ops_def, vm.get("operators", {}).get("defense", [])[:10])
@@ -625,6 +653,52 @@ class DashboardView(QWidget):
             t.setItem(i, 3, self._cell(_pct(m["win_rate"]), _rate_color(m["win_rate"]), m["win_rate"]))
             t.setItem(i, 4, self._cell(_pct(m["atk_rate"]), MUTED, m["atk_rate"]))
             t.setItem(i, 5, self._cell(_pct(m["def_rate"]), MUTED, m["def_rate"]))
+
+    @staticmethod
+    def _delta(earlier_rate: Optional[float], delta: Optional[float]) -> tuple[str, str]:
+        """(sub-line, colour) for a trend card: direction + the earlier baseline."""
+        if delta is None:
+            return "no comparison yet", MUTED
+        was = f"was {_pct(earlier_rate)}"
+        if abs(delta) < 0.005:
+            return f"holding steady  ·  {was}", MUTED
+        arrow = "▲" if delta > 0 else "▼"
+        return f"{arrow} {abs(delta):.0%}  ·  {was}", GREEN if delta > 0 else RED
+
+    def _render_trends(self, tr: Optional[dict]) -> None:
+        cards = (self._t_win, self._t_round, self._t_atk, self._t_def)
+        if not tr:
+            self._trend_caption.setText("appears after 6+ decided matches")
+            for c in cards:
+                c.set("—", "not enough matches yet", MUTED)
+            return
+        e, r = tr["earlier"], tr["recent"]
+        self._trend_caption.setText(f"latest {r['matches']} matches vs the {e['matches']} before")
+        specs = (
+            (self._t_win, r["win_rate"], e["win_rate"], tr["delta_win"]),
+            (self._t_round, r["round_rate"], e["round_rate"], tr["delta_round"]),
+            (self._t_atk, r["atk_rate"], e["atk_rate"], tr["delta_atk"]),
+            (self._t_def, r["def_rate"], e["def_rate"], tr["delta_def"]),
+        )
+        for card, recent_rate, earlier_rate, delta in specs:
+            sub, color = self._delta(earlier_rate, delta)
+            card.set(_pct(recent_rate), sub, color)
+
+    def _render_opponents(self, rows: list[dict]) -> None:
+        t = self._opponents
+        self._fit(t, len(rows))
+        for i, o in enumerate(rows):
+            rtot = o["rounds_won"] + o["rounds_lost"]
+            rrate = o["rounds_won"] / rtot if rtot else None
+            unknown = o["opponent"] == "—"
+            label = "Imported / unknown" if unknown else o["opponent"]
+            t.setItem(i, 0, self._cell(label, MUTED if unknown else TEXT,
+                                       align=Qt.AlignmentFlag.AlignLeft))
+            t.setItem(i, 1, self._cell(o["played"]))
+            t.setItem(i, 2, self._cell(f"{o['wins']}–{o['losses']}", MUTED))
+            t.setItem(i, 3, self._cell(_pct(o["win_rate"]), _rate_color(o["win_rate"]), o["win_rate"]))
+            t.setItem(i, 4, self._cell(f"{o['rounds_won']}–{o['rounds_lost']}", MUTED))
+            t.setItem(i, 5, self._cell(_pct(rrate), MUTED, rrate))
 
     def _render_board(self, rows: list[dict]) -> None:
         t = self._board
