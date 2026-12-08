@@ -6,7 +6,7 @@ import psutil
 import obswebsocket
 from obswebsocket import requests as obs_requests
 
-from app.config import RECORDINGS_DIR, OBS_EXE_PATH, settings
+from app.config import RECORDINGS_DIR, OBS_EXE_PATH, OBS_DIR, settings
 
 # Add these constants near the top of obs_controller.py
 SCENE_COMMS = "R6_Comms"    # Discord audio capture scene
@@ -107,14 +107,13 @@ def _save_restore(target: Optional[dict], path=None) -> None:
         print(f"[OBS] Could not save which OBS setup to switch back to: {e}")
 
 
-def _local_websocket_profile(config_path=None) -> Optional[dict]:
-    """This PC's OBS WebSocket server settings (OBS 28+ keeps them in the user's settings folder) as a
-    connection profile, or None when there are none or the server is switched off."""
+def _stick_websocket_profile(config_path=None) -> Optional[dict]:
+    """The STICK's OWN portable OBS WebSocket settings (kept in the stick's portable config folder) as a
+    connection profile, or None when the server is switched off. This is the instance the app launches and
+    drives; the app deliberately does NOT read a machine-installed OBS's settings (%APPDATA%), so running on
+    a PC that has its own OBS can never make the app talk to that OBS."""
     import json
-    import os
-    import socket
-    path = config_path or os.path.join(os.environ.get("APPDATA", ""), "obs-studio", "plugin_config",
-                                       "obs-websocket", "config.json")
+    path = config_path or (OBS_DIR / "config" / "obs-studio" / "plugin_config" / "obs-websocket" / "config.json")
     try:
         with open(path, encoding="utf-8") as fh:
             cfg = json.load(fh)
@@ -122,7 +121,7 @@ def _local_websocket_profile(config_path=None) -> Optional[dict]:
         return None
     if not cfg.get("server_enabled"):
         return None
-    return {"name": f"This PC ({socket.gethostname()})", "host": "localhost", "port": int(cfg.get("server_port") or 4455),
+    return {"name": "USB stick OBS", "host": "localhost", "port": int(cfg.get("server_port") or 4455),
             "password": cfg.get("server_password", "") if cfg.get("auth_required", True) else ""}
 
 
@@ -159,9 +158,10 @@ def _clear_obs_crash_sentinel() -> None:
     import os
     import shutil
 
+    # Only the stick's own portable OBS — we never launch or touch a machine-installed OBS, so its
+    # %APPDATA% sentinel is not ours to clear.
     candidates = [
-        Path(os.environ.get("APPDATA", "")) / "obs-studio" / ".sentinel",   # a normal / this PC's own OBS
-        OBS_EXE_PATH.parents[2] / "config" / "obs-studio" / ".sentinel",    # the stick's OBS run in portable mode
+        OBS_EXE_PATH.parents[2] / "config" / "obs-studio" / ".sentinel",    # the stick's OBS (portable mode)
     ]
     for sentinel in candidates:
         try:
@@ -173,13 +173,15 @@ def _clear_obs_crash_sentinel() -> None:
 
 
 def _obs_is_running() -> bool:
+    """True only when OUR stick's OBS (exactly OBS_EXE_PATH) is already running. A machine's own
+    installed OBS, or the R6Companion stick's OBS, does NOT count: the app is USB-centralised, so it
+    launches and drives the stick's portable OBS and never attaches to a machine's installed one."""
+    target = str(OBS_EXE_PATH).lower()
     for proc in psutil.process_iter(["name", "exe"]):
         try:
             if proc.info["name"] and "obs64" in proc.info["name"].lower():
-                # The R6Companion stick carries its own OBS; it is not the one this app drives.
-                if "r6companion" in (proc.info.get("exe") or "").lower():
-                    continue
-                return True
+                if (proc.info.get("exe") or "").lower() == target:
+                    return True
         except (psutil.NoSuchProcess, psutil.AccessDenied):
             pass
     return False
@@ -251,7 +253,10 @@ class OBSController:
                 # versions that honour it (harmlessly ignored on those that don't -- see _clear_obs_crash_sentinel).
                 # --disable-missing-files-check likewise suppresses the "some sources are missing" prompt on a
                 # fresh profile.
-                [str(OBS_EXE_PATH), "--portable", "--disable-shutdown-check", "--disable-missing-files-check"],
+                # --multi: start even when the machine's own OBS is already running (its single-instance check
+                # would otherwise block or defer to that OBS). With --portable above, ours runs as a separate,
+                # self-contained instance alongside whatever is installed, and we talk to it on its own websocket.
+                [str(OBS_EXE_PATH), "--portable", "--multi", "--disable-shutdown-check", "--disable-missing-files-check"],
                 cwd=str(OBS_EXE_PATH.parent),
                 # no CREATE_NO_WINDOW — let it show
             )
@@ -323,14 +328,14 @@ class OBSController:
             seen_creds.add(creds)
             candidates.append((i, p))
 
-        # This PC's own OBS: its WebSocket password sits in the user's OBS settings, so a PC the stick has
-        # never seen (the host's home PC) connects with no typing; it's saved as a profile once it works.
-        local = _local_websocket_profile()
-        if local is not None:
-            creds = (local["host"], local["port"], local["password"])
+        # The stick's OWN portable OBS (the instance we launch) — tried FIRST so the app drives it and never
+        # a machine-installed OBS. Its websocket settings live in the stick's portable config.
+        stick = _stick_websocket_profile()
+        if stick is not None:
+            creds = (stick["host"], stick["port"], stick["password"])
             if creds not in seen_creds:
                 seen_creds.add(creds)
-                candidates.append((len(profiles), local))
+                candidates.insert(0, (len(profiles), stick))
 
         print(f"[OBS] Will try {len(candidates)} saved profile(s): "
               f"{', '.join(p.get('name', f'Profile {i+1}') for i, p in candidates)}")
@@ -363,9 +368,9 @@ class OBSController:
                     print(f"[OBS] Connected using profile '{name}'. "
                           f"Recording dir → {RECORDINGS_DIR}")
 
-                    if idx == len(profiles):            # this PC's own OBS settings: remember them
+                    if idx == len(profiles):            # the stick's own portable OBS: remember it as a profile
                         profiles = profiles + [dict(profile)]
-                        print(f"[OBS] Connected with this PC's own OBS settings; saved as '{name}'.")
+                        print(f"[OBS] Connected to the stick's own OBS; saved as '{name}'.")
                     if idx != active_idx:
                         print(f"[OBS] '{name}' worked — making it the active "
                               f"profile so this PC connects on the first try "

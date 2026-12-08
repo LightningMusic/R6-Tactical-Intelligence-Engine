@@ -107,13 +107,31 @@ def test_after_a_crash_the_next_run_still_knows_what_to_switch_back_to(ctl):
     assert (obs.profile, obs.collection) == ("Untitled", "Untitled")
 
 
-def test_this_pcs_own_obs_password_is_read_from_its_settings(tmp_path):
+def test_the_sticks_own_obs_websocket_is_read_from_its_portable_config(tmp_path):
     import json
     cfg = tmp_path / "config.json"
-    cfg.write_text(json.dumps({"server_enabled": True, "server_port": 4460, "auth_required": True,
+    cfg.write_text(json.dumps({"server_enabled": True, "server_port": 4466, "auth_required": True,
                                "server_password": "abc"}))
-    p = oc._local_websocket_profile(cfg)
-    assert (p["host"], p["port"], p["password"]) == ("localhost", 4460, "abc") and p["name"].startswith("This PC")
+    p = oc._stick_websocket_profile(cfg)
+    assert (p["host"], p["port"], p["password"]) == ("localhost", 4466, "abc") and p["name"] == "USB stick OBS"
     cfg.write_text(json.dumps({"server_enabled": False, "server_password": "abc"}))
-    assert oc._local_websocket_profile(cfg) is None                 # WebSocket server switched off
-    assert oc._local_websocket_profile(tmp_path / "missing.json") is None
+    assert oc._stick_websocket_profile(cfg) is None                 # WebSocket server switched off
+    assert oc._stick_websocket_profile(tmp_path / "missing.json") is None
+
+
+def test_only_the_sticks_obs_counts_as_running(monkeypatch, tmp_path):
+    """A machine's installed OBS must NOT count as 'ours' — otherwise connect() would attach to it instead
+    of launching the stick's portable OBS. Only the exact stick exe counts."""
+    stick = tmp_path / "OBS-Studio" / "bin" / "64bit" / "obs64.exe"
+    monkeypatch.setattr(oc, "OBS_EXE_PATH", stick)
+
+    class P:
+        def __init__(self, name, exe):
+            self.info = {"name": name, "exe": exe}
+
+    installed = r"C:\Program Files\obs-studio\bin\64bit\obs64.exe"
+    monkeypatch.setattr(oc.psutil, "process_iter",
+                        lambda _f: [P("obs64.exe", installed), P("chrome.exe", "x"), P("obs64.exe", str(stick))])
+    assert oc._obs_is_running() is True                              # the stick's OBS is up -> ours
+    monkeypatch.setattr(oc.psutil, "process_iter", lambda _f: [P("obs64.exe", installed)])
+    assert oc._obs_is_running() is False                             # only a machine's OBS up -> not ours
