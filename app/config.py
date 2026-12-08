@@ -103,6 +103,12 @@ class _Settings:
         "obs_port":           4455,
         "obs_password":       "",
         "obs_scene_name":     "R6_Comms",
+        # Twitch stream key, saved on the stick so the app can push it into
+        # OBS itself (SetStreamServiceSettings) — the host sets it once in the
+        # app instead of opening OBS's own Settings → Stream page. Plaintext,
+        # same as obs_password/api_key; data/settings.json is gitignored and
+        # survives updates. Empty = ask the first time Start Stream is pressed.
+        "twitch_stream_key":  "",
         "whisper_model_size": "base",
         "llm_model_filename": "model.gguf",
         "llm_gpu_layers":     0,
@@ -213,6 +219,10 @@ class _Settings:
     @property
     def OBS_SCENE_NAME(self) -> str:
         return str(self._data.get("obs_scene_name", "R6_Intelligence"))
+
+    @property
+    def TWITCH_STREAM_KEY(self) -> str:
+        return str(self._data.get("twitch_stream_key", "")).strip()
 
     @property
     def WHISPER_MODEL_SIZE(self) -> str:

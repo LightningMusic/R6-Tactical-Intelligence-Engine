@@ -381,6 +381,13 @@ class RecordingView(QWidget):
         setup_btn.clicked.connect(self._setup_obs_scenes)
         layout.addWidget(setup_btn)
 
+        # Twitch key button — set/change the stream key from inside the app
+        stream_key_btn = QPushButton("⚙  Stream Key (Twitch)")
+        stream_key_btn.setMinimumHeight(32)
+        stream_key_btn.setStyleSheet("font-size: 10px; color: #888;")
+        stream_key_btn.clicked.connect(lambda: self._prompt_and_save_stream_key())
+        layout.addWidget(stream_key_btn)
+
         # At the bottom of the button layout
         shutdown_btn = QPushButton("⏏  Shut Down & Eject USB")
         shutdown_btn.setMinimumHeight(38)
@@ -518,6 +525,13 @@ class RecordingView(QWidget):
 
     def _toggle_stream(self) -> None:
         if not self._streaming_active:
+            # Make sure a Twitch key exists. If not, ask once in-app and save it —
+            # the app pushes it into OBS itself, so nobody opens OBS's settings.
+            status = self.obs.stream_ready()
+            if not status.get("have_key"):
+                if not self._prompt_and_save_stream_key(status.get("msg", "")):
+                    self._log_message("Stream cancelled — no Twitch key entered.")
+                    return
             if self.obs.start_streaming():
                 self._streaming_active = True
                 self._stream_btn.setText("⏹  Stop Stream")
@@ -527,8 +541,8 @@ class RecordingView(QWidget):
                 self._log_message("🔴 Twitch stream started (R6_Game scene).")
             else:
                 self._log_message(
-                    "Stream failed. Configure Twitch key in OBS: "
-                    "Settings → Stream → Service: Twitch → Stream Key."
+                    "Stream failed to start. The key is saved — check your connection, "
+                    "or re-enter the key with the ⚙ Stream Key button if Twitch rejected it."
                 )
         else:
             self.obs.stop_streaming()
@@ -536,6 +550,33 @@ class RecordingView(QWidget):
             self._stream_btn.setText("📡  Start Stream")
             self._stream_btn.setStyleSheet("")
             self._log_message("Stream stopped.")
+
+    def _prompt_and_save_stream_key(self, reason: str = "") -> bool:
+        """Ask for the Twitch stream key, save it on the stick, and push it into OBS.
+        Returns True if a key was entered. Used both on first Start Stream and from the
+        ⚙ Stream Key button, so the key is set once and reflected into OBS automatically."""
+        from PySide6.QtWidgets import QInputDialog, QLineEdit
+        from app.config import settings
+
+        prompt = (reason + "\n\n" if reason else "") + (
+            "Paste your Twitch stream key\n"
+            "(Twitch → Creator Dashboard → Settings → Stream → Primary Stream key).\n\n"
+            "It's saved on this stick and sent to OBS automatically from now on."
+        )
+        key, ok = QInputDialog.getText(
+            self, "Twitch Stream Key", prompt, QLineEdit.EchoMode.Password,
+            settings.TWITCH_STREAM_KEY,
+        )
+        if not ok:
+            return False
+        key = key.strip()
+        if not key:
+            return False
+        settings.set("twitch_stream_key", key)
+        settings.save()
+        self.obs.set_stream_key(key)
+        self._log_message("Twitch stream key saved and sent to OBS.")
+        return True
     # =====================================================
     # FOLDER
     # =====================================================

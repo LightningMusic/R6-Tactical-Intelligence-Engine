@@ -828,10 +828,60 @@ class OBSController:
             return False
 
 
-    def start_streaming(self) -> bool:
-        """Start Twitch stream using R6_Game scene."""
+    def get_stream_key(self) -> Optional[str]:
+        """The Twitch key OBS currently holds ('' if none), or None if it can't be read.
+        Lets the app treat OBS's own saved service settings as one source of the key."""
+        if not self._connected or self._client is None:
+            return None
+        try:
+            resp = self._client.call(obs_requests.GetStreamServiceSettings())
+            svc = (getattr(resp, "datain", None) or {}).get("streamServiceSettings") or {}
+            return str(svc.get("key") or "")
+        except Exception as e:
+            print(f"[OBS] Could not read stream settings: {e}")
+            return None
+
+    def set_stream_key(self, key: str, service: str = "Twitch") -> bool:
+        """Push a Twitch stream key into OBS (RTMP-common, auto-selected ingest). This is how
+        the key gets 'reflected in' — the host enters it in the app, OBS is configured for them,
+        so nobody has to open OBS's Settings → Stream page. The key itself is never logged."""
         if not self._connected or self._client is None:
             return False
+        try:
+            self._client.call(obs_requests.SetStreamServiceSettings(
+                streamServiceType="rtmp_common",
+                streamServiceSettings={"service": service, "server": "auto",
+                                       "key": key, "bwtest": False},
+            ))
+            print(f"[OBS] Stream service configured ({service}).")
+            return True
+        except Exception as e:
+            print(f"[OBS] Could not set stream key: {e}")
+            return False
+
+    def stream_ready(self) -> dict:
+        """Can a stream start right now? {'ready', 'have_key', 'msg'}. A key counts whether it's
+        saved in the app or already in OBS. The UI uses this to offer a one-time in-app key prompt
+        instead of sending the host into OBS to configure the service by hand."""
+        if not self._connected or self._client is None:
+            return {"ready": False, "have_key": False, "msg": "OBS is not connected."}
+        have_key = bool(settings.TWITCH_STREAM_KEY) or bool(self.get_stream_key())
+        if not have_key:
+            return {"ready": False, "have_key": False,
+                    "msg": "No Twitch stream key yet — enter it once and it's saved for next time."}
+        return {"ready": True, "have_key": True, "msg": ""}
+
+    def start_streaming(self) -> bool:
+        """Start the Twitch stream on the game scene. Reflects the app's saved stream key into OBS
+        first (so the key lives with the app, not only in OBS's own settings), then starts."""
+        if not self._connected or self._client is None:
+            return False
+        saved = settings.TWITCH_STREAM_KEY
+        if saved:
+            current = self.get_stream_key()
+            # Only write when OBS is missing it or has a different one, so we don't churn settings.
+            if current is not None and current != saved:
+                self.set_stream_key(saved)
         try:
             self._client.call(
                 obs_requests.SetCurrentProgramScene(sceneName=SCENE_GAME)
