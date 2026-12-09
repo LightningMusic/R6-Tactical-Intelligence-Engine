@@ -26,7 +26,8 @@ def _rate(won: int, total: int) -> Optional[float]:
     return won / total if total else None
 
 
-def build_dashboard(matches: list, team_ids: set[int], roster: list[tuple[int, str]]) -> dict:
+def build_dashboard(matches: list, team_ids: set[int], roster: list[tuple[int, str]],
+                    events_by_match: Optional[dict] = None, name_aliases: Optional[dict] = None) -> dict:
     decided = []
     for m in matches:
         res, derived = effective_result(m)
@@ -52,7 +53,7 @@ def build_dashboard(matches: list, team_ids: set[int], roster: list[tuple[int, s
         else:
             break
 
-    players_data = _players(decided, team_ids, roster)
+    players_data = _players(decided, team_ids, roster, events_by_match, name_aliases)
     result = {
         "matches": len(matches),
         "decided": len(decided),
@@ -230,14 +231,16 @@ def _operators(decided: list) -> dict[str, list[dict]]:
     return out
 
 
-def _players(decided: list, team_ids: set[int], roster: list[tuple[int, str]]) -> dict:
+def _players(decided: list, team_ids: set[int], roster: list[tuple[int, str]],
+             events_by_match: Optional[dict] = None, name_aliases: Optional[dict] = None) -> dict:
     totals: dict[int, dict] = {}
     series: dict[int, list[dict]] = {}
     for m, res, _ in decided:
         if not m.rounds:
             continue
         engine = MetricsEngine(m)
-        summary = engine.player_summary()
+        ev = (events_by_match or {}).get(m.match_id)
+        summary = engine.player_summary(ev, name_aliases)
         tps = engine.tactical_performance_score()
         for pid, d in summary.items():
             if pid not in team_ids:

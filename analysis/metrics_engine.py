@@ -1,4 +1,4 @@
-from typing import Dict, List
+from typing import Dict, List, Optional
 import statistics
 
 from models.match import Match
@@ -56,7 +56,13 @@ class MetricsEngine:
     # PLAYER AGGREGATION
     # ============================================================
 
-    def player_summary(self) -> Dict[int, dict]:
+    def player_summary(self, events: Optional[dict] = None,
+                       name_aliases: Optional[dict] = None) -> Dict[int, dict]:
+        """`events` {round_number: events_dict} adds the KOST Trade component (a traded death still counts):
+        player_derived[username]["traded"] from the kill feed. `name_aliases` {canonical_lower: {raw_lower}}
+        bridges a linked player's display name to the raw usernames the feed uses. Without events, KOST is
+        the reliable K/O/S core."""
+        name_aliases = name_aliases or {}
         summary: Dict[int, dict] = {}
 
         for round_obj, stats in self._all_player_stats():
@@ -98,10 +104,16 @@ class MetricsEngine:
             if stats.deaths == 0:
                 data["rounds_survived"] += 1
 
-            # KOST: did this player contribute to the round — a Kill, the Objective (plant), or Survived.
-            # (The Trade component needs the kill feed with team attribution, added per-round where available;
-            # from player stats alone K/O/S is the reliable core of the standard pro metric.)
-            if stats.kills > 0 or stats.plant_successful or stats.deaths == 0:
+            # KOST: did this player contribute to the round — a Kill, the Objective (plant), Survived, or a
+            # Traded death (teammate avenged them). K/O/S come from the stats; T comes from the kill feed's
+            # player_derived (by username) when `events` is supplied.
+            traded = False
+            if events and stats.deaths > 0:
+                pd = (events.get(round_obj.round_number, {}) or {}).get("player_derived") or {}
+                nm = str(stats.player.name).strip().lower()
+                keys = {nm} | set(name_aliases.get(nm) or ())   # feed uses raw usernames, not the display name
+                traded = any(bool((pd.get(k) or {}).get("traded")) for k in keys)
+            if stats.kills > 0 or stats.plant_successful or stats.deaths == 0 or traded:
                 data["kost_rounds"] += 1
 
             data["ability_used"] += stats.ability_used

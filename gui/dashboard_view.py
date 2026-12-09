@@ -203,6 +203,41 @@ class _Signals(QObject):
     status_ready = Signal(object)
 
 
+def _load_events_by_match(repo, match_ids: list) -> dict:
+    """{match_id: {round_number: events}} for all matches in one query — feeds the KOST Trade component."""
+    out: dict = {}
+    if not match_ids:
+        return out
+    try:
+        marks = ",".join("?" * len(match_ids))
+        with repo.db.get_connection() as conn:
+            rows = conn.execute(
+                f"SELECT match_id, metric_name, metric_text FROM derived_metrics "
+                f"WHERE match_id IN ({marks}) AND metric_name LIKE 'round_%_events' "
+                f"AND metric_text IS NOT NULL", list(match_ids)).fetchall()
+        for r in rows:
+            try:
+                rn = int(str(r["metric_name"]).split("_")[1])
+                out.setdefault(r["match_id"], {})[rn] = json.loads(r["metric_text"])
+            except (ValueError, IndexError, TypeError):
+                continue
+    except Exception:
+        pass
+    return out
+
+
+def _team_name_aliases(repo) -> dict:
+    """{canonical-name-lower: {raw-username-lower}} so KOST's trade component can match the kill feed's
+    usernames to a linked player's display name."""
+    out: dict = {}
+    try:
+        for p in repo.get_team_players_with_aliases():
+            out[str(p["name"]).strip().lower()] = {str(a).strip().lower() for a in (p.get("aliases") or [])}
+    except Exception:
+        pass
+    return out
+
+
 def _load_dashboard(force: bool, last_signature) -> dict:
     from analysis.dashboard_stats import build_dashboard
     from database.repositories import Repository
@@ -213,7 +248,9 @@ def _load_dashboard(force: bool, last_signature) -> dict:
         return {"unchanged": True, "signature": sig}
     matches = repo.get_all_matches_full()
     roster = [(p.player_id, p.name) for p in repo.get_team_players()]
-    vm = build_dashboard(matches, {pid for pid, _ in roster}, roster)
+    events_by_match = _load_events_by_match(repo, [m.match_id for m in matches])
+    name_aliases = _team_name_aliases(repo)
+    vm = build_dashboard(matches, {pid for pid, _ in roster}, roster, events_by_match, name_aliases)
     vm["roster"] = roster
     vm["unlinked"] = repo.get_frequent_unlinked_players()
     vm["signature"] = sig
