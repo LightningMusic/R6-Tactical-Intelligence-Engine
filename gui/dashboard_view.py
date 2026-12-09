@@ -471,6 +471,25 @@ class DashboardView(QWidget):
         self._p_more.setStyleSheet(f"color: {FAINT}; font-size: 11px;")
         lay.addWidget(self._p_more)
 
+        # Coaching — a focus you set, and whether the number it targeted actually moved
+        coach_head = QHBoxLayout()
+        coach_head.addWidget(self._section("Coaching — did it move the number?"))
+        coach_head.addSpacing(12)
+        add_cue = QPushButton("➕  Add coaching note")
+        add_cue.setCursor(Qt.CursorShape.PointingHandCursor)
+        add_cue.setStyleSheet(
+            f"QPushButton {{ background: {PANEL}; border: 1px solid {BORDER}; color: {TEXT}; "
+            f"border-radius: 6px; padding: 5px 12px; font-size: 11px; }}"
+            f"QPushButton:hover {{ background: {PANEL_ALT}; border-color: {BLUE}; }}"
+        )
+        add_cue.clicked.connect(self._add_coaching_cue)
+        coach_head.addWidget(add_cue)
+        coach_head.addStretch()
+        lay.addLayout(coach_head)
+        self._coaching = self._table(
+            ["Date", "Player", "Focus", "Note", "Before → After", "Change"], stretch=3)
+        lay.addWidget(self._coaching)
+
         # Operators
         ops = QHBoxLayout()
         ops.setSpacing(16)
@@ -660,6 +679,7 @@ class DashboardView(QWidget):
         self._render_ops(self._ops_atk, vm.get("operators", {}).get("attack", [])[:10])
         self._render_ops(self._ops_def, vm.get("operators", {}).get("defense", [])[:10])
         self._fill_player_combo()
+        self._render_coaching(vm.get("coaching", []))
 
     def _render_recent(self, rows: list[dict]) -> None:
         t = self._recent
@@ -803,6 +823,76 @@ class DashboardView(QWidget):
             self._scout_fraggers.setItem(i, 2, self._cell(f["kills"]))
             self._scout_fraggers.setItem(i, 3, self._cell(f["deaths"], MUTED))
             self._scout_fraggers.setItem(i, 4, self._cell(f"{f['kd']:.2f}", GREEN if f["kd"] >= 1 else RED))
+
+    # ── Coaching ───────────────────────────────────────────────────────────
+
+    @staticmethod
+    def _fmt_metric(metric: str, v) -> str:
+        if v is None:
+            return "—"
+        return f"{v:.0%}" if metric in ("survival", "kost") else f"{v:.2f}"
+
+    def _render_coaching(self, cues: list[dict]) -> None:
+        t = self._coaching
+        self._fit(t, len(cues))
+        for i, c in enumerate(cues):
+            metric = c.get("metric", "")
+            lift = c.get("lift") or {}
+            t.setItem(i, 0, self._cell(c.get("date", ""), MUTED, align=Qt.AlignmentFlag.AlignLeft))
+            t.setItem(i, 1, self._cell(c.get("player", ""), align=Qt.AlignmentFlag.AlignLeft))
+            t.setItem(i, 2, self._cell(c.get("metric_label", ""), align=Qt.AlignmentFlag.AlignLeft))
+            t.setItem(i, 3, self._cell(c.get("note", ""), align=Qt.AlignmentFlag.AlignLeft))
+            b, a = lift.get("before"), lift.get("after")
+            if b is not None and a is not None:
+                ba = (f"{self._fmt_metric(metric, b)} → {self._fmt_metric(metric, a)}  "
+                      f"({lift.get('n_before')}→{lift.get('n_after')})")
+            else:
+                ba = f"not enough matches yet ({lift.get('n_before', 0)} before, {lift.get('n_after', 0)} after)"
+            t.setItem(i, 4, self._cell(ba, MUTED, align=Qt.AlignmentFlag.AlignLeft))
+            delta = lift.get("delta")
+            if delta is None:
+                t.setItem(i, 5, self._cell("—", MUTED))
+            else:
+                arrow = "▲" if delta > 0 else "▼" if delta < 0 else "–"
+                color = (GREEN if delta > 0 else RED if delta < 0 else MUTED) if lift.get("meaningful") else FAINT
+                suffix = "" if lift.get("meaningful") else "  (thin)"
+                t.setItem(i, 5, self._cell(f"{arrow} {self._fmt_metric(metric, abs(delta)).lstrip('+')}{suffix}", color))
+
+    def _add_coaching_cue(self) -> None:
+        from PySide6.QtWidgets import (QComboBox as _C, QDialog, QDialogButtonBox, QFormLayout,
+                                       QLineEdit, QMessageBox)
+        from analysis.coaching import METRICS, METRIC_LABEL, add_cue
+
+        roster = self._vm.get("roster", [])
+        if not roster:
+            QMessageBox.information(self, "No players", "Link your teammates in Settings first.")
+            return
+        dlg = QDialog(self)
+        dlg.setWindowTitle("Add coaching note")
+        dlg.setMinimumWidth(360)
+        form = QFormLayout(dlg)
+        player = _C()
+        for _pid, name in roster:
+            player.addItem(name, name)
+        metric = _C()
+        for m in METRICS:
+            metric.addItem(METRIC_LABEL[m], m)
+        when = QLineEdit(datetime.now().strftime("%Y-%m-%d"))
+        note = QLineEdit()
+        note.setPlaceholderText("e.g. get into site faster")
+        form.addRow("Player:", player)
+        form.addRow("Focus:", metric)
+        form.addRow("Date given:", when)
+        form.addRow("Note:", note)
+        btns = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
+        btns.accepted.connect(dlg.accept)
+        btns.rejected.connect(dlg.reject)
+        form.addRow(btns)
+        if dlg.exec() != QDialog.DialogCode.Accepted:
+            return
+        add_cue(player.currentData(), metric.currentData(), note.text().strip(),
+                when=when.text().strip() or None)
+        self.refresh(force=True)
 
     def _render_board(self, rows: list[dict]) -> None:
         t = self._board

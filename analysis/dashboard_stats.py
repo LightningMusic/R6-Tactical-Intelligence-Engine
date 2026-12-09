@@ -52,7 +52,8 @@ def build_dashboard(matches: list, team_ids: set[int], roster: list[tuple[int, s
         else:
             break
 
-    return {
+    players_data = _players(decided, team_ids, roster)
+    result = {
         "matches": len(matches),
         "decided": len(decided),
         "wins": wins,
@@ -71,8 +72,21 @@ def build_dashboard(matches: list, team_ids: set[int], roster: list[tuple[int, s
         "trends": _trends(decided),
         "opponents": _opponents(decided),
         "opponent_scout": _opponent_scouts(matches),
-        **_players(decided, team_ids, roster),
+        **players_data,
     }
+    result["coaching"] = _coaching(players_data.get("player_detail", {}), roster)
+    return result
+
+
+def _coaching(player_detail: dict, roster: list[tuple[int, str]]) -> list[dict]:
+    """Coaching cues and whether the number each targeted has moved (analysis.coaching)."""
+    try:
+        from analysis.coaching import load_cues, coaching_report
+        series = {pid: (d.get("rows") or []) for pid, d in (player_detail or {}).items()}
+        name_to_pid = {str(name).strip().lower(): pid for pid, name in roster}
+        return coaching_report(series, load_cues(), name_to_pid)
+    except Exception:
+        return []
 
 
 def _recent(matches: list) -> list[dict]:
@@ -243,7 +257,8 @@ def _players(decided: list, team_ids: set[int], roster: list[tuple[int, str]]) -
             series.setdefault(pid, []).append({
                 "date": m.datetime_played, "map": m.map or "Unknown", "result": res,
                 "k": d["kills"], "d": d["deaths"], "a": d["assists"],
-                "kd": d["kd_ratio"], "survival": d["survival_rate"], "tps": tps.get(pid, 0.0),
+                "kd": d["kd_ratio"], "survival": d["survival_rate"], "kost": d.get("kost"),
+                "tps": tps.get(pid, 0.0),
             })
 
     board = []
