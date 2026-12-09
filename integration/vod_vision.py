@@ -46,6 +46,26 @@ _PROMPT = (
 )
 
 
+# A richer read than the scoreboard alone: the always-on HUD (score, round, our operators) + the kill feed
+# (bottom-right, lingers a few seconds per kill). The kill feed is what lets a match be rebuilt even when the
+# full Tab scoreboard never shows — which in a POV recording is most of the time.
+_FRAME_PROMPT = (
+    "This is a frame from a Rainbow Six Siege match (a player's POV recording). Return ONLY a JSON object of "
+    "what is visible, nothing else:\n"
+    "{\n"
+    '  "scoreboard": true|false,   // true ONLY if the full player list with kills/deaths is on screen\n'
+    '  "our_score": <int|null>,    // left/blue team score in the top bar\n'
+    '  "their_score": <int|null>,  // right/red team score in the top bar\n'
+    '  "round": <int|null>,\n'
+    '  "players": [{"name":"<text>","kills":<int>,"deaths":<int>,"operator":"<text>","team":"blue|orange"}],'
+    "  // only when scoreboard is true, else []\n"
+    '  "killfeed": [{"killer":"<text>","victim":"<text>","headshot":true|false,"killer_team":"blue|orange"}]'
+    "  // kill-feed lines currently shown (bottom-right), newest first; [] if none\n"
+    "}\n"
+    "Read names and numbers exactly. No text outside the JSON."
+)
+
+
 def _find_ffmpeg() -> Optional[Path]:
     from integration.whisper_transcriber import _find_ffmpeg as f
     return f()
@@ -170,6 +190,95 @@ def read_scoreboard(image_path: Path, model: str, ollama_url: str = DEFAULT_OLLA
     except Exception as e:                                           # noqa: BLE001
         print(f"[VODVision] scoreboard read failed for {Path(image_path).name}: {e}")
         return None
+
+
+def _extract_json(text: str) -> Optional[dict]:
+    if not text:
+        return None
+    s = re.sub(r"^```(?:json)?\s*|\s*```$", "", text.strip(), flags=re.IGNORECASE | re.MULTILINE).strip()
+    try:
+        obj = json.loads(s)
+    except Exception:
+        m = re.search(r"\{.*\}", s, flags=re.DOTALL)
+        if not m:
+            return None
+        try:
+            obj = json.loads(m.group(0))
+        except Exception:
+            return None
+    return obj if isinstance(obj, dict) else None
+
+
+def parse_frame_json(text: str) -> Optional[dict]:
+    """A full frame read: the HUD (score/round), the scoreboard (if shown), and the kill feed. Returns a
+    normalised dict, or None if nothing usable parsed."""
+    obj = _extract_json(text)
+    if obj is None:
+        return None
+    players = []
+    for p in obj.get("players") or []:
+        if isinstance(p, dict) and str(p.get("name") or "").strip():
+            players.append({"name": str(p["name"]).strip(), "kills": _int(p.get("kills")),
+                            "deaths": _int(p.get("deaths")), "assists": _int(p.get("assists")),
+                            "operator": str(p.get("operator") or "").strip(),
+                            "team": str(p.get("team") or "unknown").strip().lower()})
+    feed = []
+    for f in obj.get("killfeed") or []:
+        if isinstance(f, dict) and str(f.get("killer") or "").strip() and str(f.get("victim") or "").strip():
+            feed.append({"killer": str(f["killer"]).strip(), "victim": str(f["victim"]).strip(),
+                         "headshot": bool(f.get("headshot")),
+                         "killer_team": str(f.get("killer_team") or "").strip().lower()})
+    out = {
+        "scoreboard": bool(obj.get("scoreboard")) and bool(players),
+        "our_score": _int_or_none(obj.get("our_score")), "their_score": _int_or_none(obj.get("their_score")),
+        "round": _int_or_none(obj.get("round")), "players": players, "killfeed": feed,
+    }
+    # nothing usable at all?
+    if not (out["scoreboard"] or out["killfeed"] or out["our_score"] is not None):
+        return None
+    return out
+
+
+def _int_or_none(v):
+    try:
+        return int(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def read_frame(image_path: Path, model: str, ollama_url: str = DEFAULT_OLLAMA_URL,
+               timeout: float = 120.0) -> Optional[dict]:
+    """Full read of one frame (HUD + scoreboard + kill feed) via the local VLM. None on failure."""
+    if not model:
+        return None
+    try:
+        import requests
+        b64 = base64.b64encode(Path(image_path).read_bytes()).decode("ascii")
+        r = requests.post(f"{ollama_url.rstrip('/')}/api/generate",
+                          json={"model": model, "prompt": _FRAME_PROMPT, "images": [b64],
+                                "stream": False, "options": {"temperature": 0.0}},
+                          timeout=timeout)
+        r.raise_for_status()
+        return parse_frame_json(r.json().get("response", ""))
+    except Exception as e:                                           # noqa: BLE001
+        print(f"[VODVision] frame read failed for {Path(image_path).name}: {e}")
+        return None
+
+
+def merge_killfeed(frames: list[dict]) -> list[dict]:
+    """Dedupe kill-feed lines seen across sampled frames (the same kill lingers on screen for a few seconds,
+    so it shows up in neighbouring frames). Keeps first-seen order. Returns [{killer, victim, headshot}]."""
+    seen: set = set()
+    out: list[dict] = []
+    for fr in frames:
+        for k in (fr or {}).get("killfeed") or []:
+            key = (str(k.get("killer", "")).strip().lower(), str(k.get("victim", "")).strip().lower())
+            if key == ("", "") or key in seen:
+                continue
+            seen.add(key)
+            out.append({"killer": k.get("killer"), "victim": k.get("victim"),
+                        "headshot": bool(k.get("headshot")), "killer_team": k.get("killer_team")})
+    return out
 
 
 def merge_scoreboards(boards: list[dict]) -> Optional[dict]:

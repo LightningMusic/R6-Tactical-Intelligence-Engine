@@ -140,3 +140,28 @@ def test_ensure_vision_ollama_uses_existing_when_model_present(monkeypatch):
 def test_ensure_vision_ollama_reports_when_no_model():
     u, reason = vv.ensure_vision_ollama("", url="http://here:1")
     assert u is None and "no vision model" in reason
+
+
+def test_parse_frame_reads_hud_and_killfeed():
+    txt = ('{"scoreboard": false, "our_score": 3, "their_score": 2, "round": 6, "players": [], '
+           '"killfeed": [{"killer":"BigSlime","victim":"Elijah","headshot":true,"killer_team":"orange"},'
+           '{"killer":"James","victim":"Nomad","headshot":false,"killer_team":"blue"}]}')
+    d = vv.parse_frame_json(txt)
+    assert d["scoreboard"] is False and d["our_score"] == 3 and d["round"] == 6
+    assert len(d["killfeed"]) == 2
+    assert d["killfeed"][0]["killer"] == "BigSlime" and d["killfeed"][0]["headshot"] is True
+
+
+def test_parse_frame_rejects_empty_frame():
+    assert vv.parse_frame_json('{"scoreboard": false, "our_score": null, "players": [], "killfeed": []}') is None
+    assert vv.parse_frame_json("junk") is None
+
+
+def test_merge_killfeed_dedupes_across_frames():
+    frames = [
+        {"killfeed": [{"killer": "A", "victim": "B", "headshot": True}]},
+        {"killfeed": [{"killer": "A", "victim": "B"}, {"killer": "C", "victim": "D"}]},  # A→B repeats
+        {"killfeed": []},
+    ]
+    merged = vv.merge_killfeed(frames)
+    assert [(k["killer"], k["victim"]) for k in merged] == [("A", "B"), ("C", "D")]
