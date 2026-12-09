@@ -1,0 +1,229 @@
+"""
+integration/vod_vision.py
+
+Replay-wipe resilience: reconstruct a match's stats from the game VOD when the .rec replay is gone (Ubisoft
+wipes replays every season/patch). The host already records their POV (R6_Game scene), so the data is on
+disk as video — this reads the END-OF-ROUND SCOREBOARD out of that video with a LOCAL vision model (a VLM
+served by the host's own Ollama), so nothing leaves the machine and there's no per-match cost.
+
+Pipeline:
+  1. grab candidate frames from the VOD with ffmpeg (every N seconds, or near known round-ends);
+  2. ask the local VLM, per frame, "is this the scoreboard? if so read it" -> JSON;
+  3. keep the frames it recognised, merge them into one match record (the latest/highest-scored scoreboard
+     is the match's final state), with a confidence from how many frames agreed.
+
+Only the VLM read itself needs a downloaded model and tuning against real frames; everything here — frame
+extraction, the Ollama call, JSON parsing, and the merge — is deterministic and unit-tested. `reconstruct_
+from_vod` takes an injectable `read_fn` so the orchestration is testable without a model.
+
+This is a FALLBACK. A real .rec parse is always richer (positions, gadgets, per-event timing); this recovers
+the scoreboard-level record (per-player kills/deaths/operator and the round score) so a wiped replay no
+longer means a lost match.
+"""
+from __future__ import annotations
+
+import base64
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any, Callable, Optional
+
+_CREATE_NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
+
+DEFAULT_OLLAMA_URL = "http://127.0.0.1:11434"
+# What the VLM is asked to return. Kept small and strict so a weak local model has the best chance.
+_PROMPT = (
+    "This is a frame from a Rainbow Six Siege match (a player's POV recording). "
+    "If it shows the round scoreboard (the list of all players with their kills/deaths and operators), "
+    "respond with ONLY a JSON object:\n"
+    '{"scoreboard": true, "our_score": <int>, "their_score": <int>, '
+    '"players": [{"name": "<text>", "kills": <int>, "deaths": <int>, "assists": <int>, '
+    '"operator": "<text>", "team": "<blue|orange|unknown>"}]}\n'
+    'If this frame is NOT a scoreboard, respond with ONLY: {"scoreboard": false}\n'
+    "Do not add any text outside the JSON."
+)
+
+
+def _find_ffmpeg() -> Optional[Path]:
+    from integration.whisper_transcriber import _find_ffmpeg as f
+    return f()
+
+
+def video_duration_sec(vod_path: Path) -> Optional[float]:
+    """Length of the VOD in seconds via ffprobe/ffmpeg, or None."""
+    import shutil
+    ffprobe = shutil.which("ffprobe")
+    try:
+        if ffprobe:
+            out = subprocess.run([ffprobe, "-v", "error", "-show_entries", "format=duration",
+                                  "-of", "default=nokey=1:noprint_wrappers=1", str(vod_path)],
+                                 capture_output=True, text=True, timeout=30, creationflags=_CREATE_NO_WINDOW)
+            return float(out.stdout.strip())
+    except Exception:
+        pass
+    return None
+
+
+def grab_frame(vod_path: Path, at_sec: float, out_path: Path) -> Optional[Path]:
+    """One frame at `at_sec` seconds into the VOD, written as PNG. ffmpeg `-ss` before `-i` is the fast seek."""
+    ff = _find_ffmpeg()
+    if ff is None:
+        return None
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        subprocess.run([str(ff), "-nostdin", "-y", "-ss", f"{max(0.0, at_sec):.3f}", "-i", str(vod_path),
+                        "-frames:v", "1", "-q:v", "3", str(out_path)],
+                       check=True, capture_output=True, timeout=60, creationflags=_CREATE_NO_WINDOW)
+        return out_path if out_path.exists() else None
+    except Exception:
+        return None
+
+
+def grab_frames(vod_path: Path, out_dir: Path, interval_sec: float = 20.0,
+                at_seconds: Optional[list[float]] = None) -> list[tuple[float, Path]]:
+    """(timestamp, frame_path) for sampled frames. Uses explicit `at_seconds` when given (e.g. a few seconds
+    after each known round end from a partial replay), else samples every `interval_sec` across the VOD."""
+    out_dir = Path(out_dir)
+    if at_seconds is None:
+        dur = video_duration_sec(vod_path) or 0.0
+        if dur <= 0:
+            return []
+        at_seconds = [t for t in _frange(interval_sec, dur, interval_sec)]
+    frames: list[tuple[float, Path]] = []
+    for i, t in enumerate(at_seconds):
+        p = grab_frame(vod_path, t, out_dir / f"frame_{i:04d}_{int(t)}.png")
+        if p is not None:
+            frames.append((float(t), p))
+    return frames
+
+
+def _frange(start: float, stop: float, step: float):
+    t = start
+    while t < stop:
+        yield t
+        t += step
+
+
+def parse_scoreboard_json(text: str) -> Optional[dict]:
+    """Pull a scoreboard dict out of a VLM's reply, tolerating markdown fences and stray prose. Returns the
+    parsed dict only when it's a scoreboard with at least one player; None for 'not a scoreboard' or junk."""
+    if not text:
+        return None
+    s = text.strip()
+    # strip ```json ... ``` fences
+    s = re.sub(r"^```(?:json)?\s*|\s*```$", "", s, flags=re.IGNORECASE | re.MULTILINE).strip()
+    obj = None
+    try:
+        obj = json.loads(s)
+    except Exception:
+        m = re.search(r"\{.*\}", s, flags=re.DOTALL)   # first {...} block
+        if m:
+            try:
+                obj = json.loads(m.group(0))
+            except Exception:
+                return None
+    if not isinstance(obj, dict) or not obj.get("scoreboard"):
+        return None
+    players = []
+    for p in obj.get("players") or []:
+        if not isinstance(p, dict):
+            continue
+        name = str(p.get("name") or "").strip()
+        if not name:
+            continue
+        players.append({
+            "name": name,
+            "kills": _int(p.get("kills")), "deaths": _int(p.get("deaths")),
+            "assists": _int(p.get("assists")), "operator": str(p.get("operator") or "").strip(),
+            "team": str(p.get("team") or "unknown").strip().lower(),
+        })
+    if not players:
+        return None
+    return {"our_score": _int(obj.get("our_score")), "their_score": _int(obj.get("their_score")),
+            "players": players}
+
+
+def _int(v) -> int:
+    try:
+        return int(v)
+    except (TypeError, ValueError):
+        return 0
+
+
+def read_scoreboard(image_path: Path, model: str, ollama_url: str = DEFAULT_OLLAMA_URL,
+                    timeout: float = 120.0) -> Optional[dict]:
+    """Ask a local Ollama VLM to read one frame. Returns the parsed scoreboard dict, or None (not a
+    scoreboard / model unreachable). Never raises."""
+    if not model:
+        return None
+    try:
+        import requests
+        b64 = base64.b64encode(Path(image_path).read_bytes()).decode("ascii")
+        r = requests.post(f"{ollama_url.rstrip('/')}/api/generate",
+                          json={"model": model, "prompt": _PROMPT, "images": [b64],
+                                "stream": False, "options": {"temperature": 0.0}},
+                          timeout=timeout)
+        r.raise_for_status()
+        return parse_scoreboard_json(r.json().get("response", ""))
+    except Exception as e:                                           # noqa: BLE001
+        print(f"[VODVision] scoreboard read failed for {Path(image_path).name}: {e}")
+        return None
+
+
+def merge_scoreboards(boards: list[dict]) -> Optional[dict]:
+    """Pick the match's final scoreboard from several recognised frames: the one with the highest total score
+    (the last round played), and note how many frames we read for a confidence signal."""
+    if not boards:
+        return None
+    def total(b):
+        return _int(b.get("our_score")) + _int(b.get("their_score"))
+    best = max(boards, key=total)
+    best = dict(best)
+    best["frames_read"] = len(boards)
+    best["confidence"] = "high" if len(boards) >= 3 else "medium" if len(boards) == 2 else "low"
+    return best
+
+
+def reconstruct_from_vod(vod_path: Path, model: str, out_dir: Path,
+                         ollama_url: str = DEFAULT_OLLAMA_URL, interval_sec: float = 20.0,
+                         at_seconds: Optional[list[float]] = None,
+                         read_fn: Optional[Callable[[Path], Optional[dict]]] = None,
+                         max_frames: int = 60) -> dict:
+    """Reconstruct a match's scoreboard-level record from the VOD. `read_fn(frame_path) -> dict|None` is
+    injectable for testing; by default it calls the local VLM. Returns
+    {found, reason, frames_tried, frames_recognised, record}."""
+    vod_path = Path(vod_path)
+    if not vod_path.exists():
+        return {"found": False, "reason": f"VOD not found: {vod_path}", "frames_tried": 0,
+                "frames_recognised": 0, "record": None}
+    if read_fn is None:
+        if not model:
+            return {"found": False, "reason": "no local vision model configured (set vod_vision_model)",
+                    "frames_tried": 0, "frames_recognised": 0, "record": None}
+        read_fn = lambda p: read_scoreboard(p, model, ollama_url)
+
+    # Spread the frame budget across the WHOLE VOD (the scoreboard only shows for a few seconds per round,
+    # so we'd rather sample thinly over the whole match than densely over just the start).
+    if at_seconds is None:
+        dur = video_duration_sec(vod_path) or 0.0
+        if dur > 0:
+            step = max(interval_sec, dur / max_frames)
+            at_seconds = list(_frange(step, dur, step))
+
+    frames = grab_frames(vod_path, out_dir, interval_sec=interval_sec, at_seconds=at_seconds)
+    if not frames:
+        return {"found": False, "reason": "could not grab frames from the VOD (ffmpeg?)",
+                "frames_tried": 0, "frames_recognised": 0, "record": None}
+    frames = frames[:max_frames]
+
+    boards = []
+    for _t, path in frames:
+        board = read_fn(path)
+        if board:
+            boards.append(board)
+    record = merge_scoreboards(boards)
+    return {"found": record is not None,
+            "reason": "" if record else "no scoreboard frames recognised in the VOD",
+            "frames_tried": len(frames), "frames_recognised": len(boards), "record": record}

@@ -109,6 +109,10 @@ class _Settings:
         # same as obs_password/api_key; data/settings.json is gitignored and
         # survives updates. Empty = ask the first time Start Stream is pressed.
         "twitch_stream_key":  "",
+        # Local vision model (an Ollama VLM, e.g. "qwen2-vl:7b" / "minicpm-v" / "llava") used to read the
+        # scoreboard out of the game VOD when a .rec replay is missing (integration/vod_vision.py). Empty =
+        # the VOD-reconstruction fallback is off. Runs on the host's own Ollama; nothing leaves the machine.
+        "vod_vision_model":   "",
         "whisper_model_size": "base",
         "llm_model_filename": "model.gguf",
         "llm_gpu_layers":     0,
@@ -223,6 +227,10 @@ class _Settings:
     @property
     def TWITCH_STREAM_KEY(self) -> str:
         return str(self._data.get("twitch_stream_key", "")).strip()
+
+    @property
+    def VOD_VISION_MODEL(self) -> str:
+        return str(self._data.get("vod_vision_model", "")).strip()
 
     @property
     def WHISPER_MODEL_SIZE(self) -> str:
