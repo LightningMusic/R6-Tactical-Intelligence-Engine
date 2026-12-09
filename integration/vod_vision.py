@@ -227,3 +227,138 @@ def reconstruct_from_vod(vod_path: Path, model: str, out_dir: Path,
     return {"found": record is not None,
             "reason": "" if record else "no scoreboard frames recognised in the VOD",
             "frames_tried": len(frames), "frames_recognised": len(boards), "record": record}
+
+
+def _sample_biased_to_end(start: float, end: float, n: int) -> list[float]:
+    """n timestamps across [start, end], weighted toward the end — the round-end scoreboards and the
+    match-end summary (the only places the full per-player board reliably shows) live there."""
+    if end <= start or n <= 0:
+        return [start]
+    n = max(2, int(n))
+    half = n // 2
+    span = end - start
+    even = [start + span * i / (half - 1 if half > 1 else 1) for i in range(half)]   # across the match
+    tail0 = start + span * 0.75
+    dense = [tail0 + (end - tail0) * i / (n - half) for i in range(1, n - half + 1)]  # last quarter, denser
+    return sorted(set(round(t, 1) for t in even + dense))
+
+
+def recover_match_from_vod(match: Any, round_times: Optional[dict], recordings_dir: Path, model: str,
+                           ollama_url: str = DEFAULT_OLLAMA_URL, events: Optional[dict] = None,
+                           read_fn: Optional[Callable[[Path], Optional[dict]]] = None,
+                           out_dir: Optional[Path] = None, max_frames: int = 24) -> dict:
+    """Reconstruct a match's scoreboard from its own VOD, using analysis.vod_index to find the VOD file and
+    the match's time window, then sampling that window (weighted to the end) rather than the whole recording.
+    `read_fn` is injectable for tests; otherwise the local VLM reads each frame."""
+    from analysis.vod_index import build_vod_index
+    import tempfile
+
+    recordings_dir = Path(recordings_dir)
+    idx = build_vod_index(match, round_times, recordings_dir, events=events)
+    if not idx.get("found"):
+        return {"found": False, "reason": idx.get("reason") or "no VOD for this match",
+                "frames_tried": 0, "frames_recognised": 0, "record": None}
+    rounds = [m for m in idx["moments"] if m["kind"] == "round"]
+    if not rounds:
+        return {"found": False, "reason": "could not place this match in the VOD",
+                "frames_tried": 0, "frames_recognised": 0, "record": None}
+
+    vod_file = rounds[0]["file"]
+    start = float(rounds[0]["offset_sec"])
+    # last round start + a full round, so the last round's end + the match-end summary are inside the window
+    end = float(rounds[-1]["offset_sec"]) + 230.0
+    at_seconds = _sample_biased_to_end(start, end, max_frames)
+
+    vod_path = recordings_dir / vod_file
+    out_dir = Path(out_dir) if out_dir else Path(tempfile.mkdtemp(prefix="r6vodvision_"))
+    res = reconstruct_from_vod(vod_path, model, out_dir, ollama_url=ollama_url,
+                               at_seconds=at_seconds, read_fn=read_fn, max_frames=max_frames)
+    res["vod"] = vod_file
+    res["window"] = [round(start, 1), round(end, 1)]
+    return res
+
+
+def reconstruct_settings():
+    """(model, ollama_url) for the VOD-vision fallback, from the app settings. model is '' when off."""
+    try:
+        from app.config import settings
+        return settings.VOD_VISION_MODEL, settings.VOD_VISION_OLLAMA_URL
+    except Exception:
+        return "", DEFAULT_OLLAMA_URL
+
+
+def model_available(url: str, model: str, timeout: float = 20.0) -> bool:
+    """Is `model` served at this Ollama URL right now?"""
+    if not model:
+        return False
+    try:
+        import requests
+        data = requests.get(url.rstrip("/") + "/api/tags", timeout=timeout).json()
+        return model in {m.get("name", "") for m in (data.get("models") or [])}
+    except Exception:
+        return False
+
+
+def _find_ollama_exe() -> Optional[Path]:
+    """A modern Ollama binary able to RUN a current VLM. The app's configured exe may be an older bundled
+    one, so prefer PATH / the standard Windows install, then fall back to the configured path."""
+    import os
+    import shutil
+    found = shutil.which("ollama")
+    if found:
+        return Path(found)
+    cands = [Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Ollama" / "ollama.exe",
+             Path(r"C:\Program Files\Ollama\ollama.exe")]
+    try:
+        from app.config import OLLAMA_EXE
+        cands.append(Path(OLLAMA_EXE))
+    except Exception:
+        pass
+    for c in cands:
+        try:
+            if c and c.exists():
+                return c
+        except Exception:
+            pass
+    return None
+
+
+def ensure_vision_ollama(model: str, url: str = DEFAULT_OLLAMA_URL, models_dir: Optional[Path] = None,
+                         port: int = 11435, wait_sec: int = 30) -> tuple[Optional[str], str]:
+    """Make sure an Ollama serving `model` is reachable, and return (url, ''). Tries the configured url first;
+    otherwise starts a modern Ollama against the R6Analyzer models dir (where the model lives) on a side port,
+    so it coexists with any system Ollama already on 11434. Returns (None, reason) if it can't."""
+    import os
+    import time
+    if not model:
+        return None, "no vision model configured (set it in Settings → AI/Models)"
+    if model_available(url, model, timeout=5):
+        return url, ""
+
+    if models_dir is None:
+        try:
+            from app.config import OLLAMA_MODELS
+            models_dir = OLLAMA_MODELS
+        except Exception:
+            return None, "could not locate the Ollama models directory"
+
+    side = f"http://127.0.0.1:{port}"
+    if model_available(side, model, timeout=3):
+        return side, ""
+
+    exe = _find_ollama_exe()
+    if exe is None:
+        return None, "no Ollama program found to serve the vision model"
+    try:
+        env = os.environ.copy()
+        env["OLLAMA_MODELS"] = str(models_dir)
+        env["OLLAMA_HOST"] = f"127.0.0.1:{port}"
+        subprocess.Popen([str(exe), "serve"], env=env, creationflags=_CREATE_NO_WINDOW,
+                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except Exception as e:
+        return None, f"could not start the vision Ollama: {e}"
+    for _ in range(wait_sec):
+        if model_available(side, model, timeout=3):
+            return side, ""
+        time.sleep(1)
+    return None, f"the vision model '{model}' is not available (is it in {models_dir}?)"

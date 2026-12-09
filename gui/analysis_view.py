@@ -176,6 +176,17 @@ class AnalysisView(QWidget):
         info.setStyleSheet("color: #888; font-size: 11px;")
         layout.addWidget(info)
 
+        recover_row = QHBoxLayout()
+        self._recover_btn = QPushButton("🎞  Recover match from VOD (AI)")
+        self._recover_btn.setToolTip(
+            "When a replay is gone, read the final scoreboard out of the VOD with the local vision model.\n"
+            "Slow (a few minutes on CPU). Set the vision model in Settings → AI/Models first."
+        )
+        self._recover_btn.clicked.connect(self._recover_from_vod)
+        recover_row.addWidget(self._recover_btn)
+        recover_row.addStretch()
+        layout.addLayout(recover_row)
+
         self._film_status = QLabel("")
         self._film_status.setWordWrap(True)
         self._film_status.setStyleSheet("color: #aaa; font-size: 11px; padding: 2px 0;")
@@ -285,6 +296,99 @@ class AnalysisView(QWidget):
             self._film_status.setText(
                 f"▶ Opened {name} — scrub to {res['offset_hms']}{copied}. Install VLC/mpv for auto-seek."
             )
+
+    def _recover_from_vod(self) -> None:
+        match_id = self.match_dropdown.currentData()
+        if match_id is None:
+            QMessageBox.warning(self, "No match", "Select a match first.")
+            return
+        from integration.vod_vision import reconstruct_settings
+        model, url = reconstruct_settings()
+        if not model:
+            QMessageBox.information(
+                self, "Vision model not set",
+                "Set a vision model in Settings → AI/Models (e.g. qwen2.5vl:7b) first — it reads the match "
+                "scoreboard out of the VOD when the replay is gone.")
+            return
+        if QMessageBox.question(
+                self, "Recover from VOD",
+                "Read this match's scoreboard out of the VOD with the local vision model?\n\n"
+                "This is slow — a few minutes on CPU — and runs in the background.") \
+                != QMessageBox.StandardButton.Yes:
+            return
+
+        self._recover_btn.setEnabled(False)
+        self._recover_btn.setText("🎞  Recovering…  (a few minutes)")
+        self._film_status.setText("Starting the vision model and reading frames from the VOD…")
+
+        from PySide6.QtCore import QThread, QObject, Signal as QSignal
+        from app.config import RECORDINGS_DIR
+
+        class _Worker(QObject):
+            done = QSignal(dict)
+            failed = QSignal(str)
+
+            def __init__(self, view, mid, model, url):
+                super().__init__()
+                self._v, self._mid, self._model, self._url = view, mid, model, url
+
+            def run(self):
+                try:
+                    from database.repositories import Repository
+                    from integration.vod_vision import ensure_vision_ollama, recover_match_from_vod
+                    repo = Repository()
+                    match = repo.get_match_full(self._mid)
+                    if match is None:
+                        self.failed.emit("Match not found.")
+                        return
+                    events = self._v._load_round_events(repo, self._mid)
+                    round_times = self._v._load_round_times(repo, self._mid)
+                    use_url, reason = ensure_vision_ollama(self._model, self._url)
+                    if not use_url:
+                        self.failed.emit(f"vision model unavailable — {reason}")
+                        return
+                    res = recover_match_from_vod(match, round_times, RECORDINGS_DIR, self._model,
+                                                 ollama_url=use_url, events=events)
+                    self.done.emit(res)
+                except Exception as e:
+                    self.failed.emit(str(e))
+
+        self._recover_thread = QThread()
+        self._recover_worker = _Worker(self, match_id, model, url)
+        self._recover_worker.moveToThread(self._recover_thread)
+        self._recover_thread.started.connect(self._recover_worker.run)
+        self._recover_worker.done.connect(self._on_recover_done)
+        self._recover_worker.failed.connect(self._on_recover_failed)
+        self._recover_worker.done.connect(self._recover_thread.quit)
+        self._recover_worker.failed.connect(self._recover_thread.quit)
+        self._recover_thread.finished.connect(self._recover_thread.deleteLater)
+        self._recover_thread.start()
+
+    def _reset_recover_btn(self) -> None:
+        self._recover_btn.setEnabled(True)
+        self._recover_btn.setText("🎞  Recover match from VOD (AI)")
+
+    def _on_recover_failed(self, msg: str) -> None:
+        self._reset_recover_btn()
+        self._film_status.setText(f"Recovery failed: {msg}")
+
+    def _on_recover_done(self, res: dict) -> None:
+        self._reset_recover_btn()
+        if not res.get("found"):
+            self._film_status.setText(
+                f"Couldn't recover a scoreboard: {res.get('reason')}  "
+                f"(read {res.get('frames_recognised', 0)}/{res.get('frames_tried', 0)} frames)")
+            return
+        rec = res["record"]
+        self._film_status.setText(
+            f"Recovered from {res.get('vod')} — {res.get('frames_recognised')} scoreboard frame(s), "
+            f"confidence {rec.get('confidence')}.")
+        lines = [f"Final score:  {rec.get('our_score')} – {rec.get('their_score')}", ""]
+        for p in rec.get("players", []):
+            lines.append(f"  {str(p.get('name', '')):<18} {p.get('kills', 0)}-{p.get('deaths', 0)}   "
+                         f"{p.get('operator', '') or ''}")
+        lines += ["", "This is a read from the video, not the replay — check it before trusting the numbers."]
+        QMessageBox.information(self, "Recovered scoreboard (from VOD)", "\n".join(lines))
 
     def _load_round_events(self, repo, match_id: int) -> dict:
         import json

@@ -5,6 +5,8 @@ JSON parser (tolerant of fences/prose) and reconstruct_from_vod with an injected
 """
 from pathlib import Path
 
+import pytest
+
 import analysis  # noqa: F401 - ensure package import path
 from integration import vod_vision as vv
 
@@ -74,3 +76,67 @@ def test_reconstruct_reports_when_no_model_and_no_reader(tmp_path: Path):
     vod.write_bytes(b"v")
     res = vv.reconstruct_from_vod(vod, model="", out_dir=tmp_path / "frames")
     assert res["found"] is False and "vision model" in res["reason"]
+
+
+def test_sample_biased_to_end_weights_the_tail():
+    pts = vv._sample_biased_to_end(0.0, 100.0, 12)
+    assert pts == sorted(pts)
+    assert pts[0] >= 0.0 and pts[-1] <= 100.0
+    # more samples in the last quarter (75-100) than in the first quarter (0-25)
+    last_q = sum(1 for t in pts if t >= 75.0)
+    first_q = sum(1 for t in pts if t <= 25.0)
+    assert last_q > first_q
+
+
+def _obs_video(folder: Path, dt, mtime) -> Path:
+    import os
+    p = folder / f"{dt:%Y-%m-%d %H-%M-%S}.mp4"
+    p.write_bytes(b"x")
+    os.utime(p, (mtime.timestamp(), mtime.timestamp()))
+    return p
+
+
+def test_recover_match_from_vod_targets_the_match_window(tmp_path: Path, monkeypatch):
+    from datetime import datetime, timedelta
+    from types import SimpleNamespace as NS
+
+    base = datetime(2026, 12, 2, 16, 17, 5)
+    _obs_video(tmp_path, base - timedelta(seconds=555), datetime.now())   # VOD opened 9m15s before round 1
+    rounds = [NS(round_number=n, side="attack", outcome="win", site="B") for n in range(1, 4)]
+    match = NS(match_id=1, datetime_played=base.isoformat(),
+               recording_path=r"E:\old\x.mp4", rounds=rounds, map="Chalet")
+    times = {n: (base + timedelta(minutes=4 * (n - 1))).isoformat() for n in range(1, 4)}
+
+    sampled = {}
+
+    def fake_grab(vod_path, out_dir, interval_sec=20.0, at_seconds=None):
+        sampled["at"] = at_seconds
+        return [(float(t), Path(out_dir) / f"f{i}.png") for i, t in enumerate(at_seconds or [])]
+    monkeypatch.setattr(vv, "grab_frames", fake_grab)
+
+    # only the latest sampled frame is a scoreboard (simulating the match-end board)
+    def fake_read(path: Path):
+        if path.name == f"f{len(sampled['at']) - 1}.png":
+            return {"our_score": 7, "their_score": 3, "players": [{"name": "Elijah", "kills": 9, "deaths": 4}]}
+        return None
+
+    res = vv.recover_match_from_vod(match, times, tmp_path, model="qwen2.5vl:7b",
+                                    read_fn=fake_read, out_dir=tmp_path / "fr", max_frames=10)
+    assert res["found"] is True
+    assert res["record"]["our_score"] == 7 and res["record"]["players"][0]["kills"] == 9
+    assert res["vod"].endswith(".mp4")
+    # window starts around round 1 (~555s into the VOD) and ends after the last round
+    assert res["window"][0] == pytest.approx(555.0, abs=2.0)
+    assert res["window"][1] > res["window"][0] + 230
+
+
+def test_ensure_vision_ollama_uses_existing_when_model_present(monkeypatch):
+    monkeypatch.setattr(vv, "model_available",
+                        lambda url, model, timeout=20.0: url == "http://here:1" and model == "m")
+    u, reason = vv.ensure_vision_ollama("m", url="http://here:1")
+    assert u == "http://here:1" and reason == ""
+
+
+def test_ensure_vision_ollama_reports_when_no_model():
+    u, reason = vv.ensure_vision_ollama("", url="http://here:1")
+    assert u is None and "no vision model" in reason
