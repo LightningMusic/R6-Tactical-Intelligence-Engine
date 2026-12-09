@@ -230,7 +230,7 @@ def _players(decided: list, team_ids: set[int], roster: list[tuple[int, str]]) -
                 continue
             t = totals.setdefault(pid, {
                 "name": d["player"].name, "matches": 0, "kills": 0, "deaths": 0, "assists": 0,
-                "rounds": 0, "survived": 0, "tps": [],
+                "rounds": 0, "survived": 0, "kost_rounds": 0, "tps": [],
             })
             t["matches"] += 1
             t["kills"] += d["kills"]
@@ -238,6 +238,7 @@ def _players(decided: list, team_ids: set[int], roster: list[tuple[int, str]]) -
             t["assists"] += d["assists"]
             t["rounds"] += d["rounds_played"]
             t["survived"] += d["rounds_survived"]
+            t["kost_rounds"] += d.get("kost_rounds", 0)
             t["tps"].append(tps.get(pid, 0.0))
             series.setdefault(pid, []).append({
                 "date": m.datetime_played, "map": m.map or "Unknown", "result": res,
@@ -251,6 +252,7 @@ def _players(decided: list, team_ids: set[int], roster: list[tuple[int, str]]) -
             "id": pid, "name": t["name"], "matches": t["matches"],
             "kills": t["kills"], "deaths": t["deaths"], "assists": t["assists"],
             "kd": t["kills"] / t["deaths"] if t["deaths"] else float(t["kills"]),
+            "kost": _rate(t["kost_rounds"], t["rounds"]),
             "survival": _rate(t["survived"], t["rounds"]),
             "tps": sum(t["tps"]) / len(t["tps"]),
         })

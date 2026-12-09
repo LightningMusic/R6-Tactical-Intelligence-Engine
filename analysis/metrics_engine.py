@@ -76,6 +76,7 @@ class MetricsEngine:
 
                     # NEW TRACKING
                     "rounds_survived": 0,
+                    "kost_rounds": 0,
                     "ability_used": 0,
                     "ability_total": 0,
                     "gadget_used": 0,
@@ -96,6 +97,12 @@ class MetricsEngine:
             # NEW
             if stats.deaths == 0:
                 data["rounds_survived"] += 1
+
+            # KOST: did this player contribute to the round — a Kill, the Objective (plant), or Survived.
+            # (The Trade component needs the kill feed with team attribution, added per-round where available;
+            # from player stats alone K/O/S is the reliable core of the standard pro metric.)
+            if stats.kills > 0 or stats.plant_successful or stats.deaths == 0:
+                data["kost_rounds"] += 1
 
             data["ability_used"] += stats.ability_used
             data["ability_total"] += stats.ability_start
@@ -120,6 +127,8 @@ class MetricsEngine:
             data["survival_rate"] = self._safe_div(
                 data["rounds_survived"], data["rounds_played"]
             )
+
+            data["kost"] = self._safe_div(data["kost_rounds"], data["rounds_played"])
 
             data["ability_efficiency"] = self._safe_div(
                 data["ability_used"], data["ability_total"]

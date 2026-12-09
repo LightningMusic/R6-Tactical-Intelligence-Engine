@@ -433,7 +433,7 @@ class DashboardView(QWidget):
         lay.addLayout(scout_tables)
 
         # Leaderboard
-        self._board = self._table(["Player", "Matches", "Kills", "Deaths", "Assists", "K/D", "Survival", "Avg TPS"], stretch=0)
+        self._board = self._table(["Player", "Matches", "Kills", "Deaths", "Assists", "K/D", "KOST", "Survival", "Avg TPS"], stretch=0)
         lay.addLayout(self._panel("Player leaderboard  ·  linked teammates", self._board))
 
         # Player detail
@@ -814,8 +814,10 @@ class DashboardView(QWidget):
             t.setItem(i, 3, self._cell(p["deaths"]))
             t.setItem(i, 4, self._cell(p["assists"], BLUE))
             t.setItem(i, 5, self._cell(f"{p['kd']:.2f}", GREEN if p["kd"] >= 1 else RED))
-            t.setItem(i, 6, self._cell(_pct(p["survival"]), MUTED, p["survival"]))
-            t.setItem(i, 7, self._cell(f"{p['tps']:.3f}", PURPLE))
+            kost = p.get("kost")
+            t.setItem(i, 6, self._cell(_pct(kost), _rate_color(kost), kost))
+            t.setItem(i, 7, self._cell(_pct(p["survival"]), MUTED, p["survival"]))
+            t.setItem(i, 8, self._cell(f"{p['tps']:.3f}", PURPLE))
 
     def _render_ops(self, t: QTableWidget, rows: list[dict]) -> None:
         self._fit(t, len(rows))
