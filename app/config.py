@@ -113,6 +113,9 @@ class _Settings:
         # scoreboard out of the game VOD when a .rec replay is missing (integration/vod_vision.py). Empty =
         # the VOD-reconstruction fallback is off. Runs on the host's own Ollama; nothing leaves the machine.
         "vod_vision_model":   "",
+        # Where that VLM is served. Empty = the local default (127.0.0.1:11434). Set it if the analyzer's
+        # own Ollama runs on another port (e.g. when a system Ollama already holds 11434).
+        "vod_vision_ollama_url": "",
         "whisper_model_size": "base",
         "llm_model_filename": "model.gguf",
         "llm_gpu_layers":     0,
@@ -231,6 +234,10 @@ class _Settings:
     @property
     def VOD_VISION_MODEL(self) -> str:
         return str(self._data.get("vod_vision_model", "")).strip()
+
+    @property
+    def VOD_VISION_OLLAMA_URL(self) -> str:
+        return str(self._data.get("vod_vision_ollama_url", "")).strip() or "http://127.0.0.1:11434"
 
     @property
     def WHISPER_MODEL_SIZE(self) -> str:

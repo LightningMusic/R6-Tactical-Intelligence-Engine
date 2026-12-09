@@ -404,6 +404,16 @@ class SettingsView(QWidget):
         whisper_form.addRow("Model Size:", self._whisper_size_combo)
         layout.addWidget(whisper_group)
 
+        vod_group = QGroupBox("VOD Vision (reconstruct a match from the recording when the replay is gone)")
+        vod_form = QFormLayout(vod_group)
+        self._vod_vision_model_edit = QLineEdit()
+        self._vod_vision_model_edit.setPlaceholderText("Ollama vision model, e.g. qwen2.5vl:7b  (blank = off)")
+        vod_form.addRow("Vision Model:", self._vod_vision_model_edit)
+        self._vod_vision_url_edit = QLineEdit()
+        self._vod_vision_url_edit.setPlaceholderText("blank = http://127.0.0.1:11434")
+        vod_form.addRow("Ollama URL:", self._vod_vision_url_edit)
+        layout.addWidget(vod_group)
+
         check_btn = QPushButton("Re-check Model Status")
         check_btn.clicked.connect(self._check_model_status)
         layout.addWidget(check_btn)
@@ -1080,6 +1090,9 @@ class SettingsView(QWidget):
         if idx >= 0:
             self._whisper_size_combo.setCurrentIndex(idx)
 
+        self._vod_vision_model_edit.setText(str(settings.get("vod_vision_model") or ""))
+        self._vod_vision_url_edit.setText(str(settings.get("vod_vision_ollama_url") or ""))
+
     def _check_model_status(self) -> None:
         from app.config import get_llm_model_path, get_whisper_model_path
 
@@ -1109,6 +1122,8 @@ class SettingsView(QWidget):
             "llm_n_threads":      self._threads_spin.value(),
             "whisper_model_size": self._whisper_size_combo.currentText(),
             "ollama_model":       self._ollama_model_edit.text().strip() or "llama3.2:3b",
+            "vod_vision_model":      self._vod_vision_model_edit.text().strip(),
+            "vod_vision_ollama_url": self._vod_vision_url_edit.text().strip(),
         })
         settings.save()
         QMessageBox.information(self, "Saved", "AI settings saved.")
