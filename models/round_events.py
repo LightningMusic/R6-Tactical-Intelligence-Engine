@@ -45,6 +45,10 @@ class KillEvent:
     victim_team_index: int   # 0 or 1
     is_trade:   bool = False # True if killer was killed within TRADE_WINDOW_SEC after this kill
     is_opening: bool = False # True if this is the first kill of the round
+    # Our-team attribution, stamped at import from raw_player_stats (None when the player isn't resolvable
+    # to a side). Lets man-advantage simulate alive counts per side without re-deriving team membership.
+    killer_ours: Optional[bool] = None
+    victim_ours: Optional[bool] = None
 
 
 @dataclass
@@ -143,6 +147,8 @@ class RoundEvents:
                     "headshot":   k.headshot,
                     "trade":      k.is_trade,
                     "opening":    k.is_opening,
+                    "killer_ours": k.killer_ours,
+                    "victim_ours": k.victim_ours,
                 }
                 for k in self.kills
             ],

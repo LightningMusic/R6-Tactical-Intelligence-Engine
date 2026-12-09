@@ -1530,6 +1530,16 @@ def focus_points(match: Any, facts: dict[str, Any]) -> str:
 
 # ── bundle for the match prompt ───────────────────────────────────────────
 
+def _man_adv_lines(match: Any, events: Optional[dict], ours: Optional[set]) -> list[str]:
+    """Win rate by man-count situation (5v4, 3v2, man-up conversion, man-down recovery).
+    Needs the kill feed attributed (import stamps it); empty on older/solo matches."""
+    try:
+        from analysis.man_advantage import man_advantage, man_advantage_lines
+        return man_advantage_lines(man_advantage(match, events or {}, ours))
+    except Exception:
+        return []
+
+
 def comms_climate_lines(timeline: Optional[dict]) -> list[str]:
     """A measured, team-level read of how the comms felt (analysis.comms_timeline.team_climate): volume,
     callout density, cross-talk, quiet rounds, and whether there was levity or friction. Kept team-level
@@ -1665,6 +1675,7 @@ def build_match_facts(match: Any, ours: Optional[set[str]], events: dict[int, di
         "attack_tempo_lines": attack_tempo_out,
         "callout_lines": callout_coverage_lines(match, timeline),
         "comms_climate_lines": comms_climate_lines(timeline),
+        "man_advantage_lines": _man_adv_lines(match, events, ours),
         "setup_lines": wall_lines,
         "ours": ours,
         "table": table,
@@ -1718,6 +1729,7 @@ def assemble_report(model_text: str, facts: dict[str, Any], focus: str) -> str:
         ("PLAN & COMMIT", "\n".join(facts.get("plan_commit_lines") or [])),
         ("POSITIONING", "\n".join(facts.get("positioning_lines") or [])),
         ("CALLOUTS", "\n".join((facts.get("callout_lines") or []) + (facts.get("callout_outcome_lines") or []))),
+        ("MAN ADVANTAGE", "\n".join(facts.get("man_advantage_lines") or [])),
         ("TEAM COMMS", "\n".join(facts.get("comms_climate_lines") or [])),
         ("SITE SETUP & BREACHES", "\n".join(facts.get("setup_lines") or [])),
         ("UTILITY & OPERATORS", "\n".join(utility)),

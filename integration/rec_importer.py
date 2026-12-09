@@ -130,6 +130,16 @@ class RecImporter:
                 our_k = sum(p["kills"]  for p in our_stats)
                 our_d = sum(p["deaths"] for p in our_stats)
 
+                # Stamp our/their on each kill now, while we know team membership from the raw stats.
+                # (None when a name isn't in either list.) Lets man-advantage split alive counts per side.
+                if round_obj.round_events and round_obj.round_events.kills:
+                    ours_u = {str(p.get("username", "")).lower() for p in our_stats if p.get("username")}
+                    theirs_u = {str(p.get("username", "")).lower() for p in their_stats if p.get("username")}
+                    for k in round_obj.round_events.kills:
+                        kl, vl = str(k.killer).lower(), str(k.victim).lower()
+                        k.killer_ours = True if kl in ours_u else (False if kl in theirs_u else None)
+                        k.victim_ours = True if vl in ours_u else (False if vl in theirs_u else None)
+
                 # Log kill feed summary
                 ev = round_obj.round_events
                 fb_note = ""
