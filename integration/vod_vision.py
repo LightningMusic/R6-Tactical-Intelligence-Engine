@@ -282,17 +282,28 @@ def merge_killfeed(frames: list[dict]) -> list[dict]:
 
 
 def merge_scoreboards(boards: list[dict]) -> Optional[dict]:
-    """Pick the match's final scoreboard from several recognised frames: the one with the highest total score
-    (the last round played), and note how many frames we read for a confidence signal."""
+    """The match's final scoreboard, assembled from the frames that show it. The final board is the highest
+    total score (the last round). A single frame can clip a row off the top/bottom, so players are UNIONED by
+    name across every frame that shows that final score — reading all 10 even when no one frame had them all."""
     if not boards:
         return None
+
     def total(b):
         return _int(b.get("our_score")) + _int(b.get("their_score"))
+
     best = max(boards, key=total)
-    best = dict(best)
-    best["frames_read"] = len(boards)
-    best["confidence"] = "high" if len(boards) >= 3 else "medium" if len(boards) == 2 else "low"
-    return best
+    final_total = total(best)
+    seen: dict[str, dict] = {}
+    for b in sorted((x for x in boards if total(x) == final_total), key=total, reverse=True):
+        for p in b.get("players") or []:
+            key = str(p.get("name", "")).strip().lower()
+            if key and key not in seen:
+                seen[key] = p
+    out = dict(best)
+    out["players"] = list(seen.values()) or (best.get("players") or [])
+    out["frames_read"] = len(boards)
+    out["confidence"] = "high" if len(boards) >= 3 else "medium" if len(boards) == 2 else "low"
+    return out
 
 
 def reconstruct_from_vod(vod_path: Path, model: str, out_dir: Path,
@@ -339,17 +350,19 @@ def reconstruct_from_vod(vod_path: Path, model: str, out_dir: Path,
 
 
 def _sample_biased_to_end(start: float, end: float, n: int) -> list[float]:
-    """n timestamps across [start, end], weighted toward the end — the round-end scoreboards and the
-    match-end summary (the only places the full per-player board reliably shows) live there."""
+    """n timestamps across [start, end], heavily weighted to the very end — the match-end summary board (the
+    one place the full 10-player board reliably shows) lives in the last few seconds, and it shows for several
+    seconds, so clustering frames there catches it in 2-3 frames for merge_scoreboards to union into all 10."""
     if end <= start or n <= 0:
         return [start]
-    n = max(2, int(n))
-    half = n // 2
+    n = max(3, int(n))
     span = end - start
-    even = [start + span * i / (half - 1 if half > 1 else 1) for i in range(half)]   # across the match
-    tail0 = start + span * 0.75
-    dense = [tail0 + (end - tail0) * i / (n - half) for i in range(1, n - half + 1)]  # last quarter, denser
-    return sorted(set(round(t, 1) for t in even + dense))
+    across_n = max(2, n * 2 // 5)          # ~40% spread across the match (catches round-end boards)
+    tail_n = n - across_n                  # ~60% packed into the last stretch (the match-end summary)
+    across = [start + span * i / (across_n - 1) for i in range(across_n)]
+    tail0 = end - min(60.0, span * 0.1)    # last ~60s (or 10% of a short match)
+    tail = [tail0 + (end - tail0) * i / (tail_n - 1 if tail_n > 1 else 1) for i in range(tail_n)]
+    return sorted(set(round(t, 1) for t in across + tail))
 
 
 def recover_match_from_vod(match: Any, round_times: Optional[dict], recordings_dir: Path, model: str,

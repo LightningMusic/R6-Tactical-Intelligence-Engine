@@ -113,6 +113,35 @@ def test_build_vod_index_name_of_renders_operators_and_op_username(tmp_path: Pat
     assert kill["label"].startswith("Thermite - Me2 killed Ace")
 
 
+def test_build_vod_index_all_kills_lists_every_kill(tmp_path: Path):
+    base = datetime(2026, 12, 2, 16, 17, 5)
+    _obs_video(tmp_path, base - timedelta(seconds=555), datetime.now())
+    rounds = [_round(1, side="attack", outcome="win")]
+    times = {1: _iso(base)}
+    events = {1: {"kills": [
+        {"t": 70.0, "killer": "Them1", "victim": "Me1"},     # enemy kills our player
+        {"t": 95.0, "killer": "Me2", "victim": "Them1"},     # our player kills enemy
+        {"t": 110.0, "killer": "Them2", "victim": "Them3"},  # enemy-on-enemy edge: still listed as a plain kill
+    ]}}
+    idx = build_vod_index(_match(base, rounds), round_times=times, recordings_dir=tmp_path,
+                          events=events, ours={"me1", "me2"}, all_kills=True)
+    kill_moments = [m for m in idx["moments"] if m["kind"] in ("kill", "your_kill", "your_death")]
+    assert len(kill_moments) == 3                                   # every kill listed, both teams
+    labels = [m["label"] for m in kill_moments]
+    assert any("Them1 killed Me1" in l for l in labels)
+    assert any("Me2 killed Them1" in l for l in labels)
+    kinds = {m["kind"] for m in kill_moments}
+    assert {"your_death", "your_kill", "kill"} <= kinds
+
+
+def _obs_video(folder: Path, dt, mtime) -> Path:
+    import os
+    p = folder / f"{dt:%Y-%m-%d %H-%M-%S}.mp4"
+    p.write_bytes(b"x")
+    os.utime(p, (mtime.timestamp(), mtime.timestamp()))
+    return p
+
+
 def test_build_vod_index_reports_when_no_recordings(tmp_path: Path):
     base = datetime(2026, 12, 2, 16, 17, 5)
     idx = build_vod_index(_match(base, [_round(1)]), round_times={1: _iso(base)},

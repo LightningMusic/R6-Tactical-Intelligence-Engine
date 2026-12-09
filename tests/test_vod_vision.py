@@ -47,6 +47,16 @@ def test_merge_picks_final_scoreboard_by_total_score():
     assert merged["frames_read"] == 2 and merged["confidence"] == "medium"
 
 
+def test_merge_unions_players_across_frames_of_the_final_board():
+    # two frames of the same final board, each clipping a different row; plus an earlier board to ignore
+    a = {"our_score": 7, "their_score": 5, "players": [{"name": "P1"}, {"name": "P2"}]}   # missing P3
+    b = {"our_score": 7, "their_score": 5, "players": [{"name": "P1"}, {"name": "P3"}]}   # missing P2
+    earlier = {"our_score": 3, "their_score": 2, "players": [{"name": "PX"}]}
+    merged = vv.merge_scoreboards([a, earlier, b])
+    assert {p["name"] for p in merged["players"]} == {"P1", "P2", "P3"}   # unioned final board, PX ignored
+    assert merged["our_score"] == 7 and merged["their_score"] == 5
+
+
 def test_reconstruct_from_vod_with_injected_reader(tmp_path: Path, monkeypatch):
     vod = tmp_path / "2026-12-02 16-07-50.mp4"
     vod.write_bytes(b"not really video")   # exists; we stub frame grabbing so ffmpeg never runs

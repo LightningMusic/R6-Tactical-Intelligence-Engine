@@ -138,7 +138,8 @@ def _locate(epoch: float, segments) -> Optional[tuple[Path, float]]:
 
 def build_vod_index(match: Any, round_times: Optional[dict], recordings_dir: Path,
                     events: Optional[dict] = None, ours: Optional[set[str]] = None,
-                    display: Optional[dict[str, str]] = None, name_of=None) -> dict[str, Any]:
+                    display: Optional[dict[str, str]] = None, name_of=None,
+                    all_kills: bool = False) -> dict[str, Any]:
     """Jump points into the VOD for a match. Returns:
         {found, reason, video, approx_any, moments:[...]}
     where each moment is {round, side, outcome, kind, label, clock, file, offset_sec, offset_hms, approx}.
@@ -220,7 +221,12 @@ def build_vod_index(match: Any, round_times: Optional[dict], recordings_dir: Pat
             if k.get("trade"):
                 tags.append("trade")
             suffix = (" · " + ", ".join(tags)) if tags else ""
-            if v_is_ours and (norm_ours is None or not k_is_ours):
+            if all_kills:
+                # The full kill feed, from the replay: every kill, chronological, both teams.
+                kind = "your_kill" if k_is_ours and norm_ours is not None else \
+                       "your_death" if v_is_ours and norm_ours is not None else "kill"
+                add(kind, t, f"{shown(rn, killer)} killed {shown(rn, victim)}{suffix}", approx)
+            elif v_is_ours and (norm_ours is None or not k_is_ours):
                 add("your_death", t, f"{shown(rn, victim)} died — {shown(rn, killer)}{suffix}", approx)
             elif k_is_ours:
                 add("your_kill", t, f"{shown(rn, killer)} killed {shown(rn, victim)}{suffix}", approx)

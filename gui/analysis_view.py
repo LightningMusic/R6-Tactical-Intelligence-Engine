@@ -5,7 +5,7 @@ from PySide6.QtWidgets import (
     QPushButton, QTableWidget, QTableWidgetItem, QMessageBox,
     QHeaderView, QTabWidget, QTextEdit, QSplitter, QInputDialog,
     QDialog, QDialogButtonBox, QFormLayout, QLineEdit,
-    QScrollArea, QFrame, QApplication
+    QScrollArea, QFrame, QApplication, QCheckBox
 )
 from PySide6.QtCore import Qt
 
@@ -184,6 +184,12 @@ class AnalysisView(QWidget):
         )
         self._recover_btn.clicked.connect(self._recover_from_vod)
         recover_row.addWidget(self._recover_btn)
+        recover_row.addSpacing(16)
+        self._film_allkills = QCheckBox("Full kill feed (both teams)")
+        self._film_allkills.setToolTip("Show every kill in the match from the replay, not just your team's.")
+        self._film_allkills.stateChanged.connect(
+            lambda: self._load_film_room(self.match_dropdown.currentData()))
+        recover_row.addWidget(self._film_allkills)
         recover_row.addStretch()
         layout.addLayout(recover_row)
 
@@ -208,9 +214,10 @@ class AnalysisView(QWidget):
         return w
 
     _KIND_LABEL = {"round": "▸ Round", "your_death": "✖ Death", "your_kill": "◎ Kill",
-                   "plant": "⬣ Plant", "defuse": "⬣ Defuse"}
+                   "kill": "• Kill", "plant": "⬣ Plant", "defuse": "⬣ Defuse"}
     _KIND_COLOR = {"your_death": Qt.GlobalColor.red, "your_kill": Qt.GlobalColor.green,
-                   "plant": Qt.GlobalColor.darkYellow, "defuse": Qt.GlobalColor.darkYellow}
+                   "kill": Qt.GlobalColor.gray, "plant": Qt.GlobalColor.darkYellow,
+                   "defuse": Qt.GlobalColor.darkYellow}
 
     def _load_film_room(self, match_id, repo=None, recordings_dir=None) -> None:
         tbl = self._film_table
@@ -237,7 +244,8 @@ class AnalysisView(QWidget):
 
             self._film_vod_dir = str(recordings_dir)
             idx = build_vod_index(match, round_times, Path(recordings_dir),
-                                  events=events, ours=ours, display=display, name_of=name_of)
+                                  events=events, ours=ours, display=display, name_of=name_of,
+                                  all_kills=self._film_allkills.isChecked())
             if not idx["found"]:
                 self._film_status.setText(
                     f"No game VOD for this match: {idx['reason']}. Record your gameplay (R6_Game scene) "
