@@ -1530,6 +1530,32 @@ def focus_points(match: Any, facts: dict[str, Any]) -> str:
 
 # ── bundle for the match prompt ───────────────────────────────────────────
 
+def comms_climate_lines(timeline: Optional[dict]) -> list[str]:
+    """A measured, team-level read of how the comms felt (analysis.comms_timeline.team_climate): volume,
+    callout density, cross-talk, quiet rounds, and whether there was levity or friction. Kept team-level
+    on purpose -- who said what stays in the climate data, never named in the written debrief."""
+    c = (timeline or {}).get("climate") or {}
+    if not c or not c.get("words"):
+        return []
+    lines = [f"- How it sounded: {c.get('assessment', '')}".rstrip()]
+    bits = [f"{c.get('words_per_round', 0)} words/round",
+            f"{c.get('callouts_per_round', 0)} enemy-info callouts/round"]
+    if c.get("talk_overs"):
+        bits.append(f"{c['talk_overs']} talk-overs")
+    if c.get("quiet_rounds"):
+        bits.append(f"{c['quiet_rounds']} near-silent rounds")
+    lines.append("- " + ", ".join(bits) + ".")
+    fr = c.get("friction") or {}
+    if fr.get("count"):
+        rounds = sorted({e.get("round") for e in fr.get("examples", []) if e.get("round")})
+        where = f" (rounds {', '.join(str(r) for r in rounds)})" if rounds else ""
+        lines.append(f"- Possible friction in {fr['count']} moment(s){where} — worth a listen; "
+                     f"the lines are in the comms detail.")
+    if (c.get("levity") or {}).get("count", 0) >= max(2, int(c.get("rounds", 0)) // 3):
+        lines.append("- Relaxed/social tone alongside the callouts — the team was loose, not flat.")
+    return lines
+
+
 def callout_coverage_lines(match: Any, timeline: Optional[dict]) -> list[str]:
     """Was the enemy who got each round's opening pick called out (by operator) first?
     Operator-centric (opponent handles are not used): from the comms timeline's kill
@@ -1638,6 +1664,7 @@ def build_match_facts(match: Any, ours: Optional[set[str]], events: dict[int, di
         "positioning_lines": pos_lines,
         "attack_tempo_lines": attack_tempo_out,
         "callout_lines": callout_coverage_lines(match, timeline),
+        "comms_climate_lines": comms_climate_lines(timeline),
         "setup_lines": wall_lines,
         "ours": ours,
         "table": table,
@@ -1691,6 +1718,7 @@ def assemble_report(model_text: str, facts: dict[str, Any], focus: str) -> str:
         ("PLAN & COMMIT", "\n".join(facts.get("plan_commit_lines") or [])),
         ("POSITIONING", "\n".join(facts.get("positioning_lines") or [])),
         ("CALLOUTS", "\n".join((facts.get("callout_lines") or []) + (facts.get("callout_outcome_lines") or []))),
+        ("TEAM COMMS", "\n".join(facts.get("comms_climate_lines") or [])),
         ("SITE SETUP & BREACHES", "\n".join(facts.get("setup_lines") or [])),
         ("UTILITY & OPERATORS", "\n".join(utility)),
         ("WHAT TO FOCUS ON NEXT", focus),

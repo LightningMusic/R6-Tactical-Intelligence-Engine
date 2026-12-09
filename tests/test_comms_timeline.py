@@ -153,3 +153,44 @@ def test_speaker_stats_and_summary():
     assert "Elijah 80%" in text and "enemy info called" in text
     assert "Elijah: he's above you" in ct.transcript_text(tl)
     assert "x YABO1HAM killed Zander" in ct.transcript_text(tl)
+
+
+# ── Team climate (how the comms felt, measured) ────────────────────────────
+
+def test_team_climate_measures_volume_callouts_and_levity():
+    r1 = rnd([kill(80, "YABO1HAM", "lammtozzz")], 1, "2026-09-29T18:49:32Z")
+    r2 = rnd([], 2, "2026-09-29T18:53:53Z")
+    tl = ct.build_timeline([r1, r2], [
+        say(70, "Elijah", "he's above you, watch the hatch", dur=4.0),
+        say(74, "Zander", "pushing from site, careful", dur=2.0, source="voice"),
+        say(120, "Elijah", "haha lets go nice", dur=2.0),
+    ], OFFSET, NAMES)
+    c = tl["climate"]
+    assert c["rounds"] == 2
+    assert c["callouts"] >= 2                  # two enemy-info lines
+    assert c["levity"]["count"] >= 1           # "haha" / "lets go" / "nice"
+    assert c["words_per_round"] > 0 and c["assessment"]
+    assert "Team comms:" in ct.ai_summary_text(tl)
+
+
+def test_team_climate_flags_quiet_rounds_and_ignores_hype_profanity():
+    rounds = [rnd([], n, ts) for n, ts in
+              [(1, "2026-09-29T18:49:32Z"), (2, "2026-09-29T18:53:53Z"), (3, "2026-09-29T18:58:14Z")]]
+    tl = ct.build_timeline(rounds, [say(70, "Elijah", "let's fucking go", dur=1.5)], OFFSET, NAMES)
+    c = tl["climate"]
+    assert c["quiet_rounds"] == 3              # barely anything said all match
+    assert c["friction"]["count"] == 0         # hype profanity is not friction
+    assert any(t in ("quiet", "nearly silent") for t in c["tags"])
+
+
+def test_team_climate_detects_directed_friction_with_evidence():
+    tl = ct.build_timeline([rnd([], 1)], [
+        say(60, "Elijah", "why would you peek that", dur=2.0),
+        say(66, "Zander", "shut up and play", dur=1.5, source="voice"),
+        say(90, "Elijah", "we need to rotate B", dur=1.5),
+    ], OFFSET, NAMES)
+    c = tl["climate"]
+    assert c["friction"]["count"] >= 2
+    ex = c["friction"]["examples"][0]
+    assert ex["round"] == 1 and ex["text"]
+    assert "Possible friction" in ct.ai_summary_text(tl)

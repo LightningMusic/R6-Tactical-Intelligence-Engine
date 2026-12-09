@@ -240,13 +240,15 @@ def build_timeline(
             "flag_count": len(round_flags),
         })
 
-    return {
+    result = {
         "version": 1,
         "rounds": out_rounds,
         "flags": flags,
         "speakers": speaker_stats(speech, rounds, starts),
         "sources": sorted({u.get("source", "") for u in speech}),
     }
+    result["climate"] = team_climate(result)
+    return result
 
 
 def _mark_overlaps(items: list[dict]) -> None:
@@ -356,6 +358,130 @@ def speaker_stats(speech: list[dict], rounds: list[dict], starts: list[float]) -
     return sorted(by.values(), key=lambda s: -s["talk_sec"])
 
 
+# ── Team climate (how the talk FELT, measured) ─────────────────────────────
+#
+# Answers the questions the host actually asks of a team game: was it focused
+# with good callouts, loose but still calling, dead silent, or tense? Every
+# number here is counted from the timeline — no model, no guessing — so the AI
+# debrief and the host app describe the same measured thing. Kept at the TEAM
+# level: the assessment never ranks or blames an individual (talk-share per
+# person already lives in `speakers`; friction/levity keep evidence quotes so
+# the host can read them, but the one-line read stays about the team).
+
+QUIET_ROUND_WORDS = 8          # a round with fewer team words than this barely had comms
+
+# Good-natured / social markers: laughter and hype. Deliberately narrow, to not
+# catch ordinary play-by-play.
+_LEVITY_RE = re.compile("|".join([
+    r"\bha(ha)+\b", r"\bhehe\b", r"\blol\b", r"\blmf?ao\b", r"\brofl\b",
+    r"\blet'?s go+\b", r"\bnice\b", r"\bgg\b", r"\bwp\b", r"\bclutch\b",
+    r"\binsane\b", r"\bsheesh\b", r"\bgood shit\b", r"\bmy bad\b",
+]), re.IGNORECASE)
+
+# Friction / frustration: directed, blame-shaped phrases only, so hype profanity
+# ("let's fucking go") never reads as hostility. Reported conservatively.
+_FRICTION_RE = re.compile("|".join([
+    r"\bshut up\b", r"\bstop talking\b", r"\bare you serious\b",
+    r"\bwhat are (you|we) doing\b", r"\bwhy (would|did|are) you\b",
+    r"\byour fault\b", r"\bthat'?s on you\b", r"\bare you kidding\b",
+    r"\blisten to me\b", r"\bfor fuck'?s sake\b", r"\bffs\b",
+    r"\bgod ?damn?(it)?\b", r"\bcome on man\b",
+]), re.IGNORECASE)
+
+
+def _speech_items(timeline: dict):
+    for r in timeline.get("rounds") or []:
+        rn = r.get("round_number")
+        for it in r.get("items") or []:
+            if it.get("kind") == "speech":
+                yield rn, it
+
+
+def _climate_sentence(wpr: float, cpr: float, levity: int, friction: int,
+                      quiet_rounds: int, n_rounds: int) -> str:
+    """A team-level read, no names: volume + callouts + mood."""
+    if wpr < 6:
+        vol = "nearly silent"
+    elif wpr < 15:
+        vol = "quiet"
+    elif wpr > 45:
+        vol = "very chatty"
+    else:
+        vol = "steady comms"
+    call = ("strong enemy-info callouts" if cpr >= 2 else
+            "light on enemy-info callouts" if cpr < 1 else "a fair amount of callouts")
+    mood = []
+    if levity >= max(2, n_rounds // 3):
+        mood.append("relaxed/social")
+    if friction >= 3:
+        mood.append("some friction")
+    elif friction:
+        mood.append("a couple of tense moments")
+    mood_txt = (", " + " and ".join(mood)) if mood else ""
+    quiet_txt = f"; {quiet_rounds} of {n_rounds} rounds were near-silent" if quiet_rounds else ""
+    return f"{vol} with {call}{mood_txt}{quiet_txt}."
+
+
+def team_climate(timeline: dict) -> dict:
+    """How the team's comms read, measured from the timeline: volume, callout density, cross-talk, quiet
+    rounds, and light/tense markers with short evidence. Team-level; per-person talk-share is in `speakers`."""
+    speakers = timeline.get("speakers") or []
+    rounds = timeline.get("rounds") or []
+    flags = timeline.get("flags") or []
+    n_rounds = len(rounds) or 1
+
+    words = sum(int(s.get("words") or 0) for s in speakers)
+    callouts = sum(int(s.get("alerts") or 0) for s in speakers)
+    talk_overs = sum(1 for f in flags if f.get("kind") == "talk_over")
+
+    per_round_words: dict = {}
+    levity: list[dict] = []
+    friction: list[dict] = []
+    for rn, it in _speech_items(timeline):
+        text = (it.get("text") or "").strip()
+        per_round_words[rn] = per_round_words.get(rn, 0) + len(text.split())
+        ev = {"round": rn, "clock": it.get("clock"), "speaker": it.get("speaker"), "text": text}
+        if _LEVITY_RE.search(text):
+            levity.append(ev)
+        if _FRICTION_RE.search(text):
+            friction.append(ev)
+
+    quiet_rounds = sum(1 for r in rounds
+                       if per_round_words.get(r.get("round_number"), 0) < QUIET_ROUND_WORDS)
+    wpr = words / n_rounds
+    cpr = callouts / n_rounds
+    top_share = max((s.get("share") or 0.0 for s in speakers), default=0.0)
+    # Players who were on comms but barely spoke (their own track / named lines only).
+    near_silent = [s["speaker"] for s in speakers
+                   if 0 <= int(s.get("words") or 0) < max(3, 0.03 * words)
+                   and s["speaker"] != UNKNOWN_TEAM_SPEAKER]
+
+    tags: list[str] = []
+    tags.append("nearly silent" if wpr < 6 else "quiet" if wpr < 15
+                else "very chatty" if wpr > 45 else "steady")
+    if cpr >= 2:
+        tags.append("good callouts")
+    elif cpr < 1:
+        tags.append("light on callouts")
+    if len(levity) >= max(2, n_rounds // 3):
+        tags.append("relaxed/social")
+    if len(friction) >= 3:
+        tags.append("some friction")
+    if talk_overs >= max(3, n_rounds // 2):
+        tags.append("talking over each other")
+
+    return {
+        "rounds": len(rounds), "words": words, "words_per_round": round(wpr, 1),
+        "callouts": callouts, "callouts_per_round": round(cpr, 2),
+        "talk_overs": talk_overs, "quiet_rounds": quiet_rounds,
+        "top_talk_share": round(top_share, 3), "near_silent": near_silent,
+        "levity": {"count": len(levity), "examples": levity[:3]},
+        "friction": {"count": len(friction), "examples": friction[:3]},
+        "tags": tags,
+        "assessment": _climate_sentence(wpr, cpr, len(levity), len(friction), quiet_rounds, len(rounds)),
+    }
+
+
 # ── Text views ────────────────────────────────────────────────────────────
 
 def transcript_text(timeline: dict) -> str:
@@ -388,9 +514,26 @@ def ai_summary_text(timeline: dict, max_examples: int = 3) -> str:
     speakers = timeline.get("speakers") or []
     if not speakers:
         return ""
-    parts = ["Talk share: " + ", ".join(
+    parts = []
+    climate = timeline.get("climate") or {}
+    if climate:
+        parts.append(f"Team comms: {climate.get('assessment', '')}".rstrip())
+        parts.append(
+            f"  {climate.get('words_per_round', 0)} words/round, "
+            f"{climate.get('callouts_per_round', 0)} enemy-info callouts/round, "
+            f"{climate.get('talk_overs', 0)} talk-overs, "
+            f"{climate.get('quiet_rounds', 0)} near-silent rounds."
+        )
+        fr = climate.get("friction") or {}
+        if fr.get("count"):
+            # Team-level: the quote is evidence, but who said it stays out of the debrief input
+            # (it lives in the climate data for the host to drill into). See the Zander-framing rule.
+            parts.append(f"  Possible friction ({fr['count']}), e.g.:")
+            for ex in fr.get("examples", [])[:2]:
+                parts.append(f"    - R{ex.get('round')} {ex.get('clock')}: \"{ex.get('text')}\"")
+    parts.append("Talk share: " + ", ".join(
         f"{s['speaker']} {s['share']:.0%} ({s['words']} words, {s['alerts']} enemy-info callouts)"
-        for s in speakers)]
+        for s in speakers))
     flags = timeline.get("flags") or []
     counts: dict[str, int] = {}
     for f in flags:
