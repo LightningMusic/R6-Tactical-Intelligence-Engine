@@ -4,8 +4,9 @@
 line as we go. Owner intent: go DEEPER in the `.rec` than any public/pro tool — fire discipline is the next
 frontier after positions/walls/drones/gadgets. Chosen 2026-12-09.*
 
-**Status:** Phase 0 (format) + Phase 1 (`integration/shots.py`, weapon-level shots) DONE + validated on a real
-round (403 shots, 14 weapons fired). **NEXT: Phase 2 — tie weapon entity → player.**
+**Status:** Phase 0 + Phase 1 DONE (`integration/shots.py`, validated: 403 shots). Phase 2 IN PROGRESS — the
+weapon→controller→pawn→username chain is found and works for one cluster (4/10 players); full coverage is the
+open task (leads in Phase 2). **NEXT: finish Phase 2 weapon→player coverage.**
 **Findings + probe scripts:** `D:\R6_Archive\reports\replay_re\SHOT_FINDINGS.md` (durable).
 **Why:** fire discipline (shots fired, shots-per-kill, spray, reloads, caught-reloading) is coaching the pro
 replay tools can't get from a `.rec`. See the 2026-12-09 competitive-landscape report in `D:\R6_Archive\reports\`.
@@ -53,11 +54,27 @@ replay tools can't get from a `.rec`. See the 2026-12-09 competitive-landscape r
       updates, mag range, mag_size (from loaded). Pure; unit-tested on synthetic streams (`tests/test_shots.py`).
 - [x] Validated on a real round: 403 shots, 14 weapons fired of 30 entities, mag sizes 21-31 (plausible AR/SMG).
 
-### Phase 2 — Player association  *(status: not started)*
-- [ ] Map weapon/pawn entity → player. Reuse/extend `positions.link_bodies` (body→username) and the
-      `drone_owners` chaining idea; the weapon entity should chain to a pawn/body we already name.
-- [ ] Filter out gadget/drone/deployable entities (by sample count + whether they chain to a real body).
-- [ ] Result keyed by username, aligned to the round. Test the association on a real `.rec` (expect ~10 players).
+### Phase 2 — Player association  *(status: IN PROGRESS 2026-12-09 — chain found, coverage partial)*
+CHAIN IDENTIFIED: **weapon → controller → pawn → username.** Controllers come from `drone_owners`'s
+`controller→pawn` (0x69E42CFB) links (the reliable anchor); `find_controllers` maps controller→username.
+- [x] Dead ends ruled out: body entities (movement) ≠ pawn entities (controller→pawn), 0 overlap; weapons are
+      NOT a property value of a pawn/body; a weapon's own record references other entities, not the owner.
+- [x] Weapon INIT blocks `5F 85 CC 85` (Type A: `data[i+4]==0x1A`, weapon eid at i+9; Type B:
+      `data[i+4]==0x22 && data[i+5]==0x14`, eid at i+16) sit in the file TAIL (last ~1 MB). Weapons come in
+      per-player CLUSTERS (primary+secondary, consecutive eids ~305 bytes apart).
+- [x] A controller (range `0xf00ae7xx`) heads the FIRST cluster at offset −139 before the init marker → mapped
+      4 controllers / 8 weapons cleanly (weapon→controller→pawn verified). BUT the other clusters' init blocks
+      have no controller from the set within 700 bytes — so −139/nearest-controller is NOT the general link.
+- [ ] **NEXT:** get full coverage. Leads: (a) the controllers may be emitted once near the first cluster only —
+      find where the OTHER players' controllers/pawns attach to their weapon clusters (scan the whole tail
+      structure, not just −139); (b) look for a direct weapon→owner property hash via `_value_links` over more
+      candidate hashes (the ammo-event record itself, or a weapon-owner hash near the init block); (c) the
+      cluster ORDER in the tail likely follows player order — pair with team/spawn order like wnc's cluster-split
+      (fragile fallback); (d) spatial fallback — if a weapon entity has FC position updates, match to the nearest
+      body. (e) NOTE: read_rec gave 43 MB here (large for one round) — confirm it's a single round, not concatenated.
+- [ ] Filter gadget/drone entities (keep ~10 players × ~2-3 weapons). Result keyed by username, round-aligned.
+- Probes: `D:\R6_Archive\reports\replay_re\weapon_owner_probe*.py`, `weapon_init_probe.py`, `weapon_ctrl_probe*.py`,
+  `weapon_cluster_probe.py`.
 
 ### Phase 3 — Metrics  *(status: not started)*
 - [ ] Per player per round: shots fired, reloads, longest spray (consecutive shots), shots-per-kill
@@ -95,4 +112,9 @@ replay tools can't get from a `.rec`. See the 2026-12-09 competitive-landscape r
 - 2026-12-09: feasibility probe — ammo TLVs found, mag steps down = shots confirmed. Plan written. Build not started.
 - 2026-12-09 (later): Phase 0 — read wnc-replay BINARY_FORMAT.md + ammo.go; locked the value-first TLV format
   (my first probe had value/hash order backwards). Phase 1 — wrote `integration/shots.py` (+ `tests/test_shots.py`,
-  all pass) and validated on a real `.rec`: 403 shots, 14 weapons fired. NEXT: Phase 2 (weapon EID → player).
+  all pass) and validated on a real `.rec`: 403 shots, 14 weapons fired.
+- 2026-12-09 (Phase 2 start): identified the weapon→controller→pawn→username chain; ruled out several dead ends;
+  mapped the first cluster (4 ctrls / 8 weapons) via the init block's −139 controller, but coverage is partial —
+  the other clusters' controllers aren't at −139. NEXT session: crack full weapon→controller coverage (leads in
+  Phase 2 above). Status line + Phase 2 updated. Nothing committed to integration/ for Phase 2 yet (probes only).
+  **Update the Status line when Phase 2 lands.**
