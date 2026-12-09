@@ -4,7 +4,8 @@
 line as we go. Owner intent: go DEEPER in the `.rec` than any public/pro tool — fire discipline is the next
 frontier after positions/walls/drones/gadgets. Chosen 2026-12-09.*
 
-**Status:** Feasibility CONFIRMED (2026-12-09). Not started on the decoder build.
+**Status:** Phase 0 (format) + Phase 1 (`integration/shots.py`, weapon-level shots) DONE + validated on a real
+round (403 shots, 14 weapons fired). **NEXT: Phase 2 — tie weapon entity → player.**
 **Findings + probe scripts:** `D:\R6_Archive\reports\replay_re\SHOT_FINDINGS.md` (durable).
 **Why:** fire discipline (shots fired, shots-per-kill, spray, reloads, caught-reloading) is coaching the pro
 replay tools can't get from a `.rec`. See the 2026-12-09 competitive-landscape report in `D:\R6_Archive\reports\`.
@@ -36,20 +37,21 @@ replay tools can't get from a `.rec`. See the 2026-12-09 competitive-landscape r
 
 ## Phased plan (check off as done)
 
-### Phase 0 — Lock the format  *(status: not started)*
-- [ ] Fetch wnc-replay `BINARY_FORMAT.md`; confirm the exact mag value encoding (is the u16 literal rounds, or
-      scaled / packed with a weapon id? the 108/178/92 jumps suggest weapon swaps or a high-cap weapon).
-- [ ] Confirm whether a reload is `value jumps up to (near) a known mag size` vs a weapon-swap, and how to
-      tell them apart (loaded/reserve may disambiguate).
-- [ ] Decide: is `mag` alone enough for shots, or do we need `loaded`/`reserve` too? (probably mag alone.)
+### Phase 0 — Lock the format  *(status: DONE 2026-12-09)*
+- [x] Read wnc-replay `docs/BINARY_FORMAT.md` + `analysis/ammo.go`. FORMAT: an event is
+      `<weapon_eid:u32 LE, F0-prefixed> <00 00 00 00> 77 CA 96 DE <TLV records>`; each TLV is 10 bytes,
+      VALUE-FIRST: `04 <value:u32 LE> <tag:0x22|0x23> <hash:u32 LE>` (my first probe read value-after-hash =
+      wrong). Up to 8 records; a record whose hash top-byte >= 0xF0 (an entity id) is skipped.
+- [x] mag `0x29C80A40` = current magazine, decrements per shot; `loaded 0x3E6D5B6D` ~= mag size. A swap is a
+      DIFFERENT weapon EID (own series); a reload is an increase under the same EID (ignored for shots). ammo.go
+      rejects a single drop > 10 as a reset; we use RESET_DROP = 20.
+- [x] mag alone is enough for shots; loaded gives the mag size for context.
 
-### Phase 1 — `integration/shots.py`: raw mag trajectory  *(status: not started)*
-- [ ] Scan the stream for the mag TLV; for each, read (offset, value, nearest entity ref).
-- [ ] Group into per-entity value trajectories (ordered by stream offset).
-- [ ] Classify transitions: single-step-down = shot; jump-up near a mag size = reload; swap = value jumps to a
-      different weapon's range.
-- [ ] Output per entity: `{shots, reloads, trajectory}`. Pure function over `data` bytes + unit-tested on a
-      synthetic byte string (like `tests/test_positions.py`).
+### Phase 1 — `integration/shots.py`: weapon-level shots  *(status: DONE 2026-12-09)*
+- [x] `ammo_events` (77 CA 96 DE anchor, value-first TLVs), `mag_series`, `weapon_fire`, `match_fire`.
+- [x] Per weapon entity: shots (step-downs <= RESET_DROP), reloads (jumps up), resets (drops > RESET_DROP),
+      updates, mag range, mag_size (from loaded). Pure; unit-tested on synthetic streams (`tests/test_shots.py`).
+- [x] Validated on a real round: 403 shots, 14 weapons fired of 30 entities, mag sizes 21-31 (plausible AR/SMG).
 
 ### Phase 2 — Player association  *(status: not started)*
 - [ ] Map weapon/pawn entity → player. Reuse/extend `positions.link_bodies` (body→username) and the
@@ -91,3 +93,6 @@ replay tools can't get from a `.rec`. See the 2026-12-09 competitive-landscape r
 
 ## Session log (append one line per working session)
 - 2026-12-09: feasibility probe — ammo TLVs found, mag steps down = shots confirmed. Plan written. Build not started.
+- 2026-12-09 (later): Phase 0 — read wnc-replay BINARY_FORMAT.md + ammo.go; locked the value-first TLV format
+  (my first probe had value/hash order backwards). Phase 1 — wrote `integration/shots.py` (+ `tests/test_shots.py`,
+  all pass) and validated on a real `.rec`: 403 shots, 14 weapons fired. NEXT: Phase 2 (weapon EID → player).

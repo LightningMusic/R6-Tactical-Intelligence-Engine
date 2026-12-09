@@ -1,0 +1,123 @@
+"""
+integration/shots.py  —  shots fired / fire discipline, decoded from the raw .rec stream.
+
+Ammo lives in the movement stream as per-weapon events. Each event is:
+
+    <weapon_eid: u32 LE, 0xF0-prefixed>  <00 00 00 00>  77 CA 96 DE  <TLV records...>
+
+and each TLV record is 10 bytes, VALUE-FIRST:
+
+    04  <value: u32 LE>  <tag: 0x22 or 0x23>  <hash: u32 LE>
+
+The current-magazine hash (0x29C80A40) decrements by one per shot. So, per weapon entity, walking the
+current-mag values in stream order: a step DOWN is shots fired, a jump UP is a reload (or the weapon being
+re-armed). A different weapon (a swap) is a different entity id, so it gets its own series and can't create a
+false drop. A drop larger than RESET_DROP is treated as a reset/swap artefact, not a burst, to stay honest.
+
+Format from wnc-replay/replay-tool's analysis/ammo.go + docs/BINARY_FORMAT.md (the same project positions.py is
+built on). Validated 2026-12-09 on a real round: 375 events, 30 weapon entities, 367 shots, mag ranges matching
+pistols (<=20) vs ARs/LMGs (100+). See D:/R6_Archive/reports/replay_re/SHOT_FINDINGS.md and SHOT_DECODING_PLAN.md.
+
+This reads shots PER WEAPON ENTITY. Tying a weapon entity to a player is Phase 2 (see the plan) — done
+separately so this stays a clean, tested transform over bytes.
+"""
+from __future__ import annotations
+
+import collections
+import struct
+from typing import Optional
+
+AMMO_MARK = bytes([0x77, 0xCA, 0x96, 0xDE])
+H_CURRENT_MAG = 0x29C80A40   # current rounds in the magazine — decrements per shot
+H_LOADED = 0x3E6D5B6D        # loaded = magazine + chambered (a weapon's mag size, roughly)
+H_RESERVE = 0xAA4BBC34       # reserve pool
+
+MAX_TLV_RECORDS = 8          # ammo.go reads at most this many records per event
+RESET_DROP = 20              # a single current-mag drop larger than this is a reset/swap, not a burst of shots
+
+
+def _u32(d: bytes, o: int) -> int:
+    return struct.unpack_from("<I", d, o)[0]
+
+
+def ammo_events(data: bytes) -> list[tuple[int, int, dict[int, int]]]:
+    """Every ammo event in the stream: (stream_offset, weapon_entity_id, {hash: value}). Guards exactly like
+    the reference decoder: the 4 bytes before the marker are zero and the weapon id (8 before) is non-zero;
+    a hash whose top byte is >= 0xF0 is an entity id in the hash slot, so that record is skipped."""
+    out: list[tuple[int, int, dict[int, int]]] = []
+    n = len(data)
+    i = data.find(AMMO_MARK)
+    while i != -1:
+        if i >= 8 and i + 4 < n and _u32(data, i - 4) == 0:
+            eid = _u32(data, i - 8)
+            if eid != 0:
+                fields: dict[int, int] = {}
+                pos = i + 4
+                for _ in range(MAX_TLV_RECORDS):
+                    if pos + 9 >= n or data[pos] != 0x04:
+                        break
+                    value = _u32(data, pos + 1)
+                    tag = data[pos + 5]
+                    if tag not in (0x22, 0x23):
+                        break
+                    h = _u32(data, pos + 6)
+                    if h >> 24 < 0xF0:
+                        fields[h] = value
+                    pos += 10
+                if fields:
+                    out.append((i, eid, fields))
+        i = data.find(AMMO_MARK, i + 1)
+    return out
+
+
+def mag_series(events: list[tuple[int, int, dict[int, int]]]) -> dict[int, list[int]]:
+    """{weapon_entity_id: [current-mag values in stream order]}."""
+    by_eid: dict[int, list[int]] = collections.defaultdict(list)
+    for _off, eid, fields in events:
+        if H_CURRENT_MAG in fields:
+            by_eid[eid].append(fields[H_CURRENT_MAG])
+    return dict(by_eid)
+
+
+def _count(seq: list[int], reset_drop: int = RESET_DROP) -> tuple[int, int, int]:
+    """(shots, reloads, resets) over one weapon's current-mag series. shots = sum of step-downs up to
+    reset_drop; reloads = jumps up; resets = drops bigger than reset_drop (treated as a swap/re-arm, not shots)."""
+    shots = reloads = resets = 0
+    for a, b in zip(seq, seq[1:]):
+        d = a - b
+        if d <= 0:
+            if d < 0:
+                reloads += 1
+        elif d <= reset_drop:
+            shots += d
+        else:
+            resets += 1
+    return shots, reloads, resets
+
+
+def weapon_fire(data: bytes, reset_drop: int = RESET_DROP) -> dict[int, dict]:
+    """Per weapon entity: {eid: {shots, reloads, resets, updates, mag_min, mag_max, mag_size}}. mag_size is the
+    largest loaded value seen for that weapon (its magazine capacity, roughly). Weapons with no shots are kept
+    (a held-but-unfired weapon), callers filter as they like."""
+    events = ammo_events(data)
+    series = mag_series(events)
+    loaded_max: dict[int, int] = collections.defaultdict(int)
+    for _off, eid, fields in events:
+        if H_LOADED in fields:
+            loaded_max[eid] = max(loaded_max[eid], fields[H_LOADED])
+    out: dict[int, dict] = {}
+    for eid, seq in series.items():
+        shots, reloads, resets = _count(seq, reset_drop)
+        out[eid] = {"shots": shots, "reloads": reloads, "resets": resets, "updates": len(seq),
+                    "mag_min": min(seq), "mag_max": max(seq), "mag_size": loaded_max.get(eid) or max(seq)}
+    return out
+
+
+def match_fire(data: bytes) -> dict:
+    """A round-level summary over all weapons: total shots, how many weapon entities fired, and the per-weapon
+    rows (most shots first). Player attribution is Phase 2; this is the weapon-level truth."""
+    weapons = weapon_fire(data)
+    rows = sorted(({"eid": eid, **w} for eid, w in weapons.items()), key=lambda r: -r["shots"])
+    return {"total_shots": sum(r["shots"] for r in rows),
+            "weapons_fired": sum(1 for r in rows if r["shots"] > 0),
+            "weapons": rows}
