@@ -222,10 +222,11 @@ class AnalysisView(QWidget):
             events = self._load_round_events(repo, match_id)
             round_times = self._load_round_times(repo, match_id)
             ours, display = self._resolve_film_ours(repo, match_id, match, events)
+            name_of = self._film_name_resolver(match, ours or set(), display)
 
             self._film_vod_dir = str(recordings_dir)
             idx = build_vod_index(match, round_times, Path(recordings_dir),
-                                  events=events, ours=ours, display=display)
+                                  events=events, ours=ours, display=display, name_of=name_of)
             if not idx["found"]:
                 self._film_status.setText(
                     f"No game VOD for this match: {idx['reason']}. Record your gameplay (R6_Game scene) "
@@ -319,6 +320,35 @@ class AnalysisView(QWidget):
         except Exception:
             pass
         return {}
+
+    def _film_name_resolver(self, match, ours: set, display: dict):
+        """How a player is shown in the Film Room: enemies by OPERATOR only (we read their handle from the
+        replay but show the operator, per the naming convention); teammates as 'operator - username' so it's
+        clear who AND what they were on. Operators are per round, so this is keyed by (round, player)."""
+        def _n(s):
+            return str(s or "").strip().lower()
+
+        # (round, resolved-player-name) -> operator, from the stored player stats (both teams).
+        op_by: dict = {}
+        for r in getattr(match, "rounds", []) or []:
+            rn = int(getattr(r, "round_number", 0))
+            for ps in getattr(r, "player_stats", None) or []:
+                nm = _n(getattr(getattr(ps, "player", None), "name", None))
+                op = getattr(getattr(ps, "operator", None), "name", None)
+                if nm and op:
+                    op_by[(rn, nm)] = op
+
+        def name_of(round_number, raw_username):
+            nu = _n(raw_username)
+            if nu in ours:
+                # teammate: their stats are under their canonical name, so map the raw handle across first
+                canon = display.get(nu, raw_username)
+                op = op_by.get((int(round_number), _n(canon)))
+                return f"{op} - {raw_username}" if op else str(raw_username)
+            op = op_by.get((int(round_number), nu))
+            return op or str(raw_username)      # enemy: operator only (handle only if the op is unknown)
+
+        return name_of
 
     def _resolve_film_ours(self, repo, match_id: int, match, events: dict):
         """(ours, display): normalized usernames on our team, and username->shown-name for them. From the

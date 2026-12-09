@@ -88,6 +88,31 @@ def test_build_vod_index_places_rounds_and_deaths(tmp_path: Path):
     assert kill["label"].startswith("James killed Them1")
 
 
+def test_build_vod_index_name_of_renders_operators_and_op_username(tmp_path: Path):
+    base = datetime(2026, 12, 2, 16, 17, 5)
+    _obs_file(tmp_path, base - timedelta(seconds=555), datetime.now())
+    rounds = [_round(1, side="attack", outcome="win")]
+    times = {1: _iso(base)}
+    events = {1: {"kills": [{"t": 70.0, "killer": "Them1", "victim": "Me1"},
+                            {"t": 95.0, "killer": "Me2", "victim": "Them1"}]}}
+
+    # enemies -> operator only; teammates -> "operator - username"
+    ops = {("me1"): "Thatcher", ("me2"): "Thermite", ("them1"): "Ace"}
+
+    def name_of(rn, user):
+        u = str(user).lower()
+        if u in {"me1", "me2"}:
+            return f"{ops[u]} - {user}"
+        return ops.get(u, user)
+
+    idx = build_vod_index(_match(base, rounds), round_times=times, recordings_dir=tmp_path,
+                          events=events, ours={"me1", "me2"}, name_of=name_of)
+    death = next(m for m in idx["moments"] if m["kind"] == "your_death")
+    assert death["label"].startswith("Thatcher - Me1 died — Ace")      # teammate op-username, enemy op
+    kill = next(m for m in idx["moments"] if m["kind"] == "your_kill")
+    assert kill["label"].startswith("Thermite - Me2 killed Ace")
+
+
 def test_build_vod_index_reports_when_no_recordings(tmp_path: Path):
     base = datetime(2026, 12, 2, 16, 17, 5)
     idx = build_vod_index(_match(base, [_round(1)]), round_times={1: _iso(base)},

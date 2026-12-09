@@ -138,12 +138,15 @@ def _locate(epoch: float, segments) -> Optional[tuple[Path, float]]:
 
 def build_vod_index(match: Any, round_times: Optional[dict], recordings_dir: Path,
                     events: Optional[dict] = None, ours: Optional[set[str]] = None,
-                    display: Optional[dict[str, str]] = None) -> dict[str, Any]:
+                    display: Optional[dict[str, str]] = None, name_of=None) -> dict[str, Any]:
     """Jump points into the VOD for a match. Returns:
         {found, reason, video, approx_any, moments:[...]}
     where each moment is {round, side, outcome, kind, label, clock, file, offset_sec, offset_hms, approx}.
     kinds: 'round' (round start), 'your_death', 'your_kill', 'plant', 'defuse'. `ours`/`display` name which
-    usernames are the host's team and how to show them; with no `ours`, every death/kill is listed."""
+    usernames are the host's team and how to show them; with no `ours`, every death/kill is listed.
+    `name_of(round_number, raw_username) -> str`, when given, decides how a player is shown (so the caller can
+    render enemies by operator and teammates as 'operator - username'); otherwise `display` / the raw name is
+    used."""
     events = events or {}
     display = display or {}
     norm_ours = {str(n).strip().lower() for n in ours} if ours else None
@@ -163,7 +166,14 @@ def build_vod_index(match: Any, round_times: Optional[dict], recordings_dir: Pat
              "site": getattr(r, "site", "") or ""}
             for r in getattr(match, "rounds", []) or []}
 
-    def shown(name: str) -> str:
+    def shown(rn: int, name: str) -> str:
+        if name_of is not None:
+            try:
+                out = name_of(rn, name)
+                if out:
+                    return out
+            except Exception:
+                pass
         return display.get(str(name).strip().lower(), name)
 
     moments: list[dict] = []
@@ -211,9 +221,9 @@ def build_vod_index(match: Any, round_times: Optional[dict], recordings_dir: Pat
                 tags.append("trade")
             suffix = (" · " + ", ".join(tags)) if tags else ""
             if v_is_ours and (norm_ours is None or not k_is_ours):
-                add("your_death", t, f"{shown(victim)} died — {shown(killer)}{suffix}", approx)
+                add("your_death", t, f"{shown(rn, victim)} died — {shown(rn, killer)}{suffix}", approx)
             elif k_is_ours:
-                add("your_kill", t, f"{shown(killer)} killed {shown(victim)}{suffix}", approx)
+                add("your_kill", t, f"{shown(rn, killer)} killed {shown(rn, victim)}{suffix}", approx)
 
         if ev.get("plant_completed"):
             pc = ev.get("plant_clock")
