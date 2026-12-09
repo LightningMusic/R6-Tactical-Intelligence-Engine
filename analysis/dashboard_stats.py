@@ -70,6 +70,7 @@ def build_dashboard(matches: list, team_ids: set[int], roster: list[tuple[int, s
         "operators": _operators(decided),
         "trends": _trends(decided),
         "opponents": _opponents(decided),
+        "opponent_scout": _opponent_scouts(matches),
         **_players(decided, team_ids, roster),
     }
 
@@ -175,6 +176,21 @@ def _opponents(decided: list) -> list[dict]:
            for name, d in data.items()]
     out.sort(key=lambda x: (-x["played"], x["opponent"]))
     return out
+
+
+def _opponent_scouts(matches: list) -> dict:
+    """A scouting prep-sheet per RECURRING opponent (played 2+ times — a one-off isn't worth scouting).
+    Keyed by opponent name. Pure; see analysis.opponent_scout."""
+    from analysis.opponent_scout import scout_opponent
+    # "Imported" is match_builder's default name for an un-renamed import, so it's the pub/unknown
+    # bucket (many unrelated games), not one team — scouting it is meaningless. Skip it and "—".
+    junk = {"", "—", "imported", "unknown"}
+    groups: dict[str, list] = {}
+    for m in matches:
+        name = (getattr(m, "opponent_name", None) or "").strip()
+        if name.lower() not in junk:
+            groups.setdefault(name, []).append(m)
+    return {name: scout_opponent(ms) for name, ms in groups.items() if len(ms) >= 2}
 
 
 def _operators(decided: list) -> dict[str, list[dict]]:

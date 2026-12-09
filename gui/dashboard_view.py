@@ -398,6 +398,40 @@ class DashboardView(QWidget):
         lay.addLayout(self._panel(
             "Record by opponent  ·  recurring scrim teams first", self._opponents))
 
+        # Opponent scouting — prep sheet for a recurring opponent
+        scout_head = QHBoxLayout()
+        scout_head.addWidget(self._section("Opponent scouting"))
+        scout_head.addSpacing(12)
+        self._scout_combo = QComboBox()
+        self._scout_combo.setMinimumWidth(220)
+        self._scout_combo.setStyleSheet(
+            f"QComboBox {{ background: {PANEL}; color: {TEXT}; border: 1px solid {BORDER}; "
+            f"border-radius: 6px; padding: 4px 8px; }}"
+        )
+        self._scout_combo.currentIndexChanged.connect(self._render_scout)
+        scout_head.addWidget(self._scout_combo)
+        scout_head.addStretch()
+        lay.addLayout(scout_head)
+
+        self._scout_summary = QLabel("")
+        self._scout_summary.setWordWrap(True)
+        self._scout_summary.setStyleSheet(f"color: {TEXT}; font-size: 13px;")
+        lay.addWidget(self._scout_summary)
+        self._scout_ops = QLabel("")
+        self._scout_ops.setWordWrap(True)
+        self._scout_ops.setStyleSheet(f"color: {MUTED}; font-size: 12px;")
+        lay.addWidget(self._scout_ops)
+
+        scout_tables = QHBoxLayout()
+        scout_tables.setSpacing(16)
+        self._scout_maps = self._table(["Map", "Played", "W–L", "Round %"], stretch=0)
+        self._scout_sites = self._table(["Bomb site", "They", "Rounds", "Our round %"], stretch=0)
+        self._scout_fraggers = self._table(["Watch (handle)", "Top op", "K", "D", "K/D"], stretch=0)
+        scout_tables.addLayout(self._panel("Maps vs them", self._scout_maps), 1)
+        scout_tables.addLayout(self._panel("Sites they attack / defend", self._scout_sites), 1)
+        scout_tables.addLayout(self._panel("Players to watch", self._scout_fraggers), 1)
+        lay.addLayout(scout_tables)
+
         # Leaderboard
         self._board = self._table(["Player", "Matches", "Kills", "Deaths", "Assists", "K/D", "Survival", "Avg TPS"], stretch=0)
         lay.addLayout(self._panel("Player leaderboard  ·  linked teammates", self._board))
@@ -621,6 +655,7 @@ class DashboardView(QWidget):
         self._render_recent(vm.get("recent", []))
         self._render_maps(vm.get("maps", []))
         self._render_opponents(vm.get("opponents", []))
+        self._fill_scout_combo()
         self._render_board(vm.get("leaderboard", []))
         self._render_ops(self._ops_atk, vm.get("operators", {}).get("attack", [])[:10])
         self._render_ops(self._ops_def, vm.get("operators", {}).get("defense", [])[:10])
@@ -699,6 +734,75 @@ class DashboardView(QWidget):
             t.setItem(i, 3, self._cell(_pct(o["win_rate"]), _rate_color(o["win_rate"]), o["win_rate"]))
             t.setItem(i, 4, self._cell(f"{o['rounds_won']}–{o['rounds_lost']}", MUTED))
             t.setItem(i, 5, self._cell(_pct(rrate), MUTED, rrate))
+
+    # ── Opponent scouting ──────────────────────────────────────────────────
+
+    def _fill_scout_combo(self) -> None:
+        scouts = self._vm.get("opponent_scout", {}) or {}
+        order = sorted(scouts.values(), key=lambda s: (-s.get("played", 0), s.get("opponent", "")))
+        combo = self._scout_combo
+        prev = combo.currentData()
+        combo.blockSignals(True)
+        combo.clear()
+        for s in order:
+            combo.addItem(f"{s['opponent']}  ({s['played']} games)", s["opponent"])
+        if combo.count() == 0:
+            combo.addItem("No recurring opponent yet", None)
+        idx = combo.findData(prev) if prev is not None else -1
+        combo.setCurrentIndex(idx if idx >= 0 else 0)
+        combo.blockSignals(False)
+        self._render_scout()
+
+    def _render_scout(self, *_args) -> None:
+        name = self._scout_combo.currentData()
+        s = (self._vm.get("opponent_scout", {}) or {}).get(name) if name else None
+        if not s:
+            self._scout_summary.setText("Play a team twice and their scouting sheet appears here.")
+            self._scout_ops.setText("")
+            for t in (self._scout_maps, self._scout_sites, self._scout_fraggers):
+                self._fit(t, 0)
+            return
+
+        a, d = s.get("our_atk_rate"), s.get("our_def_rate")
+        if a is None or d is None or abs(a - d) < 0.08:
+            hint = "fairly balanced across sides"
+        else:
+            # our weaker side => the side they're stronger on
+            hint = "tougher for us on their defense" if a < d else "tougher for us on their attack"
+        self._scout_summary.setText(
+            f"<b>{s['opponent']}</b> — we're {s['wins']}–{s['losses']} ({s['rounds_won']}–{s['rounds_lost']} rounds).  "
+            f"Our attack {_pct(a)}, our defense {_pct(d)}  "
+            f"<span style='color:{FAINT}'>({hint})</span>."
+        )
+        atk = ", ".join(f"{o['operator']} ×{o['rounds']}" for o in s.get("their_attack_ops", [])) or "—"
+        dfn = ", ".join(f"{o['operator']} ×{o['rounds']}" for o in s.get("their_defense_ops", [])) or "—"
+        self._scout_ops.setText(f"Their picks —  ATK: {atk}    ·    DEF: {dfn}")
+
+        maps = s.get("maps", [])
+        self._fit(self._scout_maps, len(maps))
+        for i, mrow in enumerate(maps):
+            self._scout_maps.setItem(i, 0, self._cell(mrow["map"], align=Qt.AlignmentFlag.AlignLeft))
+            self._scout_maps.setItem(i, 1, self._cell(mrow["played"]))
+            self._scout_maps.setItem(i, 2, self._cell(f"{mrow['wins']}–{mrow['losses']}", MUTED))
+            self._scout_maps.setItem(i, 3, self._cell(_pct(mrow["round_rate"]), MUTED, mrow["round_rate"]))
+
+        sites = ([("ATK", r) for r in s.get("sites_they_attack", [])]
+                 + [("DEF", r) for r in s.get("sites_they_defend", [])])
+        self._fit(self._scout_sites, len(sites))
+        for i, (kind, r) in enumerate(sites):
+            self._scout_sites.setItem(i, 0, self._cell(r["site"], align=Qt.AlignmentFlag.AlignLeft))
+            self._scout_sites.setItem(i, 1, self._cell(kind, BLUE if kind == "ATK" else ORANGE))
+            self._scout_sites.setItem(i, 2, self._cell(r["rounds"]))
+            self._scout_sites.setItem(i, 3, self._cell(_pct(r["our_round_rate"]), MUTED, r["our_round_rate"]))
+
+        fr = s.get("fraggers", [])
+        self._fit(self._scout_fraggers, len(fr))
+        for i, f in enumerate(fr):
+            self._scout_fraggers.setItem(i, 0, self._cell(f["handle"], align=Qt.AlignmentFlag.AlignLeft))
+            self._scout_fraggers.setItem(i, 1, self._cell(f.get("top_operator") or "—", MUTED))
+            self._scout_fraggers.setItem(i, 2, self._cell(f["kills"]))
+            self._scout_fraggers.setItem(i, 3, self._cell(f["deaths"], MUTED))
+            self._scout_fraggers.setItem(i, 4, self._cell(f"{f['kd']:.2f}", GREEN if f["kd"] >= 1 else RED))
 
     def _render_board(self, rows: list[dict]) -> None:
         t = self._board
