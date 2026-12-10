@@ -4,9 +4,12 @@
 line as we go. Owner intent: go DEEPER in the `.rec` than any public/pro tool — fire discipline is the next
 frontier after positions/walls/drones/gadgets. Chosen 2026-12-09.*
 
-**Status:** Phase 0 + Phase 1 DONE (`integration/shots.py`, validated: 403 shots). Phase 2 IN PROGRESS — the
-weapon→controller→pawn→username chain is found and works for one cluster (4/10 players); full coverage is the
-open task (leads in Phase 2). **NEXT: finish Phase 2 weapon→player coverage.**
+**Status:** Phase 0 + Phase 1 DONE (`integration/shots.py`, validated: 403 shots). Phase 2 PARTIAL + CHARACTERIZED
+(2026-12-09 deep session): **naming anchor fully solved** (`find_controllers` maps ALL 10 controllers→usernames,
+both teams); **weapon→owner reliably solved for the DEFENDING team's 4–5 players** via the prep-loadout keyframe;
+**attacker weapons are not attributable** from this `.rec`'s tail (characterized below, many approaches ruled out).
+**NEXT: test the "defender keyframe" hypothesis on a round where OUR team defends; then ship team-level +
+defender-side fire discipline (don't block on attacker attribution).**
 **Findings + probe scripts:** `D:\R6_Archive\reports\replay_re\SHOT_FINDINGS.md` (durable).
 **Why:** fire discipline (shots fired, shots-per-kill, spray, reloads, caught-reloading) is coaching the pro
 replay tools can't get from a `.rec`. See the 2026-12-09 competitive-landscape report in `D:\R6_Archive\reports\`.
@@ -54,27 +57,55 @@ replay tools can't get from a `.rec`. See the 2026-12-09 competitive-landscape r
       updates, mag range, mag_size (from loaded). Pure; unit-tested on synthetic streams (`tests/test_shots.py`).
 - [x] Validated on a real round: 403 shots, 14 weapons fired of 30 entities, mag sizes 21-31 (plausible AR/SMG).
 
-### Phase 2 — Player association  *(status: IN PROGRESS 2026-12-09 — chain found, coverage partial)*
-CHAIN IDENTIFIED: **weapon → controller → pawn → username.** Controllers come from `drone_owners`'s
-`controller→pawn` (0x69E42CFB) links (the reliable anchor); `find_controllers` maps controller→username.
-- [x] Dead ends ruled out: body entities (movement) ≠ pawn entities (controller→pawn), 0 overlap; weapons are
-      NOT a property value of a pawn/body; a weapon's own record references other entities, not the owner.
-- [x] Weapon INIT blocks `5F 85 CC 85` (Type A: `data[i+4]==0x1A`, weapon eid at i+9; Type B:
-      `data[i+4]==0x22 && data[i+5]==0x14`, eid at i+16) sit in the file TAIL (last ~1 MB). Weapons come in
-      per-player CLUSTERS (primary+secondary, consecutive eids ~305 bytes apart).
-- [x] A controller (range `0xf00ae7xx`) heads the FIRST cluster at offset −139 before the init marker → mapped
-      4 controllers / 8 weapons cleanly (weapon→controller→pawn verified). BUT the other clusters' init blocks
-      have no controller from the set within 700 bytes — so −139/nearest-controller is NOT the general link.
-- [ ] **NEXT:** get full coverage. Leads: (a) the controllers may be emitted once near the first cluster only —
-      find where the OTHER players' controllers/pawns attach to their weapon clusters (scan the whole tail
-      structure, not just −139); (b) look for a direct weapon→owner property hash via `_value_links` over more
-      candidate hashes (the ammo-event record itself, or a weapon-owner hash near the init block); (c) the
-      cluster ORDER in the tail likely follows player order — pair with team/spawn order like wnc's cluster-split
-      (fragile fallback); (d) spatial fallback — if a weapon entity has FC position updates, match to the nearest
-      body. (e) NOTE: read_rec gave 43 MB here (large for one round) — confirm it's a single round, not concatenated.
-- [ ] Filter gadget/drone entities (keep ~10 players × ~2-3 weapons). Result keyed by username, round-aligned.
-- Probes: `D:\R6_Archive\reports\replay_re\weapon_owner_probe*.py`, `weapon_init_probe.py`, `weapon_ctrl_probe*.py`,
-  `weapon_cluster_probe.py`.
+### Phase 2 — Player association  *(status: PARTIAL + fully CHARACTERIZED 2026-12-09)*
+Tested round: `Match-2026-12-05_22-45-20-52876-R05.rec` (one round, 43 MB; R05 ⇒ not concatenated). 10 players,
+30 weapon entities, 403 shots.
+
+**SOLVED — the naming anchor (all 10 players, both teams).** `replay_utility.find_controllers(data, usernames)`
+maps every controller id → username from the file HEAD (the same roster scan comms/ready-states use). Two controller
+groups, one per team: `0xf00ae718–71c` and `0xf00ae769–76d`. So the ONLY unknown is weapon→controller.
+
+**SOLVED — weapon→owner for the DEFENDING team (keyframe).** The round-start loadout is written as a tight
+"keyframe" (~4.5 KB at ~42.48 M) for the DEFENDERS only: `[primary][secondary]` pairs (eids 305 bytes apart) each
+preceded by its owner **controller at −139** (primary) / −444 (secondary). Direction is **owner-BEFORE**, confirmed
+by TWO agreeing signals: (1) the −139 controller, and (2) a per-player "slot" entity ~−56 before the weapon's
+`0x230be199` self-record where **slot = owner's pawn − 8** (`c107`→`0xf00ae756`=pawn `75e`−8 = X4ktrey). This cleanly
+and redundantly attributes **4 of 5 defenders**; the 5th pair (`def8/def5`) is left UNRESOLVED on purpose — its
+slot (`765`→ctrl+8) and elimination (→Huntindeer) DISAGREE, so we don't guess (honesty rule).
+Example result (this round, defenders = the OPPONENT): X4ktrey/Alibi 47 sh, Mars/Thorn 11, Masterian/Doc 14,
+ohboy/Lesion 96; Huntindeer/Warden ~17 (ambiguous).
+
+**NOT SOLVED — attacker weapons (this round, OUR team).** Attacker weapons are declared spread across the tail
+(42.6–42.98 M) during the round, embedded in a sea of two global-manager entities (`0xf00a076e`/`0xf00a0737`), with
+NO keyframe, NO owner property, and controllers only incidentally nearby at variable distances. No structural link
+found despite a wide sweep.
+
+**Dead-ends proven this session (do NOT re-try without a new idea):**
+- weapon is NOT a property value of a pawn/controller/body, and a weapon's record does NOT reference its owner
+  (direction A/B over all hashes: only `0x230be199`/`0xd67fd11e` → weapon, both self-records; subjects are a shared
+  intermediate `0xf00fe013`, referenced by everyone).
+- bodies (movement entities, `0xf00fxxxx`) ↔ weapons: no property link either way.
+- temporal/stream proximity: ALL ammo events + weapon entities live in the last ~500 KB (42.48–42.98 M); body
+  position samples live at 0.2–37.7 M. No co-location (median gap ~5 M). Spatial match impossible (weapons have no
+  FC position track).
+- nearest-controller (whole tail): over-assigns in the spread region (one controller vacuums up 7 weapons) — the
+  team-1 controllers recur 30+ times scattered. Head (<2 M): zero weapon entities.
+- pawn→X outgoing (like pawn→deployable→drone): pawn→`0xa7e8eb9d`→(pawn−1 avatar), but that entity holds no weapons.
+
+**NEXT (ranked):**
+- (a) **Highest value:** test the "defenders get the clean keyframe" hypothesis on a round where OUR team DEFENDS
+      (any R## where LightningMusic6's team role = Defense). If it holds, we get our players' per-weapon shots on
+      defense for free — ship that.
+- (b) Resolve `def8/def5` (5th defender) — reconcile slot(ctrl+8) vs elimination; may need another round to learn
+      the rule for the "boundary" pair.
+- (c) Attacker attribution: likely needs a genuinely different source (e.g. the kill feed's weapon per kill, if
+      dissect exposes it per-kill, to anchor shooter→weapon by time), or accept attacker shots as team-level only.
+- (d) Filter gadget/drone weapon entities (keep real guns) once a team is attributed.
+- Probes (this session, archived): `weapon_hash_discover.py`, `weapon_chain_bfs.py`, `weapon_cluster_map.py`,
+  `weapon_known_dump.py`, `ctrl_forward_scan.py`, `pawn_outgoing.py`, `ctrl_wide_scan.py`, `nearest_ctrl.py`,
+  `ammo_body_proximity.py`, `weapon_body_link.py`, `spread_neighborhood.py`, `team1_region_order.py`,
+  `ctrl_username_test.py`, `validate_direction.py`, `slot_chain.py`, `slot_all.py`, `head_check.py`.
+  Earlier: `weapon_owner_probe*.py`, `weapon_init_probe.py`, `weapon_ctrl_probe*.py`, `weapon_cluster_probe.py`.
 
 ### Phase 3 — Metrics  *(status: not started)*
 - [ ] Per player per round: shots fired, reloads, longest spray (consecutive shots), shots-per-kill
@@ -114,7 +145,13 @@ CHAIN IDENTIFIED: **weapon → controller → pawn → username.** Controllers c
   (my first probe had value/hash order backwards). Phase 1 — wrote `integration/shots.py` (+ `tests/test_shots.py`,
   all pass) and validated on a real `.rec`: 403 shots, 14 weapons fired.
 - 2026-12-09 (Phase 2 start): identified the weapon→controller→pawn→username chain; ruled out several dead ends;
-  mapped the first cluster (4 ctrls / 8 weapons) via the init block's −139 controller, but coverage is partial —
-  the other clusters' controllers aren't at −139. NEXT session: crack full weapon→controller coverage (leads in
-  Phase 2 above). Status line + Phase 2 updated. Nothing committed to integration/ for Phase 2 yet (probes only).
-  **Update the Status line when Phase 2 lands.**
+  mapped the first cluster (4 ctrls / 8 weapons) via the init block's −139 controller, but coverage was partial.
+- 2026-12-09 (Phase 2 deep session, 17 probes): CHARACTERIZED the tail fully. Wins: (1) `find_controllers` maps ALL
+  10 controllers→usernames both teams — naming anchor solved; (2) the DEFENDING team's prep loadout is a tight
+  keyframe giving reliable weapon→owner for 4/5 defenders (owner-BEFORE: −139 controller AND slot=pawn−8 agree).
+  Hard limit: attacker weapons are spread with no owner link — ruled out property links (weapon↔pawn/body),
+  temporal/stream proximity (ammo is tail-only, 42.48–42.98 M), spatial (no weapon positions), nearest-controller
+  (over-assigns), head (no weapons). This round defenders=opponent, attackers=our team, so OUR per-player shots
+  aren't here — but the keyframe=defenders pattern means rounds where WE defend should yield our data (NEXT: verify).
+  Nothing committed to `integration/` for Phase 2 (would be a guess for 6/10). Plan rewritten with the full map.
+  **When a team is reliably attributed, add the metric (Phase 3) + update the Status line.**
