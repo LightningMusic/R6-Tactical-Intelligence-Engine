@@ -4,12 +4,12 @@
 line as we go. Owner intent: go DEEPER in the `.rec` than any public/pro tool — fire discipline is the next
 frontier after positions/walls/drones/gadgets. Chosen 2026-12-09.*
 
-**Status:** Phase 0 + Phase 1 DONE (`integration/shots.py`, validated: 403 shots). Phase 2 PARTIAL + CHARACTERIZED
-(2026-12-09 deep session): **naming anchor fully solved** (`find_controllers` maps ALL 10 controllers→usernames,
-both teams); **weapon→owner reliably solved for the DEFENDING team's 4–5 players** via the prep-loadout keyframe;
-**attacker weapons are not attributable** from this `.rec`'s tail (characterized below, many approaches ruled out).
-**NEXT: test the "defender keyframe" hypothesis on a round where OUR team defends; then ship team-level +
-defender-side fire discipline (don't block on attacker attribution).**
+**Status:** Phase 0 + Phase 1 DONE (`integration/shots.py`, validated: 403 shots). **Phase 2 SOLVED for the
+DEFENDING team — all 5 players, VALIDATED against operator magazine sizes** (2026-12-09, two independent
+structural links agree; hypothesis verified across 6 rounds / 2 matches). Attackers remain unattributable and
+that now looks like a genuine property of the format, not a missed link (evidence below).
+**NEXT: implement defender-side per-player fire discipline (Phase 3) — it is validated and ready; keep the
+attacker question open as its own task.**
 **Findings + probe scripts:** `D:\R6_Archive\reports\replay_re\SHOT_FINDINGS.md` (durable).
 **Why:** fire discipline (shots fired, shots-per-kill, spray, reloads, caught-reloading) is coaching the pro
 replay tools can't get from a `.rec`. See the 2026-12-09 competitive-landscape report in `D:\R6_Archive\reports\`.
@@ -65,22 +65,46 @@ Tested round: `Match-2026-12-05_22-45-20-52876-R05.rec` (one round, 43 MB; R05 �
 maps every controller id → username from the file HEAD (the same roster scan comms/ready-states use). Two controller
 groups, one per team: `0xf00ae718–71c` and `0xf00ae769–76d`. So the ONLY unknown is weapon→controller.
 
-**SOLVED — weapon→owner for the DEFENDING team (keyframe).** The round-start loadout is written as a tight
-"keyframe" (~4.5 KB at ~42.48 M) for the DEFENDERS only: `[primary][secondary]` pairs (eids 305 bytes apart) each
-preceded by its owner **controller at −139** (primary) / −444 (secondary). Direction is **owner-BEFORE**, confirmed
-by TWO agreeing signals: (1) the −139 controller, and (2) a per-player "slot" entity ~−56 before the weapon's
-`0x230be199` self-record where **slot = owner's pawn − 8** (`c107`→`0xf00ae756`=pawn `75e`−8 = X4ktrey). This cleanly
-and redundantly attributes **4 of 5 defenders**; the 5th pair (`def8/def5`) is left UNRESOLVED on purpose — its
-slot (`765`→ctrl+8) and elimination (→Huntindeer) DISAGREE, so we don't guess (honesty rule).
-Example result (this round, defenders = the OPPONENT): X4ktrey/Alibi 47 sh, Mars/Thorn 11, Masterian/Doc 14,
-ohboy/Lesion 96; Huntindeer/Warden ~17 (ambiguous).
+**SOLVED — weapon→owner for the DEFENDING team, all 5 players.** The defenders' prep loadout is written as a
+tight keyframe. TWO independent structural links agree (use either; (B) is cleaner):
 
-**NOT SOLVED — attacker weapons (this round, OUR team).** Attacker weapons are declared spread across the tail
-(42.6–42.98 M) during the round, embedded in a sea of two global-manager entities (`0xf00a076e`/`0xf00a0737`), with
-NO keyframe, NO owner property, and controllers only incidentally nearby at variable distances. No structural link
-found despite a wide sweep.
+- (A) **Equip records.** `controller --0xca8dc027--> loadout slot` (exactly 2 slots per player, all 10 players,
+  both teams — from the defuser RE). The record is headed by the owner's controller only **9 bytes** before the
+  hash, so slot→player is unambiguous. **RULE: a weapon belongs to the NEXT equip record that FOLLOWS it**
+  (pair-then-owner). Pair→equip distance varies (−600…−990), so use "next equip after", not a fixed offset.
+- (B) **`0xc4dc5441`.** `controller --0xc4dc5441--> per-player entity`, then the weapon **init marker sits at +38**
+  and the weapon eid at **+47**. Consistent +38 for all 5 defenders. (This is the `+47` that showed up as exactly
+  10 hits in the early offset histogram.)
 
-**Dead-ends proven this session (do NOT re-try without a new idea):**
+**DIRECTION IS OWNER-AFTER — my earlier owner-BEFORE reading was WRONG and shifted every player by one.**
+Settled by a unique magazine signature: **Ela's Scorpion EVO 3 A1 holds 40 rounds (LOADED 41)** — nerfed 50→40
+(rainbowsix.fandom / PC Gamer). The L41 weapon sits *before* the ElderGoose equip record. Full cross-check on
+R02 (22:17), defenders = OUR team: Ela L41 ✓, Smoke FMG-9 L31 ✓ + SMG-11 L17 ✓, Castle UMP45 L26 ✓,
+Mira Vector L26 ✓, Mute SMG-11 L17 ✓. Pair order is `[primary][secondary]`, eids 3 apart, offsets 305 apart.
+**Validation lever to reuse: LOADED == magazine + 1 (chambered round).**
+
+**VERIFIED across 6 rounds / 2 matches: the keyframe is ALWAYS the DEFENDING team**, regardless of who recorded
+the replay (recorder was LightningMusic6 every round). So we get OUR players' fire discipline in every round we
+defend (~half of them). Corrected example, R05 (22:45), defenders = opponent: X4ktrey/Alibi 17 sh,
+Mars/Thorn 47, Masterian/Doc 11, ohboy/Lesion 14, Huntindeer/Warden 96. 5 of 11 rounds yield nothing (no
+keyframe found) → emit nothing for those.
+
+**NOT SOLVED — attacker weapons, and it looks STRUCTURAL, not a missed link.** Attackers are never attributable
+in any of the 6 rounds. Their weapons are declared spread across the tail embedded in two global-manager entities
+(`0xf00a076e`/`0xf00a0737`), with no keyframe and no equip adjacency. Decisive detail: for the attackers,
+**the per-player `0xc4dc5441` entity appears only twice, both in the file HEAD — it never appears in the weapon
+region at all** (e.g. Dutcher and LightningMusic6 as attackers: 2 occurrences each). Defender entities appear 6–13
+times including in the keyframe. The binding simply isn't written for attackers in these replays.
+Enumerated EVERY controller-outgoing property (55 hashes; 15 give exactly one entity per player) — none links
+attacker weapons. Remaining attacker ideas: per-kill weapon from the kill feed (dissect's matchFeedback has no
+weapon field — checked); accept attacker shots as a TEAM aggregate only.
+
+**Dead-ends proven (do NOT re-try without a new idea):**
+- the weapon's own container (`1b <ent> 00000000` before the `0x29aa7aa5` field at the end of the init preamble)
+  is a weapon TEMPLATE, not an owner — attackers share `0xf00feafc` (primaries) / `0xf00fea2f` (secondaries).
+- the entity-valued TLV records that `shots.ammo_events` discards (hash slot top byte >= 0xF0) are neighbouring
+  weapon entities, not owners. Checked — nothing lost by discarding them.
+- slot→weapon is NOT a property of the slot's record (slot records carry no weapon ref).
 - weapon is NOT a property value of a pawn/controller/body, and a weapon's record does NOT reference its owner
   (direction A/B over all hashes: only `0x230be199`/`0xd67fd11e` → weapon, both self-records; subjects are a shared
   intermediate `0xf00fe013`, referenced by everyone).
@@ -93,14 +117,12 @@ found despite a wide sweep.
 - pawn→X outgoing (like pawn→deployable→drone): pawn→`0xa7e8eb9d`→(pawn−1 avatar), but that entity holds no weapons.
 
 **NEXT (ranked):**
-- (a) **Highest value:** test the "defenders get the clean keyframe" hypothesis on a round where OUR team DEFENDS
-      (any R## where LightningMusic6's team role = Defense). If it holds, we get our players' per-weapon shots on
-      defense for free — ship that.
-- (b) Resolve `def8/def5` (5th defender) — reconcile slot(ctrl+8) vs elimination; may need another round to learn
-      the rule for the "boundary" pair.
-- (c) Attacker attribution: likely needs a genuinely different source (e.g. the kill feed's weapon per kill, if
-      dissect exposes it per-kill, to anchor shooter→weapon by time), or accept attacker shots as team-level only.
-- (d) Filter gadget/drone weapon entities (keep real guns) once a team is attributed.
+- (a) **Implement it** (Phase 3): defender-side per-player shots/reloads via link (B) `0xc4dc5441` +38/+47, with
+      (A) as a cross-check; emit nothing when the two disagree or no keyframe exists. Validated, ready to build.
+- (b) Attacker attribution stays OPEN as its own task (see the structural evidence above). Do not block (a) on it.
+      Report attacker shots as a team aggregate meanwhile, clearly labelled.
+- (c) Filter gadget/drone weapon entities (keep real guns) once a team is attributed.
+- (d) The 5 rounds with no keyframe: find whether the defenders' keyframe is elsewhere in those files.
 - Probes (this session, archived): `weapon_hash_discover.py`, `weapon_chain_bfs.py`, `weapon_cluster_map.py`,
   `weapon_known_dump.py`, `ctrl_forward_scan.py`, `pawn_outgoing.py`, `ctrl_wide_scan.py`, `nearest_ctrl.py`,
   `ammo_body_proximity.py`, `weapon_body_link.py`, `spread_neighborhood.py`, `team1_region_order.py`,
@@ -154,4 +176,13 @@ found despite a wide sweep.
   (over-assigns), head (no weapons). This round defenders=opponent, attackers=our team, so OUR per-player shots
   aren't here — but the keyframe=defenders pattern means rounds where WE defend should yield our data (NEXT: verify).
   Nothing committed to `integration/` for Phase 2 (would be a guess for 6/10). Plan rewritten with the full map.
-  **When a team is reliably attributed, add the metric (Phase 3) + update the Status line.**
+- 2026-12-09 (Phase 2 BREAKTHROUGH — Elijah pushed back on "not possible", correctly). He argued the in-game
+  replay viewer shows everyone's gun so the link must exist. That push found it: I had overlooked `0xca8dc027`
+  (controller→loadout slot) from my OWN defuser RE notes. Chain found, then a second cleaner link `0xc4dc5441`
+  (+38 init marker / +47 weapon eid). Also CAUGHT AND FIXED my own off-by-one: direction is owner-AFTER, proved
+  by Ela's unique 40-round Scorpion EVO (LOADED 41) — my earlier 4-player numbers were shifted by one player.
+  Hypothesis verified: keyframe == DEFENDING team, across 6 rounds / 2 matches; all 5 defenders now attributed
+  and operator-mag validated. Attackers: enumerated all 55 controller-outgoing hashes, none binds them; their
+  per-player entity never appears in the weapon region (only in the file head) — looks structural.
+  **Lesson: when Elijah says a signal must be in the replay because the game shows it, dig harder before
+  concluding a negative — and re-check my own prior findings/notes first.**
