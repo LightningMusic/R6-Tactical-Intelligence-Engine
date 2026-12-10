@@ -1566,6 +1566,100 @@ def comms_climate_lines(timeline: Optional[dict]) -> list[str]:
     return lines
 
 
+FIRE_MIN_RELOADS = 8           # a reload HABIT claim needs this many magazines before it means anything
+FIRE_MIN_KILLS = 3             # shots-per-kill off one or two kills is a meaningless ratio, not a stat
+
+
+def fire_discipline(positions: dict[int, dict], ours: Optional[set[str]],
+                    events: Optional[dict[int, dict]] = None) -> dict[str, Any]:
+    """Shots, reloads and reload habit, read from the replay's ammo stream (integration/shots.py and
+    shot_owners.py, stored in the positions blob at import).
+
+    The replay ties a weapon to a player only for the DEFENDING side, so this returns two different
+    things and never pretends they are the same:
+
+      players  our players' own numbers, from the rounds we DEFENDED
+      attack   our team's attack-side fire as a TEAM total -- attacker weapons carry no owner in the
+               replay at all, so it can never be split per player
+
+    A player missing from `players` was NOT MEASURED; that must never be read as "didn't shoot".
+    Shots-per-kill counts only the kills from the same rounds the shots came from, so the two halves
+    of the ratio always cover the same rounds.
+    """
+    per: dict[str, dict] = {}
+    atk = {"rounds": 0, "shots": 0, "reloads": 0, "reload_after": []}
+    for rnd, pos in (positions or {}).items():
+        shots = (pos or {}).get("shots") or {}
+        named = shots.get("players") or {}
+        if not named:
+            continue
+        mine = [n for n in named if ours is None or norm(n) in ours]
+        if mine:
+            for n in mine:
+                p = named[n] or {}
+                acc = per.setdefault(norm(n), {"name": n, "rounds": [], "shots": 0, "reloads": 0,
+                                               "reload_after": [], "by_elimination": False})
+                acc["rounds"].append(rnd)
+                acc["shots"] += p.get("shots") or 0
+                acc["reloads"] += p.get("reloads") or 0
+                acc["reload_after"] += list(p.get("reload_after") or ())
+                acc["by_elimination"] = acc["by_elimination"] or bool(p.get("by_elimination"))
+        elif shots.get("players_resolved") == 5:
+            # they defended, so we attacked: the side we could not name is ours
+            other = shots.get("other_side") or {}
+            atk["rounds"] += 1
+            atk["shots"] += other.get("shots") or 0
+            atk["reloads"] += other.get("reloads") or 0
+            atk["reload_after"] += list(other.get("reload_after") or ())
+    for key, acc in per.items():
+        rounds = set(acc["rounds"])
+        acc["kills"] = sum(
+            1
+            for rnd, ev in (events or {}).items() if rnd in rounds
+            for k in (ev.get("kills") or []) if norm(k.get("killer") or "") == key
+        )
+        acc["rounds"] = len(rounds)
+    return {"players": per, "attack": atk}
+
+
+def fire_discipline_lines(fd: dict[str, Any], display: Optional[dict] = None) -> list[str]:
+    """The FIRE DISCIPLINE section. Our players by name on defence; the attack side only as a team
+    number, with the reason stated so a thin section doesn't read as a thin performance."""
+    display = display or {}
+    out: list[str] = []
+    players = fd.get("players") or {}
+    rows = sorted(players.values(), key=lambda p: -p.get("shots", 0))
+    for p in rows[:5]:                                  # a side is five players; never cut one off
+        nm = display.get(norm(p["name"]), p["name"])
+        bits = [f"{p['shots']} shots over {p['rounds']} defence round{'s' if p['rounds'] != 1 else ''}"]
+        if (p.get("kills") or 0) >= FIRE_MIN_KILLS:
+            bits.append(f"{p['shots'] / p['kills']:.1f} shots per kill")
+        if p.get("reloads"):
+            bits.append(f"{p['reloads']} reloads")
+        out.append(f"- {nm}: " + ", ".join(bits) + ".")
+    try:
+        from integration.shot_owners import tops_off
+        for p in rows:
+            if tops_off(p, min_reloads=FIRE_MIN_RELOADS):
+                after = p["reload_after"]
+                short = sum(1 for n in after if n <= 5)
+                nm = display.get(norm(p["name"]), p["name"])
+                out.append(f"- {nm} reloaded with most of the magazine still there — {short} of "
+                           f"{len(after)} reloads came after five shots or fewer. That's topping up "
+                           f"after every peek instead of fighting with what's in the gun.")
+    except Exception:                                   # a nicety: never a reason to lose the debrief
+        pass
+    atk = fd.get("attack") or {}
+    if atk.get("rounds"):
+        out.append(f"- On attack we fired {atk['shots']} shots across {atk['rounds']} rounds "
+                   f"({atk['reloads']} reloads). That is a team total: the replay doesn't tie "
+                   f"attacker weapons to individual players, so it can't be broken down per player.")
+    if out and players:
+        out.append("- Only our defence rounds give per-player shot counts; a player not listed "
+                   "wasn't measured, which isn't the same as not shooting.")
+    return out
+
+
 def callout_coverage_lines(match: Any, timeline: Optional[dict]) -> list[str]:
     """Was the enemy who got each round's opening pick called out (by operator) first?
     Operator-centric (opponent handles are not used): from the comms timeline's kill
@@ -1669,6 +1763,12 @@ def build_match_facts(match: Any, ours: Optional[set[str]], events: dict[int, di
             wall_lines = setup_lines(setup(match, ours, positions, spots), display)
         except Exception:
             wall_lines = []
+    fire_lines: list[str] = []
+    if positions:
+        try:
+            fire_lines = fire_discipline_lines(fire_discipline(positions, ours, events), display)
+        except Exception:                              # a nicety: never a reason to lose the debrief
+            fire_lines = []
 
     return {
         "positioning_lines": pos_lines,
@@ -1676,6 +1776,7 @@ def build_match_facts(match: Any, ours: Optional[set[str]], events: dict[int, di
         "callout_lines": callout_coverage_lines(match, timeline),
         "comms_climate_lines": comms_climate_lines(timeline),
         "man_advantage_lines": _man_adv_lines(match, events, ours),
+        "fire_discipline_lines": fire_lines,
         "setup_lines": wall_lines,
         "ours": ours,
         "table": table,
@@ -1730,6 +1831,7 @@ def assemble_report(model_text: str, facts: dict[str, Any], focus: str) -> str:
         ("POSITIONING", "\n".join(facts.get("positioning_lines") or [])),
         ("CALLOUTS", "\n".join((facts.get("callout_lines") or []) + (facts.get("callout_outcome_lines") or []))),
         ("MAN ADVANTAGE", "\n".join(facts.get("man_advantage_lines") or [])),
+        ("FIRE DISCIPLINE", "\n".join(facts.get("fire_discipline_lines") or [])),
         ("TEAM COMMS", "\n".join(facts.get("comms_climate_lines") or [])),
         ("SITE SETUP & BREACHES", "\n".join(facts.get("setup_lines") or [])),
         ("UTILITY & OPERATORS", "\n".join(utility)),

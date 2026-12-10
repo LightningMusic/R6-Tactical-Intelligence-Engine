@@ -305,6 +305,20 @@ class RecImporter:
                 round_obj.positions["gadgets"] = gadgets
         except Exception as e:                                       # noqa: BLE001 - optional enrichment
             self._log(f"  (gadget data unavailable for {rec_file.name}: {e})")
+        try:
+            # Shots fired / reloads, per player where the replay allows it. Rides in the positions
+            # blob like walls/drones/gadgets. Per-player covers the DEFENDING side only; the attack
+            # side is a team total under "other_side" (see integration/shot_owners.py).
+            from integration import shot_owners
+            users = [p.get("username") for p in round_obj.raw_player_stats if p.get("username")]
+            rp = str(raw.get("recordingProfileID") or "")
+            recorder = next((p.get("username") for p in (raw.get("players") or [])
+                             if rp and str(p.get("profileID")) == rp), None)
+            shots = shot_owners.player_fire(data, users, recorder=recorder)
+            if shots.get("total_shots"):
+                round_obj.positions["shots"] = shots
+        except Exception as e:                                       # noqa: BLE001 - optional enrichment
+            self._log(f"  (shot data unavailable for {rec_file.name}: {e})")
 
     @classmethod
     def timeline_round(cls, data: dict, round_number: int) -> dict:

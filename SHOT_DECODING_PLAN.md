@@ -194,11 +194,21 @@ TEAM aggregate (`other_side`), which is shipped and exact.
       `comms_timeline`/`round_events` elapsed seconds).
 - [ ] Store in `round_N_events` (or a new `round_N_shots` derived metric) at import, like positions/events.
 
-### Phase 4 — Surface it  *(status: not started)*
-- [ ] A **FIRE DISCIPLINE** section in the debrief (`analysis/team_facts.py`, fixed-order `assemble_report`),
-      team-level + per-player shots-per-kill. Keep framing per the naming/role memories.
+### Phase 4 — Surface it  *(status: debrief section DONE 2026-12-10)*
+- [x] Stored at import: `round_obj.positions["shots"]` in `rec_importer._attach_positions`, riding in the
+      positions blob exactly like `walls`/`drones`/`gadgets` (no new derived metric, loads wherever positions do).
+- [x] **FIRE DISCIPLINE** section in the debrief: `team_facts.fire_discipline()` + `fire_discipline_lines()`,
+      wired into `build_match_facts` and `assemble_report` (after MAN ADVANTAGE). Our players by NAME on
+      defence; the attack side as a TEAM total with the reason stated in the line itself, so a thin section
+      never reads as a thin performance. Side is inferred from whether the named players are ours — no extra
+      plumbing. `tests/test_fire_discipline.py` (11 tests); 117 pass across the affected suite.
+      Guards that came from looking at real output: shots-per-kill is hidden below `FIRE_MIN_KILLS` = 3
+      (one kill gave a true but absurd "153.0 shots per kill"); the whole five-player side is listed rather
+      than a top-N (a top-4 cut dropped Elijah's own line, the one reader who matters); habit claims need
+      `FIRE_MIN_RELOADS` = 8 magazines; an unlisted player is explicitly called out as not measured.
 - [ ] Shots-per-kill / accuracy on the dashboard leaderboard where it fits.
-- [ ] Server-side too (he wants server-first) — the debrief runs server-side via the shared `analysis/` code.
+- [ ] Server-side: the debrief runs server-side through the same `analysis/` code, so the section comes along
+      once a match is re-imported with the shot data. Older matches have no `shots` key → section is omitted.
 
 ### Phase 5 — Accuracy (stretch, separate decode)  *(status: not started)*
 - [ ] Decode HIT / health-tick TLVs on victims (antigravity report notes "health ticks"). Probe like the ammo
