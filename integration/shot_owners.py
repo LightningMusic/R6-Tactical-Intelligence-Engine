@@ -168,7 +168,8 @@ def slot_owners(data: bytes, usernames: Iterable[str],
 def player_fire(data: bytes, usernames: Iterable[str], cross_check: bool = True) -> dict:
     """Per-player fire discipline for the round, plus the team totals.
 
-    {"players": {username: {"shots", "reloads", "weapons": [{"eid","shots","reloads","mag_size"}]}},
+    {"players": {username: {"shots", "reloads", "short_reloads", "reload_after", "longest_mag",
+                            "shots_per_reload", "weapons": [...]}},
      "total_shots": every shot in the round (both teams, all weapons),
      "attributed_shots": the part we could tie to a named player,
      "unattributed_shots": the rest -- the attacking side and anything unresolved,
@@ -193,18 +194,39 @@ def player_fire(data: bytes, usernames: Iterable[str], cross_check: bool = True)
     players: dict[str, dict] = {}
     for eid, who in sorted(owners.items()):
         row = fire[eid]
-        p = players.setdefault(who, {"shots": 0, "reloads": 0, "weapons": []})
+        p = players.setdefault(who, {"shots": 0, "reloads": 0, "short_reloads": 0,
+                                     "reload_after": [], "longest_mag": 0, "weapons": []})
         p["shots"] += row["shots"]
         p["reloads"] += row["reloads"]
-        p["weapons"].append({"eid": eid, "shots": row["shots"],
-                             "reloads": row["reloads"], "mag_size": row["mag_size"]})
+        p["short_reloads"] += row["short_reloads"]
+        p["reload_after"] += row["reload_after"]
+        p["longest_mag"] = max(p["longest_mag"], row["longest_mag"])
+        p["weapons"].append({"eid": eid, "shots": row["shots"], "reloads": row["reloads"],
+                             "mag_size": row["mag_size"], "reload_after": row["reload_after"]})
     for p in players.values():
         p["weapons"].sort(key=lambda w: -w["mag_size"])
+        after = p["reload_after"]
+        p["shots_per_reload"] = round(sum(after) / len(after), 1) if after else None
 
     total = sum(r["shots"] for r in fire.values())
     attributed = sum(fire[e]["shots"] for e in owners)
     return {"players": players, "total_shots": total, "attributed_shots": attributed,
             "unattributed_shots": total - attributed, "conflicts": sorted(conflicts)}
+
+
+def tops_off(player: dict, short_mag: int = _shots.SHORT_MAG,
+             min_reloads: int = 3) -> Optional[bool]:
+    """True when MOST of this player's reloads came after only a few shots -- the habit of
+    topping the magazine up after every peek instead of fighting with what's in it. None when
+    they didn't reload often enough in the round to tell, which is not the same as False.
+
+    Note this is about reload HABIT, not timing: the ammo stream carries no usable clock, so we
+    can say a reload followed a 3-shot magazine but never when in the round it happened.
+    """
+    after = (player or {}).get("reload_after") or []
+    if len(after) < min_reloads:
+        return None
+    return sum(1 for n in after if n <= short_mag) * 2 > len(after)
 
 
 def shots_per_kill(player: dict, kills: int) -> Optional[float]:

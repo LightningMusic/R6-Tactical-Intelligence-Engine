@@ -34,6 +34,7 @@ H_RESERVE = 0xAA4BBC34       # reserve pool
 
 MAX_TLV_RECORDS = 8          # ammo.go reads at most this many records per event
 RESET_DROP = 20              # a single current-mag drop larger than this is a reset/swap, not a burst of shots
+SHORT_MAG = 5                # reloading after this many shots or fewer is "topping off", not a dry mag
 
 
 def _u32(d: bytes, o: int) -> int:
@@ -95,6 +96,57 @@ def _count(seq: list[int], reset_drop: int = RESET_DROP) -> tuple[int, int, int]
     return shots, reloads, resets
 
 
+def mag_runs(seq: list[int], reset_drop: int = RESET_DROP) -> list[tuple[int, bool]]:
+    """One entry per magazine the weapon worked through: (shots fired from it, did it end in a
+    reload). A step down is shots, a jump up ends the magazine with a reload, a drop bigger than
+    reset_drop ends it without one (a swap/re-arm, or the reserve pool briefly landing in this
+    field). The last entry is the magazine the round ended on, so it never counts as a reload.
+
+    This is deliberately free of any magazine-CAPACITY estimate. `loaded` is unreliable on some
+    weapons (it reads 1, or 65) and the reserve pool leaks into the current-mag field as isolated
+    large values, so neither a capacity nor a "fraction of the mag" can be trusted. Counting the
+    shots that came out of each magazine needs neither.
+    """
+    runs: list[tuple[int, bool]] = []
+    shots = 0
+    for a, b in zip(seq, seq[1:]):
+        d = a - b
+        if d > 0:
+            if d <= reset_drop:
+                shots += d
+            else:
+                runs.append((shots, False))
+                shots = 0
+        elif d < 0:
+            # A magazine nobody fired from isn't a magazine: a reload can't follow zero shots, so a
+            # jump up with nothing spent is the same reload arriving in two updates (0 -> 2 -> 20).
+            # Merge it rather than inventing an extra 0-shot reload, which would read as topping off.
+            if shots:
+                runs.append((shots, True))
+                shots = 0
+    runs.append((shots, False))
+    return runs
+
+
+def reload_discipline(seq: list[int], reset_drop: int = RESET_DROP,
+                      short_mag: int = SHORT_MAG) -> dict:
+    """How this weapon's magazines were used.
+
+    reload_after    shots fired out of each magazine that was then reloaded, in order
+    short_reloads   how many of those were reloads after <= short_mag shots -- "topping off"
+    longest_mag     the most shots taken from one magazine
+    shots_per_reload mean shots per reload, or None with no reload to divide by
+    """
+    runs = mag_runs(seq, reset_drop)
+    reload_after = [n for n, reloaded in runs if reloaded]
+    spent = [n for n, _ in runs if n]
+    return {"reload_after": reload_after,
+            "short_reloads": sum(1 for n in reload_after if n <= short_mag),
+            "longest_mag": max(spent) if spent else 0,
+            "shots_per_reload": round(sum(reload_after) / len(reload_after), 1)
+            if reload_after else None}
+
+
 def weapon_fire(data: bytes, reset_drop: int = RESET_DROP) -> dict[int, dict]:
     """Per weapon entity: {eid: {shots, reloads, resets, updates, mag_min, mag_max, mag_size}}. mag_size is the
     largest loaded value seen for that weapon (its magazine capacity, roughly). Weapons with no shots are kept
@@ -109,7 +161,8 @@ def weapon_fire(data: bytes, reset_drop: int = RESET_DROP) -> dict[int, dict]:
     for eid, seq in series.items():
         shots, reloads, resets = _count(seq, reset_drop)
         out[eid] = {"shots": shots, "reloads": reloads, "resets": resets, "updates": len(seq),
-                    "mag_min": min(seq), "mag_max": max(seq), "mag_size": loaded_max.get(eid) or max(seq)}
+                    "mag_min": min(seq), "mag_max": max(seq), "mag_size": loaded_max.get(eid) or max(seq),
+                    **reload_discipline(seq, reset_drop)}
     return out
 
 

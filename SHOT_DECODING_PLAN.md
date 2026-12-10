@@ -146,11 +146,21 @@ weapon field — checked); accept attacker shots as a TEAM aggregate only.
 ### Phase 3 — Metrics  *(status: per-player shots/reloads DONE 2026-12-09 in `integration/shot_owners.py`)*
 - [x] Per player: shots fired, reloads, per-weapon rows (eid, shots, reloads, mag_size), defence-side.
 - [x] `shots_per_kill(player, kills)` — returns None at zero kills (no sample, not "infinitely wasteful").
-- [ ] Longest spray (consecutive shots without a reload) — needs the per-weapon mag series, which
-      `shots.mag_series` already exposes.
-- [ ] "Caught reloading" — a reload shortly before the player's death. NOTE: ammo events carry NO usable
-      timestamp (they all sit in the tail registry, offsets 42.4–43.0 M, far from the position stream), so this
-      canNOT be timed from the ammo stream. Needs a different anchor or must be dropped.
+- [x] **RELOAD DISCIPLINE** (`shots.mag_runs` / `shots.reload_discipline`, per player in `shot_owners`):
+      `reload_after` = shots fired out of each magazine that was then reloaded, `short_reloads`,
+      `longest_mag`, `shots_per_reload`, and `shot_owners.tops_off()` for the "reload after every peek"
+      habit. Elijah's ask — "are they reloading more than they have to?" — needs no clock, just the ordered
+      series. Deliberately uses NO magazine-capacity estimate: `loaded` is unreliable (reads 1, or 65) and the
+      reserve pool leaks into the current-mag field as isolated large values, so neither capacity nor a
+      "fraction of the mag" is trustworthy. Counting shots per magazine needs neither.
+      GOTCHA fixed: a jump up with zero shots spent is the same reload arriving in two updates
+      (`0 → 2 → 20`) — merged, or it invents a 0-shot magazine that reads as topping off (it was
+      false-flagging a player who actually averaged 21 shots per reload).
+      Real output: 3 of 18 players flag as topping off (4.0–7.5 shots per reload) vs 9.7–21.0 for the rest.
+- [ ] Longest spray within a magazine (vs `longest_mag`, which is shots per magazine).
+- [ ] "Caught reloading" — a reload shortly before the player's death. **NOT POSSIBLE from the ammo stream:**
+      ammo events carry no usable timestamp (all in the tail registry, 42.4–43.0 M, far from the position
+      stream). Reload HABIT is measurable; reload TIMING is not. Needs a different anchor or stays dropped.
 - [ ] Store at import as a `round_N_shots` derived metric, like positions/events.
 
 - [ ] Per player per round: shots fired, reloads, longest spray (consecutive shots), shots-per-kill

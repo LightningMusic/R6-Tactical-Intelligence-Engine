@@ -137,6 +137,65 @@ def test_conflicting_links_are_dropped():
         w["eid"] for p in res["players"].values() for w in p["weapons"]}
 
 
+def test_mag_runs_splits_on_reloads_not_on_reserve_leaks():
+    """A jump up ends a magazine with a reload; a huge drop (the reserve pool landing in the
+    current-mag field) ends it WITHOUT counting as one. Real series from the replay:
+    22..12 then the reserve values 165/143 then 22.. -- that is ONE reload after 10 shots."""
+    seq = [22, 21, 19, 17, 16, 15, 14, 12, 165, 143, 22, 20]
+    runs = S.mag_runs(seq)
+    reloads = [n for n, reloaded in runs if reloaded]
+    assert reloads == [10], "10 shots came out of the first magazine before the reload"
+
+
+def test_reload_discipline_flags_topping_off():
+    # three magazines, each reloaded after only a few shots
+    seq = [30, 28, 27, 30, 29, 27, 30, 28, 26, 30]
+    d = S.reload_discipline(seq)
+    assert d["reload_after"] == [3, 3, 4]
+    assert d["short_reloads"] == 3
+    assert d["shots_per_reload"] == pytest.approx(3.3, abs=0.05)
+
+
+def test_reload_discipline_dry_magazine_is_not_topping_off():
+    seq = list(range(30, -1, -1)) + [30, 29]      # fired 30, reloaded dry, fired 1 more
+    d = S.reload_discipline(seq)
+    assert d["reload_after"] == [30]
+    assert d["short_reloads"] == 0
+    assert d["longest_mag"] == 30
+
+
+def test_zero_shot_magazine_is_not_a_reload():
+    """The mag field can climb in two updates (0 -> 2 -> 20). That is ONE reload, not a reload
+    plus a phantom magazine nobody fired from -- which would otherwise read as topping off.
+    Pattern taken from Huntindeer's real series."""
+    seq = [3, 2, 1, 0, 2, 20, 19, 18]
+    d = S.reload_discipline(seq)
+    assert d["reload_after"] == [3], "one reload, after the 3 shots actually fired"
+    assert 0 not in d["reload_after"]
+    assert d["short_reloads"] == 1
+
+
+def test_reload_discipline_no_reload_gives_none():
+    d = S.reload_discipline([30, 29, 28])
+    assert d["reload_after"] == []
+    assert d["shots_per_reload"] is None, "no reloads is no sample, not zero"
+
+
+def test_tops_off_needs_enough_reloads():
+    assert SO.tops_off({"reload_after": [2, 3]}) is None, "two reloads can't establish a habit"
+    assert SO.tops_off({"reload_after": [2, 3, 4]}) is True
+    assert SO.tops_off({"reload_after": [28, 30, 25]}) is False
+    assert SO.tops_off({}) is None
+
+
+def test_player_fire_reports_reload_discipline():
+    data = _stream()
+    res = SO.player_fire(data, [NAME], cross_check=False)
+    me = res["players"][NAME]
+    for key in ("short_reloads", "reload_after", "longest_mag", "shots_per_reload"):
+        assert key in me
+
+
 def test_shots_per_kill():
     assert SO.shots_per_kill({"shots": 30}, 3) == 10.0
     assert SO.shots_per_kill({"shots": 30}, 0) is None, "no kills is no sample, not infinity"
