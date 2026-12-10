@@ -48,6 +48,7 @@ PAIR_STEP = 3                    # secondary weapon id = primary id - 3
 RECORD_MARKERS = (0x1A, 0x1B, 0x22, 0x23)
 HEADER_BACK = 260                # a property can sit this far into its record
 SLOT_MAX_DIST = 1500             # a weapon further than this before a slot record isn't in its block
+KEYFRAME_MARGIN = 2000           # how far either side of the resolved weapons the keyframe reaches
 
 
 def _u32(data: bytes, o: int) -> int:
@@ -165,11 +166,12 @@ def slot_owners(data: bytes, usernames: Iterable[str],
     return out
 
 
-def player_fire(data: bytes, usernames: Iterable[str], cross_check: bool = True) -> dict:
+def player_fire(data: bytes, usernames: Iterable[str], cross_check: bool = True,
+                recorder: Optional[str] = None) -> dict:
     """Per-player fire discipline for the round, plus the team totals.
 
     {"players": {username: {"shots", "reloads", "short_reloads", "reload_after", "longest_mag",
-                            "shots_per_reload", "weapons": [...]}},
+                            "shots_per_reload", "by_elimination", "weapons": [...]}},
      "total_shots": every shot in the round (both teams, all weapons),
      "attributed_shots": the part we could tie to a named player,
      "unattributed_shots": the rest -- the attacking side and anything unresolved,
@@ -177,6 +179,11 @@ def player_fire(data: bytes, usernames: Iterable[str], cross_check: bool = True)
 
     Only the defending side appears in "players" (see the module docstring). An absent player was
     not measured.
+
+    `recorder` is the username whose client recorded the replay (dissect's recordingProfileID).
+    Pass it to recover that player's own weapons by elimination -- they are the one the direct links
+    never cover. Their entry is marked `by_elimination: True`, which is weaker evidence than a
+    decoded link; everyone else's is False.
     """
     usernames = list(usernames)
     fire = _shots.weapon_fire(data)
@@ -190,6 +197,12 @@ def player_fire(data: bytes, usernames: Iterable[str], cross_check: bool = True)
             if eid in other and other[eid] != who:
                 conflicts.append(eid)
                 del owners[eid]
+
+    by_elimination: set[int] = set()
+    if recorder:
+        by_elimination = recorder_weapons(data, owners, weapons, recorder, exclude=conflicts)
+        for eid in by_elimination:
+            owners[eid] = recorder
 
     players: dict[str, dict] = {}
     for eid, who in sorted(owners.items()):
@@ -207,11 +220,58 @@ def player_fire(data: bytes, usernames: Iterable[str], cross_check: bool = True)
         p["weapons"].sort(key=lambda w: -w["mag_size"])
         after = p["reload_after"]
         p["shots_per_reload"] = round(sum(after) / len(after), 1) if after else None
+        p["by_elimination"] = False
+    if by_elimination and recorder in players:
+        # flagged so a caller can treat it as weaker evidence than a decoded link
+        players[recorder]["by_elimination"] = True
 
     total = sum(r["shots"] for r in fire.values())
     attributed = sum(fire[e]["shots"] for e in owners)
     return {"players": players, "total_shots": total, "attributed_shots": attributed,
             "unattributed_shots": total - attributed, "conflicts": sorted(conflicts)}
+
+
+def recorder_weapons(data: bytes, owners: dict[int, str], weapons: set[int], recorder: str,
+                     exclude: Iterable[int] = (), margin: int = KEYFRAME_MARGIN) -> set[int]:
+    """The RECORDING player's own weapons, recovered by elimination.
+
+    The local player is the one the direct links never cover (their loadout is replicated
+    differently), so they are missing from `owners` in every round they defend. The keyframe holds
+    exactly five defenders, so when four are resolved and the recorder is not among them, a weapon
+    left unclaimed inside that keyframe can only be theirs.
+
+    Guarded hard, because this is elimination rather than a decoded link:
+      * exactly four players resolved (the keyframe's defenders minus one), and
+      * the recorder is not one of them, and
+      * at most one pair is left unclaimed in the region.
+    Anything else returns nothing. The +/-3 partner is pulled in even when its init block wasn't
+    found, since its ammo events still carry its shots.
+
+    `exclude` is the weapons the two links disagreed about. Those are DISPUTED, not unclaimed, so
+    they neither get assigned here nor count against the leftover limit.
+    """
+    exclude = set(exclude)
+    if not recorder or not owners or len(set(owners.values())) != 4 or recorder in owners.values():
+        return set()
+    init_of: dict[int, int] = {}
+    for off in _occurrences(data, INIT_MARK):
+        eid = _u32(data, off + 9)
+        if eid in weapons:
+            init_of.setdefault(eid, off)
+    resolved = [init_of[e] for e in owners if e in init_of]
+    if not resolved:
+        return set()
+    lo, hi = min(resolved) - margin, max(resolved) + margin
+    leftovers = {e for e, off in init_of.items()
+                 if lo <= off <= hi and e not in owners and e not in exclude}
+    if not leftovers or len(leftovers) > 2:
+        return set()
+    claim = set(leftovers)
+    for eid in leftovers:
+        for partner in (eid + PAIR_STEP, eid - PAIR_STEP):
+            if partner in weapons and partner not in owners and partner not in exclude:
+                claim.add(partner)
+    return claim if len(claim) <= 2 else set()
 
 
 def tops_off(player: dict, short_mag: int = _shots.SHORT_MAG,

@@ -196,6 +196,37 @@ def test_player_fire_reports_reload_discipline():
         assert key in me
 
 
+def test_recorder_recovery_needs_exactly_four_resolved():
+    """Elimination is only safe when the keyframe's five defenders are four-resolved and the
+    recorder is the missing one. With one resolved player we must refuse."""
+    data = _stream()
+    weapons = set(S.weapon_fire(data))
+    owners = {PRIMARY: NAME, SECONDARY: NAME}
+    assert SO.recorder_weapons(data, owners, weapons, "Recorder") == set(), \
+        "only one player resolved -- not a four-of-five keyframe"
+
+
+def test_recorder_recovery_refuses_when_recorder_already_resolved():
+    data = _stream()
+    weapons = set(S.weapon_fire(data))
+    owners = {PRIMARY: "a", SECONDARY: "b", 1: "c", 2: "d"}
+    assert SO.recorder_weapons(data, owners, weapons, "a") == set()
+
+
+def test_recorder_recovery_refuses_without_a_recorder():
+    data = _stream()
+    weapons = set(S.weapon_fire(data))
+    assert SO.recorder_weapons(data, {PRIMARY: "x"}, weapons, "") == set()
+    res = SO.player_fire(data, [NAME], cross_check=False, recorder=None)
+    assert all(not p["by_elimination"] for p in res["players"].values())
+
+
+def test_directly_linked_players_are_not_marked_by_elimination():
+    data = _stream()
+    res = SO.player_fire(data, [NAME], cross_check=False)
+    assert res["players"][NAME]["by_elimination"] is False
+
+
 def test_shots_per_kill():
     assert SO.shots_per_kill({"shots": 30}, 3) == 10.0
     assert SO.shots_per_kill({"shots": 30}, 0) is None, "no kills is no sample, not infinity"

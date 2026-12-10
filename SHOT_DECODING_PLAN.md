@@ -124,10 +124,17 @@ weapon field — checked); accept attacker shots as a TEAM aggregate only.
       `player_fire(data, usernames)` → per-player shots/reloads/weapons via link (B), cross-checked against (A),
       conflicts dropped; plus `total_shots` / `attributed_shots` / `unattributed_shots` so attacker fire stays
       visible as a team number. Reproduces every validated figure on all 11 real replays.
-- (b) **The recording player's own loadout** — the single most valuable gap, because it is ELIJAH every time, and
-      it is a bounded problem (we know exactly whose data is missing and that it exists). The local player is
-      replicated differently (first-person). Look for a `0xc4dc5441`-equivalent on the recorder, or a
-      first-person/viewmodel weapon entity tied to `recordingPlayerID` / `recordingProfileID`.
+- [x] (b) **The recording player's own loadout — SOLVED by elimination** 2026-12-09
+      (`shot_owners.recorder_weapons`). No new link was found; instead the keyframe is a CLOSED set of five
+      defenders, so when four resolve and the recorder is not among them, the weapon left unclaimed inside that
+      keyframe can only be theirs. Guarded hard: exactly four resolved, recorder not among them, at most one
+      pair left over, and conflicted weapons are treated as DISPUTED (excluded from the leftovers, so they
+      neither get assigned nor block the recovery). Marked `by_elimination: True` so a caller can treat it as
+      weaker evidence than a decoded link.
+      Validated by operator self-consistency: Elijah's pair is `L17`+`L7` in all three rounds he played Mute
+      (SMG-11 16+1, shotgun) and `L21`+`L16` as Aruni (Mk 14 EBR 20+1) — the same operator gives the same
+      magazine pair every time, and it correctly declines in all 5 rounds he attacked.
+      Now covers 4 of 4 of his defence rounds that have a keyframe.
 - (c) Attacker attribution — still OPEN; Elijah's priority ("attack is when you're actually fighting"). Elijah's
       idea worth testing: weapons may carry a recognisable TYPE hash/value that can be traced. Partly borne out —
       `0xf00feafc` / `0xf00fea2f` are shared weapon TEMPLATE entities (primaries / secondaries) referenced from
@@ -180,6 +187,14 @@ weapon field — checked); accept attacker shots as a TEAM aggregate only.
       TLVs. Then accuracy = hits / shots, damage dealt/taken, trade-by-damage.
 
 ---
+
+## Sample-size warning (learned the hard way 2026-12-09)
+`tops_off()` on Elijah flipped from True to False when ONE more round was added (reload_after went
+`[7, 3, 3]` → `[7, 3, 3, 13]`). Reload habit needs many rounds before it means anything — a per-round or
+few-round read is noise. Never put a habit claim about a player in a debrief off a handful of reloads; report
+the raw `reload_after` and the sample size alongside any verdict. The 11 test replays are also PUG games
+(Elijah doesn't recognise any of the other usernames), so they are good for decoder validation but NOT a
+source of coaching conclusions about the team.
 
 ## Validation (do throughout)
 - Shots-per-kill should be plausible: a few to ~10+; a 1-shot headshot kill vs a spray-down should both appear.
