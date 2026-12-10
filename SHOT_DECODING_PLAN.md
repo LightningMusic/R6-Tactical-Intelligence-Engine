@@ -83,11 +83,14 @@ R02 (22:17), defenders = OUR team: Ela L41 ✓, Smoke FMG-9 L31 ✓ + SMG-11 L17
 Mira Vector L26 ✓, Mute SMG-11 L17 ✓. Pair order is `[primary][secondary]`, eids 3 apart, offsets 305 apart.
 **Validation lever to reuse: LOADED == magazine + 1 (chambered round).**
 
-**VERIFIED across 6 rounds / 2 matches: the keyframe is ALWAYS the DEFENDING team**, regardless of who recorded
-the replay (recorder was LightningMusic6 every round). So we get OUR players' fire discipline in every round we
-defend (~half of them). Corrected example, R05 (22:45), defenders = opponent: X4ktrey/Alibi 17 sh,
-Mars/Thorn 47, Masterian/Doc 11, ohboy/Lesion 14, Huntindeer/Warden 96. 5 of 11 rounds yield nothing (no
-keyframe found) → emit nothing for those.
+**VERIFIED across 9 of 11 rounds / 2 matches (implementation run): the attributed set is always
+`the DEFENDING team MINUS the recording player`.** The recorder was LightningMusic6 in every round, and the
+pattern is exact: when he ATTACKS, all 5 defenders resolve; when he DEFENDS, only his 4 teammates resolve and
+**he is always the missing one**. So the local player's own loadout is replicated differently from everyone
+else's — a concrete, separate lead (see NEXT). Example, R05 (22:45), defenders = opponent, all five:
+X4ktrey/Alibi 17 sh, Mars/Thorn 47, Masterian/Doc 11, ohboy/Lesion 14, Huntindeer/Warden 96.
+R01 of each match yields nothing at all (no keyframe) → emit nothing. Link (B) covers strictly more than (A):
+it resolved R06 and R03 (22:45) where "next equip record" found nothing.
 
 **NOT SOLVED — attacker weapons, and it looks STRUCTURAL, not a missed link.** Attackers are never attributable
 in any of the 6 rounds. Their weapons are declared spread across the tail embedded in two global-manager entities
@@ -117,19 +120,39 @@ weapon field — checked); accept attacker shots as a TEAM aggregate only.
 - pawn→X outgoing (like pawn→deployable→drone): pawn→`0xa7e8eb9d`→(pawn−1 avatar), but that entity holds no weapons.
 
 **NEXT (ranked):**
-- (a) **Implement it** (Phase 3): defender-side per-player shots/reloads via link (B) `0xc4dc5441` +38/+47, with
-      (A) as a cross-check; emit nothing when the two disagree or no keyframe exists. Validated, ready to build.
-- (b) Attacker attribution stays OPEN as its own task (see the structural evidence above). Do not block (a) on it.
-      Report attacker shots as a team aggregate meanwhile, clearly labelled.
-- (c) Filter gadget/drone weapon entities (keep real guns) once a team is attributed.
-- (d) The 5 rounds with no keyframe: find whether the defenders' keyframe is elsewhere in those files.
+- [x] (a) **Implemented** 2026-12-09: `integration/shot_owners.py` (+ `tests/test_shot_owners.py`, 8 tests).
+      `player_fire(data, usernames)` → per-player shots/reloads/weapons via link (B), cross-checked against (A),
+      conflicts dropped; plus `total_shots` / `attributed_shots` / `unattributed_shots` so attacker fire stays
+      visible as a team number. Reproduces every validated figure on all 11 real replays.
+- (b) **The recording player's own loadout** — the single most valuable gap, because it is ELIJAH every time, and
+      it is a bounded problem (we know exactly whose data is missing and that it exists). The local player is
+      replicated differently (first-person). Look for a `0xc4dc5441`-equivalent on the recorder, or a
+      first-person/viewmodel weapon entity tied to `recordingPlayerID` / `recordingProfileID`.
+- (c) Attacker attribution — still OPEN; Elijah's priority ("attack is when you're actually fighting"). Elijah's
+      idea worth testing: weapons may carry a recognisable TYPE hash/value that can be traced. Partly borne out —
+      `0xf00feafc` / `0xf00fea2f` are shared weapon TEMPLATE entities (primaries / secondaries) referenced from
+      the init preamble via `1b <template> 00000000` before the `0x29aa7aa5` field. They group weapons by KIND,
+      not owner, but a template→loadout→player path has not been chased yet.
+- (d) Filter gadget/drone weapon entities (keep real guns); sanity-check odd `loaded` values (R06 Jager read
+      L65, which fits no real magazine — likely a reserve value leaking into `loaded` for that weapon).
+- (e) The 2 rounds with no keyframe (R01 of each match): find whether the loadout is written elsewhere there.
+- (f) Then Phase 4: surface FIRE DISCIPLINE in the debrief, labelled honestly (defence-side, minus the recorder).
 - Probes (this session, archived): `weapon_hash_discover.py`, `weapon_chain_bfs.py`, `weapon_cluster_map.py`,
   `weapon_known_dump.py`, `ctrl_forward_scan.py`, `pawn_outgoing.py`, `ctrl_wide_scan.py`, `nearest_ctrl.py`,
   `ammo_body_proximity.py`, `weapon_body_link.py`, `spread_neighborhood.py`, `team1_region_order.py`,
   `ctrl_username_test.py`, `validate_direction.py`, `slot_chain.py`, `slot_all.py`, `head_check.py`.
   Earlier: `weapon_owner_probe*.py`, `weapon_init_probe.py`, `weapon_ctrl_probe*.py`, `weapon_cluster_probe.py`.
 
-### Phase 3 — Metrics  *(status: not started)*
+### Phase 3 — Metrics  *(status: per-player shots/reloads DONE 2026-12-09 in `integration/shot_owners.py`)*
+- [x] Per player: shots fired, reloads, per-weapon rows (eid, shots, reloads, mag_size), defence-side.
+- [x] `shots_per_kill(player, kills)` — returns None at zero kills (no sample, not "infinitely wasteful").
+- [ ] Longest spray (consecutive shots without a reload) — needs the per-weapon mag series, which
+      `shots.mag_series` already exposes.
+- [ ] "Caught reloading" — a reload shortly before the player's death. NOTE: ammo events carry NO usable
+      timestamp (they all sit in the tail registry, offsets 42.4–43.0 M, far from the position stream), so this
+      canNOT be timed from the ammo stream. Needs a different anchor or must be dropped.
+- [ ] Store at import as a `round_N_shots` derived metric, like positions/events.
+
 - [ ] Per player per round: shots fired, reloads, longest spray (consecutive shots), shots-per-kill
       (shots / their kills that round).
 - [ ] "Caught reloading": a reload within N s before the player's death (tie to the kill feed's `t`, like
@@ -186,3 +209,8 @@ weapon field — checked); accept attacker shots as a TEAM aggregate only.
   per-player entity never appears in the weapon region (only in the file head) — looks structural.
   **Lesson: when Elijah says a signal must be in the replay because the game shows it, dig harder before
   concluding a negative — and re-check my own prior findings/notes first.**
+- 2026-12-09 (Phase 3 landed): built `integration/shot_owners.py` + `tests/test_shot_owners.py` (8 tests, pass;
+  11 with test_shots.py). Ran it over all 11 real replays: reproduces the validated figures exactly, and
+  revealed the precise rule — **attributed = defending team MINUS the recording player** (Elijah is the missing
+  one in every round he defends; all 5 defenders resolve when he attacks). Link (B) covers more rounds than (A).
+  Next: the recorder's own loadout (b) — bounded and high value since it's always Elijah — then attackers (c).
