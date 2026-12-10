@@ -27,7 +27,8 @@ def _rate(won: int, total: int) -> Optional[float]:
 
 
 def build_dashboard(matches: list, team_ids: set[int], roster: list[tuple[int, str]],
-                    events_by_match: Optional[dict] = None, name_aliases: Optional[dict] = None) -> dict:
+                    events_by_match: Optional[dict] = None, name_aliases: Optional[dict] = None,
+                    shots_by_match: Optional[dict] = None) -> dict:
     decided = []
     for m in matches:
         res, derived = effective_result(m)
@@ -53,7 +54,7 @@ def build_dashboard(matches: list, team_ids: set[int], roster: list[tuple[int, s
         else:
             break
 
-    players_data = _players(decided, team_ids, roster, events_by_match, name_aliases)
+    players_data = _players(decided, team_ids, roster, events_by_match, name_aliases, shots_by_match)
     result = {
         "matches": len(matches),
         "decided": len(decided),
@@ -231,8 +232,47 @@ def _operators(decided: list) -> dict[str, list[dict]]:
     return out
 
 
+def _fire_totals(decided: list, shots_by_match: Optional[dict], events_by_match: Optional[dict],
+                 name_aliases: Optional[dict]) -> dict:
+    """{canonical-name-lower: {"shots", "kills", "rounds"}} for shots-per-kill.
+
+    Only rounds that actually carry shot data count, and the KILLS are taken from those same rounds
+    -- otherwise a player's attack kills would divide their defence-only shots and flatter the
+    ratio. The replay attributes weapons on the defending side only (see integration/shot_owners.py),
+    so this is a defence-side figure; a player with no measured rounds is absent, never 0.
+    """
+    alias = {}
+    for canon, raws in (name_aliases or {}).items():
+        alias[canon] = canon
+        for r in raws or ():
+            alias[str(r).strip().lower()] = canon
+    out: dict[str, dict] = {}
+    for m, _res, _ in decided:
+        rounds = (shots_by_match or {}).get(m.match_id) or {}
+        events = (events_by_match or {}).get(m.match_id) or {}
+        for rnd, payload in rounds.items():
+            named = ((payload or {}).get("players")) or {}
+            if not named:
+                continue
+            kills: dict[str, int] = {}
+            for k in ((events.get(rnd) or {}).get("kills") or []):
+                who = alias.get(str(k.get("killer") or "").strip().lower())
+                if who:
+                    kills[who] = kills.get(who, 0) + 1
+            for raw, p in named.items():
+                canon = alias.get(str(raw).strip().lower())
+                if not canon:
+                    continue                       # an opponent or an unlinked player: not ours
+                acc = out.setdefault(canon, {"shots": 0, "kills": 0, "rounds": 0})
+                acc["shots"] += (p or {}).get("shots") or 0
+                acc["rounds"] += 1
+                acc["kills"] += kills.get(canon, 0)
+    return out
+
+
 def _players(decided: list, team_ids: set[int], roster: list[tuple[int, str]],
-             events_by_match: Optional[dict] = None, name_aliases: Optional[dict] = None) -> dict:
+             events_by_match: Optional[dict] = None, name_aliases: Optional[dict] = None,
+             shots_by_match: Optional[dict] = None) -> dict:
     totals: dict[int, dict] = {}
     series: dict[int, list[dict]] = {}
     for m, res, _ in decided:
@@ -264,8 +304,10 @@ def _players(decided: list, team_ids: set[int], roster: list[tuple[int, str]],
                 "tps": tps.get(pid, 0.0),
             })
 
+    fire = _fire_totals(decided, shots_by_match, events_by_match, name_aliases)
     board = []
     for pid, t in totals.items():
+        f = fire.get(str(t["name"]).strip().lower()) or {}
         board.append({
             "id": pid, "name": t["name"], "matches": t["matches"],
             "kills": t["kills"], "deaths": t["deaths"], "assists": t["assists"],
@@ -273,6 +315,9 @@ def _players(decided: list, team_ids: set[int], roster: list[tuple[int, str]],
             "kost": _rate(t["kost_rounds"], t["rounds"]),
             "survival": _rate(t["survived"], t["rounds"]),
             "tps": sum(t["tps"]) / len(t["tps"]),
+            # Defence-side only, and None rather than 0 when it can't be measured -- see _fire_totals.
+            "shots": f.get("shots"),
+            "spk": (f["shots"] / f["kills"]) if f.get("kills") and f.get("shots") is not None else None,
         })
     board.sort(key=lambda x: -x["tps"])
 

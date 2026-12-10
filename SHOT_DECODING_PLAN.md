@@ -206,7 +206,17 @@ TEAM aggregate (`other_side`), which is shipped and exact.
       (one kill gave a true but absurd "153.0 shots per kill"); the whole five-player side is listed rather
       than a top-N (a top-4 cut dropped Elijah's own line, the one reader who matters); habit claims need
       `FIRE_MIN_RELOADS` = 8 magazines; an unlisted player is explicitly called out as not measured.
-- [ ] Shots-per-kill / accuracy on the dashboard leaderboard where it fits.
+- [x] **Shots/Kill column on the dashboard leaderboard** 2026-12-10.
+      `dashboard_stats._fire_totals()` aggregates across matches (threaded through `build_dashboard` /
+      `_players` as `shots_by_match`), rendered as column 8 in `gui/dashboard_view._render_board` with a
+      tooltip spelling out the defence-only limit. A player with no measured rounds shows "—", never 0.
+      Kills are counted only from the rounds that carry shot data, so both halves of the ratio cover the
+      same rounds; raw replay usernames are mapped through `name_aliases` the way KOST's trade component
+      does. `tests/test_dashboard_fire.py` (6 tests); 142 pass across every touched suite.
+      MEASURED FIRST rather than assumed: the shot data lives inside the positions blob, so reaching it
+      means decoding those blobs — on the real client DB (`G:\R6Analyzer\data\matches.db`, found by LABEL)
+      that is 267 blobs over 47 matches in **0.42 s**, cheap next to the match load the dashboard already
+      does. So it does NOT need its own derived metric; the storage design stands.
 - [ ] Server-side: the debrief runs server-side through the same `analysis/` code, so the section comes along
       once a match is re-imported with the shot data. Older matches have no `shots` key → section is omitted.
 
