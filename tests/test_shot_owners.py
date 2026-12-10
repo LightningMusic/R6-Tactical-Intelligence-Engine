@@ -106,6 +106,28 @@ def test_unattributed_shots_are_reported_not_dropped():
     assert res["unattributed_shots"] >= 5
 
 
+def test_other_side_aggregates_the_unnamed_weapons():
+    """Attacker weapons carry no owner link, so they can only be reported as a team total. That
+    total must be complete -- every shot we can't name has to land here."""
+    data = _stream()
+    stray = 0xF00FB2A5
+    for mag in (25, 23, 20):
+        data += _ammo_event(stray, mag, loaded=26) + b"\x00" * 8
+    res = SO.player_fire(data, [NAME], cross_check=False)
+    assert res["other_side"]["shots"] == res["unattributed_shots"]
+    assert res["other_side"]["shots"] == 5, "25->23->20 is five shots"
+    assert res["other_side"]["weapons"] >= 1
+    assert res["players_resolved"] == 1
+
+
+def test_totals_always_reconcile():
+    data = _stream()
+    res = SO.player_fire(data, [NAME], cross_check=False)
+    named = sum(p["shots"] for p in res["players"].values())
+    assert named == res["attributed_shots"]
+    assert res["attributed_shots"] + res["unattributed_shots"] == res["total_shots"]
+
+
 def test_no_controllers_means_no_guesses():
     """With no readable roster we emit nothing rather than attributing by position."""
     data = _stream()

@@ -92,15 +92,13 @@ X4ktrey/Alibi 17 sh, Mars/Thorn 47, Masterian/Doc 11, ohboy/Lesion 14, Huntindee
 R01 of each match yields nothing at all (no keyframe) → emit nothing. Link (B) covers strictly more than (A):
 it resolved R06 and R03 (22:45) where "next equip record" found nothing.
 
-**NOT SOLVED — attacker weapons, and it looks STRUCTURAL, not a missed link.** Attackers are never attributable
-in any of the 6 rounds. Their weapons are declared spread across the tail embedded in two global-manager entities
-(`0xf00a076e`/`0xf00a0737`), with no keyframe and no equip adjacency. Decisive detail: for the attackers,
-**the per-player `0xc4dc5441` entity appears only twice, both in the file HEAD — it never appears in the weapon
-region at all** (e.g. Dutcher and LightningMusic6 as attackers: 2 occurrences each). Defender entities appear 6–13
-times including in the keyframe. The binding simply isn't written for attackers in these replays.
-Enumerated EVERY controller-outgoing property (55 hashes; 15 give exactly one entity per player) — none links
-attacker weapons. Remaining attacker ideas: per-kill weapon from the kill feed (dissect's matchFeedback has no
-weapon field — checked); accept attacker shots as a TEAM aggregate only.
+**NOT SOLVED — attacker weapons; a CHARACTERIZED NEGATIVE after nine approaches (see Phase 2 NEXT (c)).**
+Attackers are never attributable in any round. Their weapons sit spread across the tail among two
+global-manager entities (`0xf00a076e`/`0xf00a0737`), with no keyframe and no equip adjacency. Decisive details:
+the per-player `0xc4dc5441` entity appears only twice for an attacker, both in the file HEAD, never in the
+weapon region (defenders': 6–13 times, including the keyframe); and an attacker weapon's referenced entities
+have ZERO overlap with any player's ~20-entity personal set. Attacker fire is therefore available only as a
+TEAM aggregate (`other_side`), which is shipped and exact.
 
 **Dead-ends proven (do NOT re-try without a new idea):**
 - the weapon's own container (`1b <ent> 00000000` before the `0x29aa7aa5` field at the end of the init preamble)
@@ -135,11 +133,31 @@ weapon field — checked); accept attacker shots as a TEAM aggregate only.
       (SMG-11 16+1, shotgun) and `L21`+`L16` as Aruni (Mk 14 EBR 20+1) — the same operator gives the same
       magazine pair every time, and it correctly declines in all 5 rounds he attacked.
       Now covers 4 of 4 of his defence rounds that have a keyframe.
-- (c) Attacker attribution — still OPEN; Elijah's priority ("attack is when you're actually fighting"). Elijah's
-      idea worth testing: weapons may carry a recognisable TYPE hash/value that can be traced. Partly borne out —
-      `0xf00feafc` / `0xf00fea2f` are shared weapon TEMPLATE entities (primaries / secondaries) referenced from
-      the init preamble via `1b <template> 00000000` before the `0x29aa7aa5` field. They group weapons by KIND,
-      not owner, but a template→loadout→player path has not been chased yet.
+- [x] (c) **Attacker per-player attribution — CHARACTERIZED NEGATIVE** 2026-12-10. Attacker weapon records carry
+      NO reference to anything player-specific. Shipped instead: `other_side` in `player_fire`, the attacking
+      team's fire as a TEAM aggregate (shots/reloads/short_reloads/shots_per_reload). Verified exact — R05's 218
+      unattributed shots are precisely the six attacker weapons (55+53+45+34+17+14). Trust it only when
+      `players_resolved == 5`; 9 of 11 rounds qualify.
+      **Nine distinct approaches, all negative — do not re-grind without a genuinely new idea:**
+      1. property links both directions over every hash; 2. all 55 controller-outgoing hashes (15 give one
+      entity per player) — none binds an attacker weapon; 3. the `+38` init-marker geometry that works for
+      defenders (covers 7/30, all defender primaries); 4. proximity to controller / slot / pawn / body at every
+      offset; 5. temporal + stream proximity (ammo is tail-only, 42.4–43.0 M; bodies 0.2–37.7 M); 6. spatial
+      (weapons have no position track); 7. intersecting each weapon's referenced entities with each player's
+      ~20-entity personal set — **zero** overlap for every attacker weapon; 8. the file head (no weapons there);
+      9. elimination (works for the recorder only because the keyframe bounds the set at five — attackers have
+      no keyframe, so nothing bounds them).
+      Elijah's weapon-type-hash idea WAS partly right and is now resolved: `0xf00feafc` / `0xf00fea2f` are real
+      shared TEMPLATE entities reached from the init preamble (`1b <template> 00000000` before `0x29aa7aa5`),
+      but they group by weapon KIND and are shared across players (4 attacker primaries share `eafc` while
+      their magazines differ), so they cannot identify an owner. Defender weapons get a UNIQUE container each;
+      attackers share — the same asymmetry seen everywhere else.
+      Attacker weapons use BOTH init variants (Type A `1a/1e`, and Type B `22/b6` — `befe`, `a3bc`, `a403`,
+      `a56e`); the Type-B preamble was checked separately and also names no player.
+      Likely cause (unproven): defenders' loadouts are in the prep-phase snapshot, while attackers hold drones
+      during prep and their weapons are created per-spawn with no persistent owner binding in the property
+      stream. If this is ever revisited, the one untried angle is a live-capture cross-reference, not more
+      `.rec` archaeology.
 - (d) Filter gadget/drone weapon entities (keep real guns); sanity-check odd `loaded` values (R06 Jager read
       L65, which fits no real magazine — likely a reserve value leaking into `loaded` for that weapon).
 - (e) The 2 rounds with no keyframe (R01 of each match): find whether the loadout is written elsewhere there.
@@ -239,3 +257,10 @@ source of coaching conclusions about the team.
   revealed the precise rule — **attributed = defending team MINUS the recording player** (Elijah is the missing
   one in every round he defends; all 5 defenders resolve when he attacks). Link (B) covers more rounds than (A).
   Next: the recorder's own loadout (b) — bounded and high value since it's always Elijah — then attackers (c).
+- 2026-12-10 (recorder + attackers): recorder SOLVED by elimination inside the closed 5-defender keyframe
+  (`shot_owners.recorder_weapons`, guarded; validated by operator self-consistency — Mute L17+L7 all three
+  rounds, Aruni L21+L16 — and it declines in all 5 rounds he attacked). Attackers: nine approaches, all
+  negative, now a documented negative with `other_side` shipped as the honest team-level substitute (exact:
+  218 unattributed = the six attacker weapons). Elijah's weapon-type-hash idea resolved: templates are real
+  but group by KIND and are shared, so they can't identify an owner. 24 tests pass.
+  **Phases 0–3 complete. Phase 4 (surface it in the debrief) is the remaining work.**

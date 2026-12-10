@@ -175,7 +175,14 @@ def player_fire(data: bytes, usernames: Iterable[str], cross_check: bool = True,
      "total_shots": every shot in the round (both teams, all weapons),
      "attributed_shots": the part we could tie to a named player,
      "unattributed_shots": the rest -- the attacking side and anything unresolved,
-     "conflicts": weapons the two links disagreed about (dropped, not guessed)}
+     "conflicts": weapons the two links disagreed about (dropped, not guessed),
+     "players_resolved": how many players got named,
+     "other_side": the same figures aggregated over every weapon we could NOT name
+                   {shots, reloads, short_reloads, reload_after, shots_per_reload, weapons}}
+
+    `other_side` is the attacking team's fire when `players_resolved == 5` (all defenders named);
+    with fewer it also mixes in whichever defender went unresolved, so check that first. It is a
+    TEAM figure and can never be split per attacker -- that information is not in the replay.
 
     Only the defending side appears in "players" (see the module docstring). An absent player was
     not measured.
@@ -227,8 +234,26 @@ def player_fire(data: bytes, usernames: Iterable[str], cross_check: bool = True,
 
     total = sum(r["shots"] for r in fire.values())
     attributed = sum(fire[e]["shots"] for e in owners)
+
+    # Everything we couldn't name, aggregated. When all five defenders resolved this IS the
+    # attacking side's fire -- checked exactly on a real round (218 unattributed = the six attacker
+    # weapons' 55+53+45+34+17+14). It is the only attack-side fire discipline available, because
+    # attacker weapons carry no owner link at all (see the module docstring).
+    rest = [e for e in fire if e not in owners]
+    other: dict = {"shots": 0, "reloads": 0, "short_reloads": 0, "reload_after": [],
+                   "weapons": len(rest)}
+    for eid in rest:
+        row = fire[eid]
+        other["shots"] += row["shots"]
+        other["reloads"] += row["reloads"]
+        other["short_reloads"] += row["short_reloads"]
+        other["reload_after"] += row["reload_after"]
+    after = other["reload_after"]
+    other["shots_per_reload"] = round(sum(after) / len(after), 1) if after else None
+
     return {"players": players, "total_shots": total, "attributed_shots": attributed,
-            "unattributed_shots": total - attributed, "conflicts": sorted(conflicts)}
+            "unattributed_shots": total - attributed, "conflicts": sorted(conflicts),
+            "players_resolved": len(players), "other_side": other}
 
 
 def recorder_weapons(data: bytes, owners: dict[int, str], weapons: set[int], recorder: str,
