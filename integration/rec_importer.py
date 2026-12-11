@@ -93,6 +93,9 @@ class RecImporter:
                 body = self._read_rec_body(rec_file)
                 self._attach_gadget_usage(rec_file, round_obj, body)
                 self._attach_positions(rec_file, raw, round_obj, body)
+                # Separate from positions on purpose: the ammo stream reads on rounds whose movement
+                # stream doesn't, so a failed positions decode must not cost us the shot data too.
+                self._attach_shots(rec_file, raw, round_obj, body)
                 try:
                     timeline_rounds.append(self.timeline_round(raw, round_obj.round_number))
                 except Exception as tl_err:
@@ -305,11 +308,17 @@ class RecImporter:
                 round_obj.positions["gadgets"] = gadgets
         except Exception as e:                                       # noqa: BLE001 - optional enrichment
             self._log(f"  (gadget data unavailable for {rec_file.name}: {e})")
+    def _attach_shots(self, rec_file: Path, raw: dict, round_obj: Round,
+                      data: Optional[bytes] = None) -> None:
+        """Shots fired / reloads, per player where the replay allows it. Per-player covers the
+        DEFENDING side only; the attack side is a team total under "other_side" (see
+        integration/shot_owners.py). Stored as its own derived metric, not inside the positions
+        blob -- the ammo stream decodes far more often than the movement stream does."""
         try:
-            # Shots fired / reloads, per player where the replay allows it. Rides in the positions
-            # blob like walls/drones/gadgets. Per-player covers the DEFENDING side only; the attack
-            # side is a team total under "other_side" (see integration/shot_owners.py).
             from integration import shot_owners
+            if data is None:
+                from integration.replay_utility import read_rec
+                data = read_rec(rec_file)
             users = [p.get("username") for p in round_obj.raw_player_stats if p.get("username")]
             rp = str(raw.get("recordingProfileID") or "")
             recorder = next((p.get("username") for p in (raw.get("players") or [])
@@ -320,7 +329,7 @@ class RecImporter:
                      if p.get("username") and p.get("teamIndex") is not None}
             shots = shot_owners.player_fire(data, users, recorder=recorder, teams=teams)
             if shots.get("total_shots"):
-                round_obj.positions["shots"] = shots
+                round_obj.shots = shots
         except Exception as e:                                       # noqa: BLE001 - optional enrichment
             self._log(f"  (shot data unavailable for {rec_file.name}: {e})")
 

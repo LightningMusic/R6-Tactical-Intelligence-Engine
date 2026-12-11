@@ -13,30 +13,31 @@ DISPLAY = {norm("Elijah"): "Elijah", norm("James"): "James", norm("Hector"): "He
 
 
 def _defence_round(players, resolved=5):
-    return {"shots": {"players": players, "players_resolved": resolved,
-                      "other_side": {"shots": 0, "reloads": 0, "reload_after": []}}}
+    """One round's shot blob, as the round_<n>_shots metric stores it."""
+    return {"players": players, "players_resolved": resolved,
+            "other_side": {"shots": 0, "reloads": 0, "reload_after": []}}
 
 
 def _attack_round(shots, reloads=4, resolved=5):
     """A round THEY defended: the named players are theirs, so other_side is us."""
-    return {"shots": {"players": {"EnemyGuy": {"shots": 10, "reloads": 1, "reload_after": [10]}},
-                      "players_resolved": resolved,
-                      "other_side": {"shots": shots, "reloads": reloads, "reload_after": [20, 18]}}}
+    return {"players": {"EnemyGuy": {"shots": 10, "reloads": 1, "reload_after": [10]}},
+            "players_resolved": resolved,
+            "other_side": {"shots": shots, "reloads": reloads, "reload_after": [20, 18]}}
 
 
 def test_our_defence_rounds_give_per_player_numbers():
-    positions = {1: _defence_round({
+    shots_by_round = {1: _defence_round({
         "Elijah": {"shots": 40, "reloads": 2, "reload_after": [20, 18]},
         "James": {"shots": 10, "reloads": 1, "reload_after": [10]}})}
-    fd = fire_discipline(positions, OURS)
+    fd = fire_discipline(shots_by_round, OURS)
     assert fd["players"][norm("Elijah")]["shots"] == 40
     assert fd["players"][norm("James")]["rounds"] == 1
     assert fd["attack"]["rounds"] == 0
 
 
 def test_rounds_we_attacked_become_a_team_total_only():
-    positions = {1: _attack_round(shots=200, reloads=11)}
-    fd = fire_discipline(positions, OURS)
+    shots_by_round = {1: _attack_round(shots=200, reloads=11)}
+    fd = fire_discipline(shots_by_round, OURS)
     assert fd["players"] == {}, "no attacker is ever named"
     assert fd["attack"] == {"rounds": 1, "shots": 200, "reloads": 11, "reload_after": [20, 18]}
     body = "\n".join(fire_discipline_lines(fd, DISPLAY))
@@ -46,18 +47,18 @@ def test_rounds_we_attacked_become_a_team_total_only():
 def test_attack_total_ignored_when_defenders_unresolved():
     """With fewer than five defenders named, the unattributed side also contains a defender, so it
     is not our attack total and must not be reported as one."""
-    positions = {1: _attack_round(shots=200, resolved=3)}
-    fd = fire_discipline(positions, OURS)
+    shots_by_round = {1: _attack_round(shots=200, resolved=3)}
+    fd = fire_discipline(shots_by_round, OURS)
     assert fd["attack"]["rounds"] == 0
 
 
 def test_shots_per_kill_uses_only_the_measured_rounds():
     """Shots come from defence rounds only, so kills must be counted from those same rounds --
     otherwise attack kills would deflate the ratio."""
-    positions = {1: _defence_round({"Elijah": {"shots": 30, "reloads": 1, "reload_after": [30]}})}
+    shots_by_round = {1: _defence_round({"Elijah": {"shots": 30, "reloads": 1, "reload_after": [30]}})}
     events = {1: {"kills": [{"killer": "Elijah"}] * 3},
               2: {"kills": [{"killer": "Elijah"}] * 5}}               # an attack round
-    fd = fire_discipline(positions, OURS, events)
+    fd = fire_discipline(shots_by_round, OURS, events)
     assert fd["players"][norm("Elijah")]["kills"] == 3, "only round 1 counts"
     body = "\n".join(fire_discipline_lines(fd, DISPLAY))
     assert "10.0 shots per kill" in body
@@ -66,9 +67,9 @@ def test_shots_per_kill_uses_only_the_measured_rounds():
 def test_shots_per_kill_hidden_on_a_tiny_denominator():
     """One kill makes '153 shots per kill' arithmetically true and completely meaningless -- seen on
     real data, so the ratio stays hidden until there are enough kills to divide by."""
-    positions = {1: _defence_round({"Elijah": {"shots": 153, "reloads": 10, "reload_after": [20]}})}
+    shots_by_round = {1: _defence_round({"Elijah": {"shots": 153, "reloads": 10, "reload_after": [20]}})}
     events = {1: {"kills": [{"killer": "Elijah"}]}}
-    body = "\n".join(fire_discipline_lines(fire_discipline(positions, OURS, events), DISPLAY))
+    body = "\n".join(fire_discipline_lines(fire_discipline(shots_by_round, OURS, events), DISPLAY))
     assert "153 shots" in body
     assert "per kill" not in body
     assert FIRE_MIN_KILLS > 1
@@ -98,8 +99,8 @@ def test_habit_claim_needs_a_real_sample():
 
 
 def test_unmeasured_player_is_not_reported_as_zero():
-    positions = {1: _defence_round({"Elijah": {"shots": 20, "reloads": 1, "reload_after": [20]}})}
-    body = "\n".join(fire_discipline_lines(fire_discipline(positions, OURS), DISPLAY))
+    shots_by_round = {1: _defence_round({"Elijah": {"shots": 20, "reloads": 1, "reload_after": [20]}})}
+    body = "\n".join(fire_discipline_lines(fire_discipline(shots_by_round, OURS), DISPLAY))
     assert "Hector" not in body, "unmeasured players are absent, not listed with 0"
     assert "wasn't measured" in body
 
@@ -112,8 +113,8 @@ def test_no_shot_data_yields_no_section():
 
 
 def test_section_lands_in_the_report():
-    positions = {1: _defence_round({"Elijah": {"shots": 40, "reloads": 2, "reload_after": [20, 18]}})}
-    lines = fire_discipline_lines(fire_discipline(positions, OURS), DISPLAY)
+    shots_by_round = {1: _defence_round({"Elijah": {"shots": 40, "reloads": 2, "reload_after": [20, 18]}})}
+    lines = fire_discipline_lines(fire_discipline(shots_by_round, OURS), DISPLAY)
     out = assemble_report("", {"round_patterns": "x", "fire_discipline_lines": lines}, "")
     assert "## FIRE DISCIPLINE" in out
     assert "Elijah: 40 shots" in out
@@ -122,6 +123,6 @@ def test_section_lands_in_the_report():
 def test_enemies_are_never_named():
     """Naming convention: opponents appear by operator only, so the enemy defenders named in a
     round we attacked must not leak into our section."""
-    positions = {1: _attack_round(shots=150)}
-    body = "\n".join(fire_discipline_lines(fire_discipline(positions, OURS), DISPLAY))
+    shots_by_round = {1: _attack_round(shots=150)}
+    body = "\n".join(fire_discipline_lines(fire_discipline(shots_by_round, OURS), DISPLAY))
     assert "EnemyGuy" not in body

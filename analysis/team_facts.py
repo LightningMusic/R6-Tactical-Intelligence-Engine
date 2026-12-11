@@ -1570,10 +1570,13 @@ FIRE_MIN_RELOADS = 8           # a reload HABIT claim needs this many magazines 
 FIRE_MIN_KILLS = 3             # shots-per-kill off one or two kills is a meaningless ratio, not a stat
 
 
-def fire_discipline(positions: dict[int, dict], ours: Optional[set[str]],
+def fire_discipline(shots_by_round: dict[int, dict], ours: Optional[set[str]],
                     events: Optional[dict[int, dict]] = None) -> dict[str, Any]:
     """Shots, reloads and reload habit, read from the replay's ammo stream (integration/shots.py and
-    shot_owners.py, stored in the positions blob at import).
+    shot_owners.py, stored per round as the round_<n>_shots metric).
+
+    `shots_by_round` is {round number: shot blob} -- what match_builder.load_round_shots returns.
+    A round that isn't in it was not decoded, which is not "nobody fired".
 
     The replay ties a weapon to a player only for the DEFENDING side, so this returns two different
     things and never pretends they are the same:
@@ -1588,8 +1591,8 @@ def fire_discipline(positions: dict[int, dict], ours: Optional[set[str]],
     """
     per: dict[str, dict] = {}
     atk = {"rounds": 0, "shots": 0, "reloads": 0, "reload_after": []}
-    for rnd, pos in (positions or {}).items():
-        shots = (pos or {}).get("shots") or {}
+    for rnd, shots in (shots_by_round or {}).items():
+        shots = shots or {}
         named = shots.get("players") or {}
         if not named:
             continue
@@ -1695,11 +1698,13 @@ def callout_coverage_lines(match: Any, timeline: Optional[dict]) -> list[str]:
 def build_match_facts(match: Any, ours: Optional[set[str]], events: dict[int, dict],
                       display: dict[str, str], report_players: Optional[set[str]] = None,
                       usual: Optional[dict[str, int]] = None, positions: Optional[dict[int, dict]] = None,
-                      places: Optional[tuple[dict, list]] = None, timeline: Optional[dict] = None) -> dict[str, Any]:
+                      places: Optional[tuple[dict, list]] = None, timeline: Optional[dict] = None,
+                      shots: Optional[dict[int, dict]] = None) -> dict[str, Any]:
     """`ours`: our whole team (team numbers). `report_players`: who is listed by name (the saved team list).
     `usual`: totals over the team's earlier matches (usual_baseline), when there are enough.
     `positions`: {round: player paths} from the replays; `places`: (site model, floors[, walk map[, usual walls]])
-    for this map."""
+    for this map. `shots`: {round: shot blob} (match_builder.load_round_shots) -- kept separate from
+    `positions` because the ammo stream decodes on many rounds the movement stream doesn't."""
     table = player_table(match, ours)
     team = team_totals(table)
     opening = opening_summary(match, events)
@@ -1764,9 +1769,9 @@ def build_match_facts(match: Any, ours: Optional[set[str]], events: dict[int, di
         except Exception:
             wall_lines = []
     fire_lines: list[str] = []
-    if positions:
+    if shots:
         try:
-            fire_lines = fire_discipline_lines(fire_discipline(positions, ours, events), display)
+            fire_lines = fire_discipline_lines(fire_discipline(shots, ours, events), display)
         except Exception:                              # a nicety: never a reason to lose the debrief
             fire_lines = []
 

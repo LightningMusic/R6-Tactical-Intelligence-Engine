@@ -229,10 +229,9 @@ def _load_events_by_match(repo, match_ids: list) -> dict:
 def _load_shots_by_match(repo, match_ids: list) -> dict:
     """{match_id: {round_number: shot payload}} for the shots-per-kill column.
 
-    The shot data rides inside each round's positions blob (like walls/drones/gadgets), so the blob
-    has to be decoded to reach it. Measured on the real client DB: 267 blobs over 47 matches in
-    0.42 s, which is cheap next to the match load the dashboard already does, so it doesn't need a
-    metric of its own. Rounds with no shot data are skipped.
+    Reads the round_<n>_shots metrics -- one small blob a round, decoded in one query for every
+    match on the board. Rounds that were never decoded are simply absent, which the column renders
+    as "not measured" rather than zero.
     """
     out: dict = {}
     if not match_ids:
@@ -243,12 +242,11 @@ def _load_shots_by_match(repo, match_ids: list) -> dict:
         with repo.db.get_connection() as conn:
             rows = conn.execute(
                 f"SELECT match_id, metric_name, metric_text FROM derived_metrics "
-                f"WHERE match_id IN ({marks}) AND metric_name LIKE 'round_%_positions' "
+                f"WHERE match_id IN ({marks}) AND metric_name LIKE 'round_%_shots' "
                 f"AND metric_text IS NOT NULL", list(match_ids)).fetchall()
         for r in rows:
             try:
-                blob = decode_blob(r["metric_text"]) or {}
-                shots = blob.get("shots")
+                shots = decode_blob(r["metric_text"]) or {}
                 if not shots:
                     continue
                 rn = int(str(r["metric_name"]).split("_")[1])

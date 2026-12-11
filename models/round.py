@@ -38,6 +38,12 @@ class Round:
     # Every player's path through the round (integration.positions.decode_round), when the replay has it
     positions: Optional[dict] = field(default=None)
 
+    # Shots, reloads and reload habit from the replay's ammo stream (integration.shot_owners).
+    # Deliberately NOT inside `positions`: the ammo stream decodes on essentially every round, while
+    # positions only decode on some, so riding along would throw the rest away. Import pipeline only
+    # -- persisted as the round_<n>_shots derived metric.
+    shots: Optional[dict] = field(default=None)
+
     # This round's own wall-clock start (replay 'timestamp', local-time ISO), used to place the
     # round inside the game VOD. Import pipeline only — persisted as the round_times derived metric.
     timestamp: Optional[str] = field(default=None)

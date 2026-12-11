@@ -156,6 +156,11 @@ def build_matches_from_import_results(
                         save_round_positions(repo.db, match_id, round_obj.round_number, round_obj.positions)
                     except Exception as pos_err:
                         log(f"    Could not save positions for R{round_obj.round_number}: {pos_err}")
+                if getattr(round_obj, "shots", None):
+                    try:
+                        save_round_shots(repo.db, match_id, round_obj.round_number, round_obj.shots)
+                    except Exception as sh_err:
+                        log(f"    Could not save shots for R{round_obj.round_number}: {sh_err}")
 
             # Per-round wall-clock starts, so the game VOD can be cued to each round/death later
             # (analysis/vod_index.py). One metric per match: {round_number: local-ISO}.
@@ -214,6 +219,40 @@ def load_round_positions(db, match_id: int) -> dict[int, dict]:
             pos = decode_blob(text)
             if pos:
                 out[int(str(name).split("_")[1])] = pos
+        except (ValueError, IndexError):
+            continue
+    return out
+
+
+def save_round_shots(db, match_id: int, round_number: int, shots: dict) -> None:
+    """One round's shots/reloads, compressed, as derived metric round_<n>_shots.
+
+    Its own metric rather than a key in the positions blob: the ammo stream decodes on rounds whose
+    movement stream doesn't, and most stored rounds have no positions at all, so riding along would
+    silently throw most of the shot history away."""
+    from integration.positions import encode
+    name = f"round_{int(round_number)}_shots"
+    with db.get_connection() as conn:
+        conn.execute("DELETE FROM derived_metrics WHERE match_id = ? AND metric_name = ?", (match_id, name))
+        conn.execute("INSERT INTO derived_metrics (match_id, metric_name, metric_value, is_ai_generated, metric_text) "
+                     "VALUES (?, ?, 0, 0, ?)", (match_id, name, encode(shots)))
+        conn.commit()
+
+
+def load_round_shots(db, match_id: int) -> dict[int, dict]:
+    """{round number: shots} for one match. A round that was never decoded is simply absent, which
+    means NOT MEASURED -- never read it as "nobody fired"."""
+    from integration.positions import decode_blob
+    out: dict[int, dict] = {}
+    with db.get_connection() as conn:
+        rows = conn.execute("SELECT metric_name, metric_text FROM derived_metrics WHERE match_id = ? "
+                            "AND metric_name LIKE 'round_%_shots' AND metric_text IS NOT NULL",
+                            (match_id,)).fetchall()
+    for name, text in rows:
+        try:
+            blob = decode_blob(text)
+            if blob:
+                out[int(str(name).split("_")[1])] = blob
         except (ValueError, IndexError):
             continue
     return out

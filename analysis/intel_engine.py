@@ -582,6 +582,15 @@ class IntelEngine:
         except Exception:
             return {}
 
+    @staticmethod
+    def _round_shots(repo, match_id: int) -> dict:
+        """{round number: shots} stored for a match ({} for matches never decoded for shots)."""
+        try:
+            from analysis.match_builder import load_round_shots
+            return load_round_shots(repo.db, match_id)
+        except Exception:
+            return {}
+
     def _map_places(self, repo, match) -> Optional[tuple]:
         """(site model, floors, walk map, usual walls per site) learned from every stored round on this match's
         map; None with too few."""
@@ -667,7 +676,8 @@ class IntelEngine:
                                                 usual=self._team_usual(repo, match_id),
                                                 positions=positions,
                                                 places=self._map_places(repo, match) if positions else None,
-                                                timeline=self._comms_timeline(repo, match_id) if positions else None)
+                                                timeline=self._comms_timeline(repo, match_id) if positions else None,
+                                                shots=self._round_shots(repo, match_id))
                    if ours else None)
         if facts:
             facts["comms_counts"] = self._comms_counts(repo, match_id)
