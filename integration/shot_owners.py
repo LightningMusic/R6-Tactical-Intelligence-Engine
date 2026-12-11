@@ -22,13 +22,25 @@ Scorpion EVO 3 A1 holds 40 rounds, so its `loaded` reads 41. The useful invarian
 it: **loaded == magazine + 1** (the chambered round), which is how any future mapping should be
 checked -- Smoke's FMG-9 31, Castle's UMP45 26, Mira's Vector 26, Doc's MP5 31, Mute's SMG-11 17.
 
-IMPORTANT -- this resolves the DEFENDING team only. The defenders' prep loadout is written as a
-keyframe carrying these links. Attacker weapons are declared spread through the stream with no such
-link: verified over 6 rounds / 2 matches, and an attacker's loadout entity never appears in the
-weapon region at all (only in the file head). So per-player fire discipline is defence-side, and
-attacker fire is available only as a team total. A player who is absent from the result was NOT
-MEASURED -- that must never be read as "didn't shoot". Some rounds carry no keyframe at all and
-yield nothing, which is also "not measured".
+SUPERSEDED 2026-12-10 by a third link, which is now the primary one and covers BOTH teams:
+
+    controller --0x39E5D1E8--> loadout entity --0x2BA12793/0x83409903--> firearm slot item
+        that item's entity ref appears inside the weapon's own init record.   <- the chain
+
+The chain works where the two links above fail because it joins on exact entity-ref EQUALITY rather
+than on a byte offset from the controller. That is the whole difference: attacker weapons are
+declared spread through the stream, so nothing sits at a fixed distance from anything, but the ref
+is still there. Measured over 40 archived rounds, the chain attributes 96-97% of a round's shots
+against the legacy path's 11-16%, and reaches attackers the legacy path never saw at all.
+
+The earlier conclusion that attackers were unreachable was wrong, and wrong in a specific way worth
+remembering: it was drawn from the absence of *proximity* links, having ruled out weapon<->pawn/body
+properties, stream and spatial nearness and nearest-controller. Equality was never tested. The
+0x39E5D1E8 loadout entity had meanwhile been sitting in replay_utility since the drone/gadget work
+of 2026-11-23 -- the firearm slots are two more hashes on an entity we already had.
+
+A player who is absent from the result was still NOT MEASURED -- that must never be read as
+"didn't shoot".
 
 The recorder's own weapons come back by elimination, which needs `teams` to be safe -- see
 recorder_weapons. Without it no elimination is attempted at all.
@@ -41,9 +53,25 @@ from typing import Iterable, Optional
 
 from integration import shots as _shots
 
-LOADOUT_ENTITY = 0xC4DC5441      # controller -> its loadout entity (the primary link)
+LOADOUT_ENTITY = 0xC4DC5441      # controller -> its loadout entity (the legacy link)
 LOADOUT_SLOT = 0xCA8DC027        # controller -> a loadout slot (two per player; the cross-check)
 INIT_MARK = bytes([0x5F, 0x85, 0xCC, 0x85])
+
+# The slot-item chain (primary, since 2026-12-10). replay_utility already walks
+# controller --0x39E5D1E8--> loadout entity for gadgets and drones; these are the same entity's
+# FIREARM slots. The weapon is then joined by exact entity-ref equality, not by a byte offset from
+# the controller -- which is what makes it work for attackers too.
+FIREARM_SLOTS = (0x2BA12793, 0x83409903)   # loadout entity -> primary / secondary firearm item
+
+# A weapon-init record comes in two shapes. Per shape: the byte prefix that follows INIT_MARK, the
+# weapon entity id's offset from the marker, and the two exact positions the slot-item ref occupies.
+# Measured over 7 rounds spanning 2025-10..2026-09 (328 matched refs); see Phase 4c in the plan.
+# The "after" position unifies at +276 past the end of the prefix in both shapes; the "before" one
+# does not, so both are kept per shape rather than unified into something tidier than the data.
+# These must stay EXACT: a loose +/-400 byte window matches ~17% junk.
+TYPE_A = bytes([0x1A, 0x1E, 0xD1, 0x7F, 0xD6])
+TYPE_B = bytes([0x22, 0xB6, 0x69, 0xCB, 0x6A, 0x01, 0x01, 0x1A, 0x1E, 0xD1, 0x7F, 0xD6])
+INIT_TYPES = ((TYPE_A, 9, (285, -20)), (TYPE_B, 16, (292, -27)))
 
 INIT_AT = 38                     # weapon init marker, measured from the loadout-entity reference
 EID_AT = INIT_AT + 9             # the weapon entity id inside that init block
@@ -101,11 +129,88 @@ def _weapon_at(data: bytes, off: int) -> Optional[int]:
     return eid if (eid >> 24) >= 0xF0 else None
 
 
+def firearm_items(data: bytes, usernames: Iterable[str]) -> dict[int, str]:
+    """{firearm item/template entity: username}, via the loadout entity's two firearm slots.
+
+    An item two players both claim is dropped rather than guessed -- the same rule the rest of this
+    module uses. Reuses replay_utility's gadget walk, which already resolves all ten players.
+    """
+    try:
+        from integration.replay_utility import loadout_owners, operator_gadget_items
+    except Exception:
+        return {}
+    names = list(usernames)
+    owners = loadout_owners(data, names)
+    if not owners:
+        return {}
+    claims: dict[int, set[str]] = collections.defaultdict(set)
+    for slot in FIREARM_SLOTS:
+        try:
+            found = operator_gadget_items(data, owners, slot_hash=struct.pack("<I", slot))
+        except Exception:
+            continue
+        for user, items in found.items():
+            for item in items:
+                claims[item].add(user)
+    return {item: next(iter(who)) for item, who in claims.items() if len(who) == 1}
+
+
+def weapon_inits(data: bytes):
+    """[(weapon entity id, [offsets the slot-item ref may sit at])] for every weapon-init record."""
+    out = []
+    i = data.find(INIT_MARK)
+    while i != -1:
+        for prefix, eid_off, item_offs in INIT_TYPES:
+            if data[i + 4:i + 4 + len(prefix)] != prefix:
+                continue
+            eid = _u32(data, i + eid_off)
+            if eid >> 24 >= 0xF0:
+                out.append((eid, [i + off for off in item_offs]))
+            break
+        i = data.find(INIT_MARK, i + 4)
+    return out
+
+
+def chain_owners(data: bytes, usernames: Iterable[str],
+                 weapons: Optional[set[int]] = None) -> dict[int, str]:
+    """{weapon entity: username} for BOTH teams, via loadout slot item -> weapon-init ref equality.
+
+    This is the primary resolver. Unlike the legacy path it never asks where a record sits, only
+    that the init record carries the exact item ref the player's loadout slot points at -- so it
+    reaches attackers, whose weapons are declared spread through the stream.
+
+    Measured against the legacy path over 40 archived rounds: 96-97% of a round's shots attributed
+    versus 11-16%. A weapon two players both claim is dropped.
+    """
+    items = firearm_items(data, usernames)
+    if not items:
+        return {}
+    if weapons is None:
+        weapons = set(_shots.weapon_fire(data))
+    needles = {struct.pack("<I", item): user for item, user in items.items()}
+
+    claims: dict[int, set[str]] = collections.defaultdict(set)
+    for eid, offsets in weapon_inits(data):
+        if eid not in weapons:
+            continue
+        for off in offsets:
+            if off < 0 or off + 4 > len(data):
+                continue
+            user = needles.get(data[off:off + 4])
+            if user is not None:
+                claims[eid].add(user)
+    return {eid: next(iter(who)) for eid, who in claims.items() if len(who) == 1}
+
+
 def weapon_owners(data: bytes, usernames: Iterable[str],
                   weapons: Optional[set[int]] = None) -> dict[int, str]:
     """{weapon entity: username} for the defending team, via controller -> loadout entity -> weapon.
     The secondary (primary - 3) is included when it is a real weapon entity. A weapon claimed by two
-    players is dropped rather than guessed."""
+    players is dropped rather than guessed.
+
+    LEGACY. Kept as a fallback for weapons `chain_owners` leaves unclaimed, because it requires the
+    init marker at a fixed +38 from the loadout reference and most records do not satisfy that --
+    which is why it only ever saw the defending side, and only part of it."""
     try:
         from integration.replay_utility import find_controllers
         ctrl_user = find_controllers(data, list(usernames))
@@ -184,12 +289,15 @@ def player_fire(data: bytes, usernames: Iterable[str], cross_check: bool = True,
      "other_side": the same figures aggregated over every weapon we could NOT name
                    {shots, reloads, short_reloads, reload_after, shots_per_reload, weapons}}
 
-    `other_side` is the attacking team's fire when `players_resolved == 5` (all defenders named);
-    with fewer it also mixes in whichever defender went unresolved, so check that first. It is a
-    TEAM figure and can never be split per attacker -- that information is not in the replay.
+    `other_side` is now just the residue the chain could not name -- a few percent of a round, and
+    usually both sides' leftovers mixed together. Historically, when only the five defenders
+    resolved, it stood in for the whole attacking team; code that still reads it that way must check
+    `players_resolved == 5` first, and should prefer the per-player figures now that both teams
+    resolve. It was never splittable per attacker; that is no longer a limitation worth working
+    around, because attackers resolve directly.
 
-    Only the defending side appears in "players" (see the module docstring). An absent player was
-    not measured.
+    Both sides now appear in "players" (see the module docstring). An absent player was not
+    measured.
 
     `recorder` is the username whose client recorded the replay (dissect's recordingProfileID).
     Pass it to recover that player's own weapons by elimination -- they are the one the direct links
@@ -203,15 +311,20 @@ def player_fire(data: bytes, usernames: Iterable[str], cross_check: bool = True,
     usernames = list(usernames)
     fire = _shots.weapon_fire(data)
     weapons = set(fire)
-    owners = weapon_owners(data, usernames, weapons)
+
+    # The chain joins on exact entity-ref equality, so it is taken as-is. The legacy path only fills
+    # in weapons the chain left unclaimed, and keeps the slot cross-check its proximity rule needs.
+    owners = chain_owners(data, usernames, weapons)
+    legacy = {e: w for e, w in weapon_owners(data, usernames, weapons).items() if e not in owners}
 
     conflicts: list[int] = []
-    if cross_check and owners:
+    if cross_check and legacy:
         other = slot_owners(data, usernames, weapons)
-        for eid, who in list(owners.items()):
+        for eid, who in list(legacy.items()):
             if eid in other and other[eid] != who:
                 conflicts.append(eid)
-                del owners[eid]
+                del legacy[eid]
+    owners.update(legacy)
 
     by_elimination: set[int] = set()
     if recorder:
@@ -244,10 +357,9 @@ def player_fire(data: bytes, usernames: Iterable[str], cross_check: bool = True,
     total = sum(r["shots"] for r in fire.values())
     attributed = sum(fire[e]["shots"] for e in owners)
 
-    # Everything we couldn't name, aggregated. When all five defenders resolved this IS the
-    # attacking side's fire -- checked exactly on a real round (218 unattributed = the six attacker
-    # weapons' 55+53+45+34+17+14). It is the only attack-side fire discipline available, because
-    # attacker weapons carry no owner link at all (see the module docstring).
+    # Everything we couldn't name, aggregated. Under the legacy resolver this was the whole
+    # attacking side whenever five defenders resolved; under the chain it is a small residue, so
+    # treat it as "not measured" rather than as any one team's fire.
     rest = [e for e in fire if e not in owners]
     other: dict = {"shots": 0, "reloads": 0, "short_reloads": 0, "reload_after": [],
                    "weapons": len(rest)}
@@ -327,19 +439,39 @@ def recorder_weapons(data: bytes, owners: dict[int, str], weapons: set[int], rec
     return claim if len(claim) <= 2 else set()
 
 
-def tops_off(player: dict, short_mag: int = _shots.SHORT_MAG,
+def tops_off(player: dict, short_mag: Optional[int] = None,
              min_reloads: int = 3) -> Optional[bool]:
     """True when MOST of this player's reloads came after only a few shots -- the habit of
     topping the magazine up after every peek instead of fighting with what's in it. None when
     they didn't reload often enough in the round to tell, which is not the same as False.
 
+    "A few" is measured against each weapon's own magazine when the player's `weapons` detail is
+    present, so a shotgun is not judged by a rifle's threshold. Pass `short_mag` to force a flat
+    one. See _shots.short_mag_for for why this matters.
+
     Note this is about reload HABIT, not timing: the ammo stream carries no usable clock, so we
     can say a reload followed a 3-shot magazine but never when in the round it happened.
     """
-    after = (player or {}).get("reload_after") or []
+    player = player or {}
+    weapons = player.get("weapons") or []
+    if short_mag is None and weapons:
+        # Judge each magazine against the gun it came out of. A flat threshold calls normal
+        # 11-round shotgun play "topping off" -- see _shots.short_mag_for.
+        short = total = 0
+        for w in weapons:
+            limit = _shots.short_mag_for(w.get("mag_size"))
+            runs = list(w.get("reload_after") or ())
+            total += len(runs)
+            short += sum(1 for n in runs if n <= limit)
+        if total < min_reloads:
+            return None
+        return short * 2 > total
+
+    after = player.get("reload_after") or []
     if len(after) < min_reloads:
         return None
-    return sum(1 for n in after if n <= short_mag) * 2 > len(after)
+    limit = _shots.SHORT_MAG if short_mag is None else short_mag
+    return sum(1 for n in after if n <= limit) * 2 > len(after)
 
 
 def shots_per_kill(player: dict, kills: int) -> Optional[float]:

@@ -1601,11 +1601,15 @@ def fire_discipline(shots_by_round: dict[int, dict], ours: Optional[set[str]],
             for n in mine:
                 p = named[n] or {}
                 acc = per.setdefault(norm(n), {"name": n, "rounds": [], "shots": 0, "reloads": 0,
-                                               "reload_after": [], "by_elimination": False})
+                                               "reload_after": [], "weapons": [],
+                                               "by_elimination": False})
                 acc["rounds"].append(rnd)
                 acc["shots"] += p.get("shots") or 0
                 acc["reloads"] += p.get("reloads") or 0
                 acc["reload_after"] += list(p.get("reload_after") or ())
+                # carried so tops_off can grade each magazine against its own weapon rather than
+                # a rifle's -- without this the habit line is wrong for shotguns and pistols
+                acc["weapons"] += list(p.get("weapons") or ())
                 acc["by_elimination"] = acc["by_elimination"] or bool(p.get("by_elimination"))
         elif shots.get("players_resolved") == 5:
             # they defended, so we attacked: the side we could not name is ours

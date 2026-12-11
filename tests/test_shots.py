@@ -38,6 +38,35 @@ def test_ammo_events_parse_and_count_shots_and_reloads():
     assert m["weapons"][0]["shots"] >= m["weapons"][-1]["shots"]   # sorted most shots first
 
 
+def test_short_mag_threshold_scales_with_the_magazine():
+    """A rifle must keep the value the flat threshold was calibrated on, so only other classes
+    move; the share exists because judging an 11-round shotgun by a rifle's 5 shots nearly
+    produced a false coaching conclusion."""
+    assert S.short_mag_for(31) == 5, "the legacy flat value, preserved for rifles"
+    assert S.short_mag_for(26) == 4
+    assert S.short_mag_for(11) == 2, "an 11-round slug shotgun"
+    assert S.short_mag_for(7) == 1
+    assert S.short_mag_for(6) == 1, "never zero, or every reload counts as topping off"
+
+
+def test_short_mag_threshold_distrusts_impossible_capacities():
+    """`loaded` reads 80/70/41/35 on some entities; those are not magazine sizes, so the flat
+    fallback is used rather than inventing a threshold from a bad number."""
+    for bogus in (0, None, 35, 41, 70, 80, 5):
+        assert S.short_mag_for(bogus) == S.SHORT_MAG
+    assert S.short_mag_for(32) == 5, "32 is legitimate: a 31-round magazine plus the chamber"
+
+
+def test_weapon_fire_grades_short_reloads_per_weapon():
+    # two magazines each reloaded after 4 of 11 shots, then a third still in hand (so it has no
+    # reload after it and must not be counted as one)
+    evs = [_ev(0xF00FA001, (S.H_CURRENT_MAG, m), (S.H_LOADED, 11)) for m in (11, 7, 11, 7, 11)]
+    row = S.weapon_fire(_stream(*evs))[0xF00FA001]
+    assert row["mag_size"] == 11
+    assert row["reload_after"] == [4, 4]
+    assert row["short_reloads"] == 0, "4 of 11 is most of the magazine, not a top-off"
+
+
 def test_big_drop_is_a_reset_not_a_burst():
     data = _stream(*[_ev(0xF0000003, (S.H_CURRENT_MAG, m)) for m in (100, 70, 69)])
     fire = S.weapon_fire(data)

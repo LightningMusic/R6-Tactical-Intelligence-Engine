@@ -34,7 +34,27 @@ H_RESERVE = 0xAA4BBC34       # reserve pool
 
 MAX_TLV_RECORDS = 8          # ammo.go reads at most this many records per event
 RESET_DROP = 20              # a single current-mag drop larger than this is a reset/swap, not a burst of shots
-SHORT_MAG = 5                # reloading after this many shots or fewer is "topping off", not a dry mag
+SHORT_MAG = 5                # legacy FLAT threshold -- right for a ~31-round rifle and nothing else
+SHORT_MAG_SHARE = 1 / 6      # "topping off" = a reload after this share of the magazine or less
+MAG_TRUST = range(6, 33)     # `loaded` is believable as a capacity only here (it reads 80/70/41/35)
+
+
+def short_mag_for(mag_size: Optional[int], share: float = SHORT_MAG_SHARE,
+                  fallback: int = SHORT_MAG) -> int:
+    """The "topping off" threshold for a weapon of this magazine size.
+
+    A flat threshold is wrong across weapon classes, and nearly produced a false coaching
+    conclusion: 61% of Elijah's magazines ended after <= 5 shots, which read as a glaring reload
+    problem until the weapons were checked -- most of those magazines were an 11-round TCSG12 or a
+    Q-929 pistol, where 4 shots is two thirds of the magazine, not a twitch reload.
+
+    A share of 1/6 is chosen so a 31-round rifle still gives 5, the value the flat threshold was
+    calibrated on; only the other classes move. Sizes outside MAG_TRUST fall back to the flat
+    value, since `loaded` is not a capacity for those entities.
+    """
+    if not mag_size or mag_size not in MAG_TRUST:
+        return fallback
+    return max(1, round(mag_size * share))
 
 
 def _u32(d: bytes, o: int) -> int:
@@ -160,9 +180,11 @@ def weapon_fire(data: bytes, reset_drop: int = RESET_DROP) -> dict[int, dict]:
     out: dict[int, dict] = {}
     for eid, seq in series.items():
         shots, reloads, resets = _count(seq, reset_drop)
+        size = loaded_max.get(eid) or max(seq)
         out[eid] = {"shots": shots, "reloads": reloads, "resets": resets, "updates": len(seq),
-                    "mag_min": min(seq), "mag_max": max(seq), "mag_size": loaded_max.get(eid) or max(seq),
-                    **reload_discipline(seq, reset_drop)}
+                    "mag_min": min(seq), "mag_max": max(seq), "mag_size": size,
+                    # judged against THIS weapon's magazine, not a rifle's -- see short_mag_for
+                    **reload_discipline(seq, reset_drop, short_mag=short_mag_for(size))}
     return out
 
 

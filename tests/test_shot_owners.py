@@ -52,6 +52,8 @@ def _slot_record(controller, slot):
             + struct.pack("<I", SO.LOADOUT_SLOT) + struct.pack("<I", slot))
 
 
+_shots_SHORT = S.SHORT_MAG                  # the legacy flat threshold, kept for the comparison test
+
 PRIMARY = 0xF00FC107
 SECONDARY = PRIMARY - SO.PAIR_STEP          # the pair sits three ids apart
 CONTROLLER = 0xF00AE76D
@@ -74,6 +76,133 @@ def _stream():
     for mag in (20, 19):
         data += _ammo_event(SECONDARY, mag, loaded=21) + b"\x00" * 8
     return data
+
+
+def test_tops_off_judges_each_magazine_against_its_own_weapon():
+    """THE NEAR-MISS. Four shots out of an 11-round TCSG12 is two thirds of the magazine, not a
+    twitch reload -- a flat 5-shot threshold called this a reload problem when it is normal slug
+    play. Same numbers, graded per weapon: not topping off."""
+    shotgun = {"weapons": [{"mag_size": 11, "reload_after": [4, 5, 4, 5]}],
+               "reload_after": [4, 5, 4, 5]}
+    assert SO.tops_off(shotgun) is False
+    assert SO.tops_off(shotgun, short_mag=_shots_SHORT) is True, "the old flat threshold's verdict"
+
+
+def test_tops_off_still_catches_a_real_rifle_habit():
+    rifle = {"weapons": [{"mag_size": 31, "reload_after": [3, 2, 4, 20]}],
+             "reload_after": [3, 2, 4, 20]}
+    assert SO.tops_off(rifle) is True, "three of four magazines ended inside five shots"
+
+
+def test_tops_off_needs_enough_reloads_to_mean_anything():
+    thin = {"weapons": [{"mag_size": 31, "reload_after": [2, 3]}], "reload_after": [2, 3]}
+    assert SO.tops_off(thin) is None, "two reloads is not a habit"
+
+
+# ---------------------------------------------------------------------------
+# The slot-item chain (primary resolver since 2026-12-10). Unlike the legacy path this reaches
+# ATTACKERS, because it joins on exact entity-ref equality instead of a fixed byte offset.
+
+ATK_NAME = "Motions.SFA"
+ATK_CTRL = 0xF00BE100
+ATK_LOADOUT = 0xF00BE1AA
+ATK_ITEM = 0xF00BE1BB
+ATK_WEAPON = 0xF00FD400
+
+
+def _loadout_link_record(controller, loadout):
+    """[marker][controller][0000] 0x39E5D1E8 -> loadout entity. What replay_utility.loadout_owners reads."""
+    return (b"\x1b" + struct.pack("<I", controller) + b"\0\0\0\0"
+            + struct.pack("<I", 0x39E5D1E8) + struct.pack("<I", loadout))
+
+
+def _firearm_slot_record(loadout, item, slot=SO.FIREARM_SLOTS[0]):
+    """[marker][loadout][0000] <slot hash> -> the firearm item/template entity."""
+    return (b"\x1b" + struct.pack("<I", loadout) + b"\0\0\0\0"
+            + struct.pack("<I", slot) + struct.pack("<I", item))
+
+
+def _init_record(weapon, item, kind=0, where="after"):
+    """A weapon-init record carrying the slot-item ref at one of its two exact positions.
+
+    `where="stray"` puts the ref at a position the decoder must NOT accept -- the loose +/-400 byte
+    window this replaced matched ~17% junk that way.
+    """
+    prefix, eid_off, (after, before) = SO.INIT_TYPES[kind]
+    off = {"after": after, "before": before, "stray": after - 60}[where]
+    body = bytearray(b"\x00" * 700)
+    head = 300                                   # the marker's index inside `body`
+    body[head:head + 4] = SO.INIT_MARK
+    body[head + 4:head + 4 + len(prefix)] = prefix
+    body[head + eid_off:head + eid_off + 4] = struct.pack("<I", weapon)
+    body[head + off:head + off + 4] = struct.pack("<I", item)
+    return bytes(body)
+
+
+def _chain_stream(where="after", kind=0, item=ATK_ITEM):
+    """A round where the attacker's weapon is reachable ONLY through the slot-item chain: there is
+    no 0xC4DC5441 record and no init marker at +38, so the legacy resolver sees nothing."""
+    data = b"\x00" * 64
+    data += _controller_handle(ATK_NAME, ATK_CTRL)
+    data += b"\x00" * 32
+    data += _loadout_link_record(ATK_CTRL, ATK_LOADOUT)
+    data += b"\x00" * 16
+    data += _firearm_slot_record(ATK_LOADOUT, item)
+    data += b"\x00" * 16
+    data += _init_record(ATK_WEAPON, ATK_ITEM, kind=kind, where=where)
+    for mag in (30, 28, 25):
+        data += _ammo_event(ATK_WEAPON, mag, loaded=31) + b"\x00" * 8
+    return data
+
+
+def test_chain_resolves_an_attacker_the_legacy_path_cannot_see():
+    """THE 2026-12-10 result. The legacy resolver needs the init marker at a fixed +38 from the
+    loadout reference, which attacker records never satisfy -- measured over 40 archived rounds it
+    saw 11-16% of a round's shots against the chain's 96-97%."""
+    data = _chain_stream()
+    assert SO.weapon_owners(data, [ATK_NAME]) == {}, "legacy path must find nothing here"
+    assert SO.chain_owners(data, [ATK_NAME]).get(ATK_WEAPON) == ATK_NAME
+
+    res = SO.player_fire(data, [ATK_NAME], cross_check=False)
+    assert res["players"][ATK_NAME]["shots"] == 5, "30->28->25"
+    assert res["unattributed_shots"] == 0
+
+
+def test_chain_accepts_the_item_ref_at_either_exact_position():
+    for kind in (0, 1):
+        for where in ("after", "before"):
+            data = _chain_stream(where=where, kind=kind)
+            owners = SO.chain_owners(data, [ATK_NAME])
+            assert owners.get(ATK_WEAPON) == ATK_NAME, f"type {kind} / {where} should resolve"
+
+
+def test_chain_ignores_an_item_ref_at_the_wrong_offset():
+    """THE REGRESSION that keeps the offsets exact. My first verification used a +/-400 byte window
+    and matched ~17% junk; only the two measured positions may count."""
+    data = _chain_stream(where="stray")
+    assert SO.chain_owners(data, [ATK_NAME]) == {}
+    assert SO.player_fire(data, [ATK_NAME], cross_check=False)["players"] == {}
+
+
+def test_chain_drops_a_weapon_two_players_both_claim():
+    """Same rule as the rest of the module: a conflict is dropped, never guessed."""
+    other = "Teddy_Dance"
+    data = _chain_stream()
+    data += _controller_handle(other, 0xF00BE200)
+    data += b"\x00" * 16
+    data += _loadout_link_record(0xF00BE200, 0xF00BE2AA)
+    data += b"\x00" * 16
+    data += _firearm_slot_record(0xF00BE2AA, ATK_ITEM)       # the same item -> ambiguous
+    assert SO.chain_owners(data, [ATK_NAME, other]) == {}
+
+
+def test_chain_and_legacy_are_merged_rather_than_one_replacing_the_other():
+    """A round with a defender on the legacy geometry and an attacker on the chain yields both."""
+    data = _stream() + _chain_stream()
+    res = SO.player_fire(data, [NAME, ATK_NAME], cross_check=False)
+    assert res["players"][NAME]["shots"] == 3, "the legacy defender still resolves"
+    assert res["players"][ATK_NAME]["shots"] == 5, "and the chain attacker alongside him"
+    assert res["players_resolved"] == 2
 
 
 def test_weapon_owners_resolves_primary_and_secondary():

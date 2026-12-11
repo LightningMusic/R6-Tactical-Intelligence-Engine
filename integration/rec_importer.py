@@ -310,10 +310,11 @@ class RecImporter:
             self._log(f"  (gadget data unavailable for {rec_file.name}: {e})")
     def _attach_shots(self, rec_file: Path, raw: dict, round_obj: Round,
                       data: Optional[bytes] = None) -> None:
-        """Shots fired / reloads, per player where the replay allows it. Per-player covers the
-        DEFENDING side only; the attack side is a team total under "other_side" (see
-        integration/shot_owners.py). Stored as its own derived metric, not inside the positions
-        blob -- the ammo stream decodes far more often than the movement stream does."""
+        """Shots fired / reloads, per player where the replay allows it. Covers BOTH sides since the
+        slot-item chain landed (2026-12-10); it used to be defence-only, with attack fire available
+        just as a team total under "other_side" (see integration/shot_owners.py). Stored as its own
+        derived metric, not inside the positions blob -- the ammo stream decodes far more often than
+        the movement stream does."""
         try:
             from integration import shot_owners
             if data is None:
