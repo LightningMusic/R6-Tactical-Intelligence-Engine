@@ -66,14 +66,29 @@ def fix_dates(conn, scans: list[Path], tolerance: int, dry: bool) -> int:
     index = Index(conn)
     rows = scan_matches(scans)
     print(f"\n=== dates: {len(rows)} scanned matches to join ===")
-    fixed = 0
+
+    # Index.find guarantees each REPLAY picks a unique stored match, but two different replays can
+    # still each pick the SAME one -- two matches in a scrim block with the same ten players, where
+    # the database holds only one of them. Writing both would leave whichever came last, i.e. a
+    # coin flip between two different games' times. So claims are gathered first and only the
+    # unambiguous ones applied.
+    claims: dict[int, list[dict]] = collections.defaultdict(list)
     for e in sorted(rows, key=lambda r: r["when"]):
         mid = index.find(e["when"], e["users"])
-        if mid is None:
-            continue
+        if mid is not None:
+            claims[mid].append(e)
+
+    fixed = contested = 0
+    for mid, who in sorted(claims.items()):
         stored = index.times.get(mid)
         if stored is None:
             continue
+        if len(who) > 1:
+            contested += 1
+            times = ", ".join(e["when"].isoformat() for e in who)
+            print(f"  match {mid:>4}: SKIPPED -- {len(who)} replays claim it ({times})")
+            continue
+        e = who[0]
         off = (stored - e["when"]).total_seconds()
         if abs(off) <= tolerance:
             continue
@@ -82,7 +97,7 @@ def fix_dates(conn, scans: list[Path], tolerance: int, dry: bool) -> int:
         if not dry:
             conn.execute("UPDATE matches SET datetime = ? WHERE match_id = ?", (true, mid))
         fixed += 1
-    print(f"  dates rewritten: {fixed}")
+    print(f"  dates rewritten: {fixed}, left alone as contested: {contested}")
     return fixed
 
 

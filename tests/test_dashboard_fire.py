@@ -111,18 +111,45 @@ def test_only_the_measured_rounds_kills_count_even_from_the_stat_rows():
     assert out["elijah"] == {"shots": 40, "kills": 2, "rounds": 1}
 
 
+def _m(mid, kind, roster_ids=()):
+    """A match whose rounds name the given roster player ids."""
+    return NS(match_id=mid, match_type=kind,
+              rounds=[NS(round_number=1,
+                         player_stats=[NS(player=NS(player_id=p, name=f"P{p}"), kills=0)
+                                       for p in roster_ids])])
+
+
 def test_pug_matches_are_kept_out_of_team_numbers():
-    """One database holds everything, including 63 recovered matches with only ONE roster player.
+    """One database holds everything, including recovered matches with only ONE roster player.
     Those must not reach team win-rate or the leaderboard."""
     from analysis.dashboard_stats import competition_matches
+    team = {1, 2, 3, 4, 5}
     kept = competition_matches([
-        NS(match_id=1, match_type="CustomGameOnline"),
-        NS(match_id=2, match_type="QuickMatch"),
-        NS(match_id=3, match_type="Ranked"),
-        NS(match_id=4, match_type=None),          # stored before schema v6
-        NS(match_id=5),                           # no attribute at all
-    ])
-    assert [m.match_id for m in kept] == [1, 4, 5], "unknown is kept; pug and ranked are not"
+        _m(1, "CustomGameOnline", (1, 2)),       # the game says custom: always ours
+        _m(2, "QuickMatch", (1, 2, 3, 4, 5)),    # explicitly a pug, even with the whole roster
+        _m(3, "Ranked", (1, 2, 3)),
+        _m(4, None, (1, 2, 3, 4, 5)),            # pre-v6, whole roster: ours
+        _m(5, "MatchType(7)", (1,)),             # unlabelled AND a single roster player: not ours
+        _m(6, None, ()),                         # nobody of ours in it at all
+    ], team)
+    assert [m.match_id for m in kept] == [1, 4]
+
+
+def test_an_unlabelled_match_is_kept_when_the_roster_cannot_be_checked():
+    """Without team_ids there is nothing to count, so unknown stays kept rather than silently
+    emptying the dashboard."""
+    from analysis.dashboard_stats import competition_matches
+    kept = competition_matches([_m(1, None, ()), _m(2, "Ranked", ())])
+    assert [m.match_id for m in kept] == [1]
+
+
+def test_roster_participation_counts_distinct_players():
+    from analysis.dashboard_stats import roster_players
+    m = NS(rounds=[NS(round_number=1, player_stats=[NS(player=NS(player_id=1), kills=0),
+                                                    NS(player=NS(player_id=9), kills=0)]),
+                   NS(round_number=2, player_stats=[NS(player=NS(player_id=1), kills=0)])])
+    assert roster_players(m, {1, 2, 3}) == 1, "the same player in two rounds is still one player"
+    assert roster_players(NS(), {1}) == 0
 
 
 def test_round_kills_ignores_rounds_that_are_not_round_objects():

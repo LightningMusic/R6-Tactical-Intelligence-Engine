@@ -31,18 +31,23 @@ code was changed.
 4. ~~Backfill `matches.db`.~~ **DONE 2026-12-11** (`scripts/backfill_shots.py`): **85 of 113 matches,
    446 of 611 rounds** now carry shots, up from zero. The earliest-timestamp join named in the old plan
    text does NOT work — see Phase 6 — so it joins by roster via `analysis/match_identity.py`.
-5. ~~**Phase 5 (hit decoding).**~~ **ATTEMPTED 2026-12-11 — NOT FOUND.** Health/damage is not in the
-   `.rec` by any of seven routes tried. Full write-up and probe scripts:
-   `D:\R6_Archive\reports\replay_re\phase5\FINDINGS.md`. Summary: the only health-range TLV is the round
-   clock; float candidates are progress bars; body entities carry no property records; the movement
-   packet's spare flag bits are stance enums with no pre-death clustering; no weapon hash is monotonic;
-   the death record is a position-only ragdoll transition, byte-identical across deaths; and dissect
-   exposes no damage field. **Do not search for health again without reading that file.**
-   **Recommended replacement for the same question** (are the extra shots misses, or deliberate shots at
-   structures?): **shot geometry.** `positions.py` already gives position + yaw per body over time and the
-   ammo stream gives shot timing per weapon; a shot taken facing a near surface with no enemy in the
-   facing cone is a structural shot. This reuses the geometry that already validated the position decode
-   (killer faces victim within 15° in 95% of kills).
+5. **Phase 5 — HEALTH FOUND 2026-12-11: property `0xC9762625`, type tag `0x04`.** Written only when
+   health CHANGES, on a contiguous family of ten per-player entities (`0xf013fdf1`…`0xf013fe6f`,
+   ~15 apart) that is NEITHER the body `positions.py` tracks NOR the controller — which is why the
+   first search missed it. Max values are **100 / 110 / 125**, exactly Siege's armour ratings, and the
+   series are textbook damage (`110 -> 68 -> 37 -> 6 -> 0`; `110 -> 0` for a one-shot).
+   I first reported this as NOT FOUND; Elijah pushed back on the reasoning (the game's replay viewer
+   shows health, and that data is per-game so it cannot be server-side) and he was right.
+   Full write-up, the correction, and ~14 probe scripts:
+   `D:\R6_Archive\reports\replay_re\phase5\FINDINGS.md`.
+   **Remaining before it is a metric:** link entity → player (death order + armour maximum should pin
+   it); tighten the reader (some series mix in a decrementing field, and only 4 of 7 end at 0);
+   and prefer **damage dealt ÷ shots** over a hit count, because health is written on change so
+   several quick bullets collapse into one update. Attribution to a SHOOTER is still open — the write
+   names the victim only; correlating drops against ammo-stream shot timing plus facing is the route.
+   **Also worth doing regardless:** shot geometry — a shot taken facing a near surface with no enemy in
+   the facing cone is a structural shot, reusing the geometry that already validated the position
+   decode (killer faces victim within 15° in 95% of kills).
 6. Then the attacker weapon-model/template naming work below.
 
 ### Phase 6 — the database's own metadata was wrong (2026-12-11)

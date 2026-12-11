@@ -43,21 +43,55 @@ def shots_per_kill(shots: Optional[int], kills: Optional[int]) -> Optional[float
     return shots / kills
 
 
-def competition_matches(matches: list) -> list:
+MIN_ROSTER_FOR_TEAM = 3      # fewer linked roster players than this is a pug, not one of our games
+
+
+def roster_players(match, team_ids: set) -> int:
+    """How many of our linked roster played in this match."""
+    seen = set()
+    for r in (getattr(match, "rounds", None) or ()):
+        for s in (getattr(r, "player_stats", None) or ()):
+            pid = getattr(getattr(s, "player", None), "player_id", None)
+            if pid in team_ids:
+                seen.add(pid)
+    return len(seen)
+
+
+def competition_matches(matches: list, team_ids: Optional[set] = None) -> list:
     """The matches that count as the team's own games.
 
-    The project's whole replay history belongs in one database, which means the database also
-    holds pug and ranked games -- of the 107 recovered school-era matches, 63 have only ONE roster
-    player in them. Counting those towards team win-rate, KOST or the leaderboard would be
+    The project's whole replay history belongs in one database, which means the database also holds
+    pug and ranked games. Counting those towards team win-rate, KOST or the leaderboard would be
     nonsense, so everything team-level filters here first while the rows stay available for
     per-player work.
 
-    The judgement itself lives in analysis/match_type.py (shared with the server's gate). A match
-    whose type is unknown is KEPT: every match stored before schema v6 has no type, and dropping
-    those would silently empty the dashboard.
+    Two signals, because neither is sufficient on its own:
+
+    * **The game's own matchType** (analysis/match_type.py, shared with the server's gate) rules
+      out anything explicitly Ranked or QuickMatch.
+    * **Roster participation**, for matches whose type is UNKNOWN. Unknown has to be kept by
+      default -- every match stored before schema v6 has no type, and dropping those would empty
+      the dashboard -- but measured on the real database that default was wrong for a lot of rows:
+      `MatchType(7)` covers 30 matches of which 22 have a single roster player, and even the
+      pre-v6 rows include 9 matches with NOBODY from the roster in them. A match with fewer than
+      MIN_ROSTER_FOR_TEAM of our players cannot say anything about the team, whatever its label.
+
+    An explicit custom lobby is always kept, since that is the game telling us directly; real
+    customs sometimes show only 2 linked roster players when the others were never linked.
     """
-    from analysis.match_type import is_competition
-    return [m for m in matches if is_competition(getattr(m, "match_type", None), unknown=True)]
+    from analysis.match_type import is_custom
+
+    out = []
+    for m in matches:
+        kind = getattr(m, "match_type", None)
+        known = is_custom(kind)
+        if known is True:
+            out.append(m)
+        elif known is False:
+            continue                                  # Ranked / QuickMatch: never one of ours
+        elif team_ids is None or roster_players(m, team_ids) >= MIN_ROSTER_FOR_TEAM:
+            out.append(m)                             # unknown type, but enough of our players
+    return out
 
 
 def build_dashboard(matches: list, team_ids: set[int], roster: list[tuple[int, str]],
@@ -65,7 +99,7 @@ def build_dashboard(matches: list, team_ids: set[int], roster: list[tuple[int, s
                     shots_by_match: Optional[dict] = None,
                     competitions_only: bool = True) -> dict:
     if competitions_only:
-        matches = competition_matches(matches)
+        matches = competition_matches(matches, team_ids)
     decided = []
     for m in matches:
         res, derived = effective_result(m)
