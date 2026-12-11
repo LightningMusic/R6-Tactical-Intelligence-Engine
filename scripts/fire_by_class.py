@@ -30,19 +30,51 @@ sys.path.insert(0, str(REPO))
 
 # Capacity bands, named for what Elijah actually carries (2026-12-11). The boundaries are the
 # classes he described, not quantiles: an 11-round DMR and a 31-round rifle are different jobs.
+#
+# The LMG band exists because `integration.shots.MAG_TRUST` stops at 32, so a 100-round box
+# magazine was thrown away as implausible and every LMG round vanished from this table. Left to
+# himself he would run an LMG on every operator that has one, so those are the rounds worth
+# measuring. MAG_TRUST is NOT widened -- it guards the reload threshold, where a 100-round
+# magazine really is meaningless.
+#
+# The band is 90..120 and NOT "33 and up", which was the first attempt and was wrong. `loaded`
+# misreads as 80/70/41/35 on some weapons (that is why MAG_TRUST was narrowed in the first place),
+# and a wide band swallowed them: on 2026-12-11 three Frost rounds reading 35 were labelled "LMG"
+# and would have been reported as his best weapon class at 11.7 shots/kill -- on a gun Frost does
+# not have. 100-round boxes (6P41, M249) are above every known misread, so they can be trusted.
+# The 80/81-round LMGs (DP27, ALDA 5.56) sit exactly on the 80 misread and CANNOT be separated by
+# capacity alone, so they stay unclassified rather than be mislabelled. Naming the weapon model
+# would fix that; see the plan's attacker weapon-naming item.
 BANDS = ((1, 12, "<=11  DMR / slug shotgun"),
          (12, 22, "12-21 DMR / SMG"),
          (22, 26, "22-25 SMG"),
-         (26, 33, "26-32 assault rifle"))
+         (26, 33, "26-32 assault rifle"),
+         (90, 121, "90+   LMG (100-round box)"))
+
+LMG_MIN, LMG_MAX = 90, 120
+JUNK_MAGS = frozenset({35, 41, 70, 80})      # measured `loaded` misreads, not capacities
 
 
-def band_of(mag: object) -> str | None:
+def plausible_mag(mag: object) -> int | None:
+    """A believable magazine capacity, or None.
+
+    Accepts the 100-round LMG boxes MAG_TRUST rejects, but never a known misread.
+    """
     from integration.shots import MAG_TRUST
     try:
         n = int(mag or 0)
     except (TypeError, ValueError):
         return None
-    if n not in MAG_TRUST:
+    if n in JUNK_MAGS:
+        return None
+    if n in MAG_TRUST or LMG_MIN <= n <= LMG_MAX:
+        return n
+    return None
+
+
+def band_of(mag: object) -> str | None:
+    n = plausible_mag(mag)
+    if n is None:
         return None
     for lo, hi, name in BANDS:
         if lo <= n < hi:

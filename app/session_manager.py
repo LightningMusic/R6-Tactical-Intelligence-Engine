@@ -315,7 +315,7 @@ class SessionManager:
         """
         import tempfile as _tempfile
         from integration.obs_controller import track_layout_for
-        from integration.whisper_transcriber import extract_match_audio
+        from integration.whisper_transcriber import audio_peak_db, extract_match_audio, SILENT_PEAK_DB
 
         seg_start = {path: start for start, _end, path in segments}
         layouts = [track_layout_for(seg_start.get(path, 0.0)) for path, _, _ in pieces]
@@ -335,6 +335,15 @@ class SessionManager:
             clip = out_dir / "mixed.m4a"
             if extract_match_audio(ffmpeg_path, pieces, clip):
                 files.append(clip)
+
+        # Measure what we actually captured. On 2026-12-11 the whole of two matches was pure
+        # digital silence (-91 dBFS) and nothing said so: Whisper then "transcribed" 59 words
+        # across six speakers out of nothing, which read as real comms data. A hallucinated
+        # transcript is worse than an empty one, so the peak goes in the metadata and a dead
+        # clip is called out in the session log while the host can still fix their audio.
+        peaks: dict[str, Optional[float]] = {}
+        for clip in files:
+            peaks[clip.stem] = audio_peak_db(ffmpeg_path, clip)
 
         first_epoch = seg_start.get(pieces[0][0], 0.0) + pieces[0][1]
         timeline_rounds = getattr(result, "timeline_rounds", None) or []
@@ -358,6 +367,10 @@ class SessionManager:
             "self_username": next((r.get("recording_username") for r in timeline_rounds
                                    if r.get("recording_username")), ""),
             "roster": roster,
+            # dBFS peak per track, so the server and the debrief can tell "nobody spoke" from
+            # "the microphone was dead". None means it could not be measured, which is not "fine".
+            "peak_db": peaks,
+            "silent": {k: (v is not None and v <= SILENT_PEAK_DB) for k, v in peaks.items()},
         }
         return files, audio_meta
 
@@ -494,6 +507,23 @@ class SessionManager:
                                       if audio_meta["layout"] == "split" else "one mixed track")
                             log(f"  Audio clip for {folder.name}: {total_sec:.0f}s from "
                                 f"{len(pieces)} recording file(s), {tracks} ({size_mb:.1f} MB)")
+                            # Say it NOW, while the host is still at the machine and can fix the
+                            # device. Finding out days later that a session's comms were silence
+                            # is how 2026-12-11 was lost -- and Whisper will happily invent a
+                            # transcript from it, so silence must be announced, not inferred.
+                            peaks = (audio_meta.get("peak_db") or {})
+                            dead = [k for k, v in (audio_meta.get("silent") or {}).items() if v]
+                            unknown = [k for k, v in peaks.items() if v is None]
+                            if dead:
+                                which = ", ".join(sorted(dead))
+                                levels = ", ".join(f"{k}={peaks[k]:.0f}dB" for k in sorted(dead)
+                                                   if peaks.get(k) is not None)
+                                log(f"  ⚠ NO SOUND in this match's comms audio ({which}; {levels}). "
+                                    f"Nothing was recorded from that source — check the mic/Discord "
+                                    f"device in OBS. Any transcript from it would be invented.")
+                            elif unknown:
+                                log(f"  ⚠ Could not measure the comms audio level "
+                                    f"({', '.join(sorted(unknown))}) — treat its transcript with care.")
                         else:
                             log(f"  Could not clip audio for {folder.name} — "
                                 f"packaging without audio for this match.")

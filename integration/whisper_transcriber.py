@@ -160,6 +160,48 @@ def _extract_audio_chunk(
         return False
 
 
+SILENT_PEAK_DB = -60.0      # a clip whose LOUDEST sample is below this carried no speech
+
+
+def audio_peak_db(ffmpeg_path: Path, clip: Path) -> Optional[float]:
+    """The loudest sample in a clip, in dBFS, or None if it could not be measured.
+
+    Pure digital silence reads -91.0 (ffmpeg's floor) -- which is what the whole of
+    2026-12-11's first two matches turned out to be, after Whisper had already produced a
+    59-word "transcript" of six speakers from nothing. Measuring is the only way to tell a
+    quiet session from a dead audio device, and a hallucinated transcript is worse than no
+    transcript because it looks like data.
+    """
+    try:
+        proc = subprocess.run(
+            [str(ffmpeg_path), "-hide_banner", "-nostats", "-i", str(clip),
+             "-af", "volumedetect", "-f", "null", os.devnull],
+            capture_output=True, text=True, timeout=120,
+            creationflags=_CREATE_NO_WINDOW if sys.platform == "win32" else 0,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    peak = None
+    for line in (proc.stderr or "").splitlines():
+        if "max_volume:" in line:
+            try:
+                peak = float(line.split("max_volume:")[1].strip().split()[0])
+            except (IndexError, ValueError):
+                continue
+    return peak
+
+
+def is_silent(ffmpeg_path: Path, clip: Path, threshold: float = SILENT_PEAK_DB) -> Optional[bool]:
+    """True when a clip holds no usable speech, None when it could not be measured.
+
+    None is NOT False: an unmeasurable clip must not be reported as fine.
+    """
+    peak = audio_peak_db(ffmpeg_path, clip)
+    if peak is None:
+        return None
+    return peak <= threshold
+
+
 def extract_match_audio(
     ffmpeg_path: Path,
     pieces: list[tuple[Path, float, float]],
