@@ -167,6 +167,17 @@ function Get-FunnelUrl {
     return 'https://' + $s.Self.DNSName.TrimEnd('.')
 }
 
+function Test-PublicHealth {
+    # Actually FETCHES the public address. Reporting the URL without fetching it is what hid the
+    # 2026-12-11 outage: every local signal was green while no client in the world could connect.
+    param([string]$Url, [int]$TimeoutSec = 25)
+    if (-not $Url) { return $false }
+    try {
+        $r = Invoke-WebRequest "$Url/api/v1/health" -UseBasicParsing -TimeoutSec $TimeoutSec
+        return $r.StatusCode -eq 200
+    } catch { return $false }
+}
+
 function Cmd-Status {
     Ensure-Docker
     Compose ps -a
@@ -181,8 +192,55 @@ function Cmd-Status {
         Say "Local health check (127.0.0.1:$port): not answering yet" 'Yellow'
     }
     $url = Get-FunnelUrl
-    if ($url) { Say "Public address (Tailscale Funnel): $url" 'Green' }
-    else { Say 'Public address: Tailscale is not logged in yet. Run:  r6ctl login' 'Yellow' }
+    if (-not $url) {
+        Say 'Public address: Tailscale is not logged in yet. Run:  r6ctl login' 'Yellow'
+        return
+    }
+    # The local check passing says nothing about whether clients can reach us -- test the real thing.
+    if (Test-PublicHealth $url) {
+        Say "Public address (Tailscale Funnel): $url  -- answering" 'Green'
+    } else {
+        Say "Public address (Tailscale Funnel): $url  -- NOT ANSWERING" 'Red'
+        Say 'Clients cannot upload. Fix with:  r6ctl heal' 'Yellow'
+    }
+}
+
+function Cmd-Heal {
+    # The Funnel's ingress advertisement can go stale while every local signal stays green: the
+    # container is up and connected, `tailscale funnel status` says "Funnel on", the serve config
+    # and the TLS certificate are both fine, and the app answers on 127.0.0.1 -- yet Tailscale's
+    # edge accepts the TCP connection on 443 and never forwards it, so every client sees a TLS
+    # handshake that just hangs ("UNEXPECTED_EOF_WHILE_READING", read timeouts).
+    #
+    # That happened between 2026-12-02 and 2026-12-11 and silently cost a whole session's uploads
+    # plus the teammates' recorders, which only start when the host can reach the server.
+    #
+    # A plain `docker restart tailscale` does NOT clear it -- confirmed on 2026-12-11. Only
+    # recreating the container does, because containerboot re-registers the node and re-advertises
+    # ingress from scratch ("Hostinfo.IngressEnabled changed to true").
+    Ensure-Docker
+    $url = Get-FunnelUrl
+    if (-not $url) { Say 'Tailscale is not logged in; nothing to heal. Run:  r6ctl login' 'Yellow'; return }
+    if (Test-PublicHealth $url) { Say "Public address is answering: $url" 'Green'; return }
+    Say "Public address not answering ($url) -- recreating the tailscale sidecar..." 'Yellow'
+    Compose up -d --force-recreate tailscale
+    for ($i = 0; $i -lt 10; $i++) {
+        Start-Sleep -Seconds 6
+        if (Test-PublicHealth $url -TimeoutSec 15) { Say "Recovered: $url" 'Green'; return }
+    }
+    Say 'STILL not answering after a recreate.' 'Red'
+    Say 'Check the Tailscale admin console: the node needs the "funnel" attribute and HTTPS enabled.' 'Yellow'
+}
+
+function Cmd-Watchdog {
+    # Loops Cmd-Heal so a stale Funnel repairs itself instead of waiting to be noticed mid-session.
+    $every = 15
+    if ($Rest -and $Rest[0] -match '^\d+$') { $every = [int]$Rest[0] }
+    Say "Funnel watchdog running: checking the public address every $every minute(s). Ctrl+C to stop."
+    while ($true) {
+        try { Cmd-Heal } catch { Say "watchdog: $($_.Exception.Message)" 'Yellow' }
+        Start-Sleep -Seconds ($every * 60)
+    }
 }
 
 function Cmd-Logs {
@@ -465,11 +523,15 @@ function Cmd-Keepalive {
 
 function Cmd-Autostart {
     $mode = 'on'; if ($Rest -and $Rest[0]) { $mode = $Rest[0] }
+    $watchName = "$TaskName - funnel watchdog"
     if ($mode -eq 'off') {
-        if (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue) {
-            Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false
-            Say 'Auto-start removed.' 'Green'
-        } else { Say 'Auto-start was not installed.' }
+        $any = $false
+        foreach ($n in @($TaskName, $watchName)) {
+            if (Get-ScheduledTask -TaskName $n -ErrorAction SilentlyContinue) {
+                Unregister-ScheduledTask -TaskName $n -Confirm:$false; $any = $true
+            }
+        }
+        if ($any) { Say 'Auto-start removed.' 'Green' } else { Say 'Auto-start was not installed.' }
         return
     }
     $user = "$env:USERDOMAIN\$env:USERNAME"
@@ -480,7 +542,21 @@ function Cmd-Autostart {
         -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew
     Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force `
         -Description 'Keeps the R6Host WSL distro running so the R6 server containers start with Windows.' | Out-Null
+
+    # Second task: the Funnel can go stale silently (see Cmd-Heal). Without this the first symptom
+    # is a session's uploads failing, which is how 2026-12-11 was lost.
+    $healAction = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument (
+        "--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File " + (Quote $PSCommandPath) + " heal")
+    $healTrigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(3) `
+        -RepetitionInterval (New-TimeSpan -Minutes 15)
+    $healSettings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
+        -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 10) -MultipleInstances IgnoreNew
+    Register-ScheduledTask -TaskName $watchName -Action $healAction -Trigger $healTrigger `
+        -Principal $principal -Settings $healSettings -Force `
+        -Description 'Checks the public Funnel address every 15 minutes and recreates the tailscale sidecar if clients cannot reach it.' | Out-Null
+
     Say "Auto-start installed: the server stack now starts when you log in to Windows." 'Green'
+    Say "Funnel watchdog installed: the public address is checked every 15 minutes and repaired if it stops answering." 'Green'
     Say 'Undo with:  r6ctl autostart off'
 }
 
@@ -504,7 +580,10 @@ r6ctl -- the R6 server, running in Docker inside an isolated WSL environment
     autostart     start the stack automatically at Windows logon   [off]
 
   every day
-    status         containers, CPU/RAM use, health, public address
+    heal           test the PUBLIC address and recreate the tailscale sidecar if it stopped
+                   answering (the Funnel can go stale while everything local looks fine)
+    watchdog [min] run that check on a loop (default every 15 min); autostart installs it for you
+    status         containers, CPU/RAM use, health, and a real fetch of the public address
     logs [svc] [-f]   server | ollama | tailscale
     pause / resume hold or allow Whisper/Ollama analysis (uploads always accepted)
     up             also applies code changes (rebuilds what changed)
@@ -533,5 +612,7 @@ switch ($Command.ToLowerInvariant()) {
     'copy-key'  { Cmd-CopyKey }
     'keepalive' { Cmd-Keepalive }
     'autostart' { Cmd-Autostart }
+    'heal'      { Cmd-Heal }
+    'watchdog'  { Cmd-Watchdog }
     default     { Cmd-Help }
 }
