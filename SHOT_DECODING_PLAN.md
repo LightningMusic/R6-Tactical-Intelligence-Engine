@@ -8,23 +8,33 @@ frontier after positions/walls/drones/gadgets. Chosen 2026-12-09.*
 to weapon-init links are now directly observed:** controller `0x39e5d1e8` -> loadout entity -> primary/secondary
 item/template refs (`0x2ba12793` / `0x83409903`) -> the same ref in Type A or Type B weapon initialization.
 Validated on 11 local rounds and three archived R05 rounds spanning 2025-10, 2026-04, and 2026-09. In
-`22-45 R03` and `22-45 R05`, the mapped per-player counts sum to the independent attack-team totals exactly
-(172 and 218). In R05, all five attackers and all six firing weapon entities are mapped. The older
+`22-45 R03` and `22-45 R05`, the mapped per-player counts sum to the then-assumed attack-team aggregate
+(172 and 218); the archive-scale audit below shows that `other_side` is not guaranteed to be attack-only, so
+these sums are not independent validation of total attacker fire. In R05, all five attackers and all six
+firing weapon entities are mapped. The older
 `0xc4eb30b4` component/EID-offset approach remains
 experimental; its archive-wide failures do not test this new direct item-ID match. Other complete-baseline
-rounds still have shot-count gaps, and repeated instances, shared item IDs, weapon names, and ammo anomalies
-need more validation. A 102-file archived R05 sweep found no cross-owner item/template collisions; initial
-model candidates can now be inferred for one five-attacker round from operator plus ammo signatures, but
-weapon names are not yet decoded directly from replay metadata. No production code was changed.
-**NEXT (2026-12-10, reprioritised after running the decoder over real history — see Phase 4b):**
-1. **Backfill the 760 scanned rounds into `matches.db`.** The feature is built but the database holds ZERO
-   shot data, so the dashboard column and debrief section are empty for every match. This is the step that
-   turns it on.
-2. **Make `tops_off`/`SHORT_MAG` magazine-relative** — a flat 5-shot threshold mislabels 11-round shotgun
+rounds still have shot-count gaps. A 760-round archive follow-up exposed and fixed an overly narrow Type-B
+filter: the actual subtype byte varies, while the selected-slot ref at `-27` and weapon EID at `+16` remain
+the useful exact match. Across all 760 archive replays, direct slot/init and item-to-child links assign all
+226,997 shots to a unique controller/loadout with no owner conflicts; 226,268 map to named players and 729
+to unnamed controller owners. Seven weapon records (61 shots) disagree with the older player attribution and
+remain under review. The earlier `other_side` coverage percentages and exact-round comparisons against it are
+retracted. This is strong multi-generation evidence, but exact weapon-model labels remain open. No production
+code was changed.
+**NEXT (2026-12-10, reprioritised AGAIN after independently verifying the slot-item chain — see Phase 4c):**
+1. **Replace `weapon_owners`' fixed-offset path with the slot-item chain.** Measured head to head over 40
+   archived rounds, the shipped resolver attributes **11–16%** of a round's shots and the chain **96–97%**.
+   This is now the blocking item: every per-shot number downstream is built on the 11–16%.
+2. **Re-scan the archive, then regenerate the fire-discipline report.** The current numbers in
+   `FIRE_DISCIPLINE_ELIJAH_2026-12-10.md` are built on the old coverage — see the retraction in Phase 4c.
+3. **Make `tops_off`/`SHORT_MAG` magazine-relative** — a flat 5-shot threshold mislabels 11-round shotgun
    play as topping off, which nearly became a wrong coaching conclusion about Elijah.
-3. Raise per-player coverage on archived rounds (links resolve all 10 players; the loss is downstream of
-   `_weapon_at`'s fixed `+38`).
-4. Then the attacker model/template work below.
+4. **Backfill the 760 scanned rounds into `matches.db`.** ***BLOCKED on 1–2, deliberately.*** The feature is
+   built and the database holds ZERO shot data, but backfilling now would write 11–16%-coverage shots into
+   every match and light up the dashboard column and debrief section with numbers that are wrong by 6–35×
+   per player, unevenly. Empty is better than confidently wrong. Do this AFTER the re-scan.
+5. Then the attacker weapon-model/template naming work below.
 **Findings + probe scripts:** `D:\R6_Archive\reports\replay_re\SHOT_FINDINGS.md` (durable).
 **Why:** fire discipline (shots fired, shots-per-kill, spray, reloads, caught-reloading) is coaching the pro
 replay tools can't get from a `.rec`. See the 2026-12-09 competitive-landscape report in `D:\R6_Archive\reports\`.
@@ -113,10 +123,10 @@ fewer than ten item-linked init records, several archived replays exposed only 4
 file contained no decompressed gameplay state. Treat missing owners/links as unknown, not as evidence against
 the mapping.
 
-So the owner-to-loadout-item bridge generalizes across these sampled replay generations, but complete shot
-coverage is not yet proven. The remaining gaps may include unrecognized init forms, duplicate lifecycle
-instances, or ammo-series errors; that diagnosis is still open. Keep weapon-model labels separate from the
-stronger owner/slot evidence.
+The owner-to-loadout-item bridge is structurally present across these sampled replay generations. The
+archive-scale check below maps nearly all ammo shots across both teams, but does not independently validate
+attacker-only totals because `other_side` includes unrecognized defender fire. Complete shot coverage is not
+proven. Keep weapon-model labels separate from the stronger owner/slot evidence.
 
 ### R05 model-name candidates (inference, not decoded labels)
 
@@ -145,6 +155,92 @@ operator balance changes, and anomalous loaded values can leave multiple candida
 result should therefore be `candidate` only when the legal pool and observed signature uniquely agree, and
 `unknown/ambiguous` otherwise. Next validation should test alternate weapon choices for the same operators
 and expand the candidate table across operators before any production labels are proposed.
+
+### Archive-scale attacker-link check and capacity data
+
+The supplied `D:\R6_Archive\reports\replay_re\shots_archive.jsonl` has 760 round rows across 129 matches,
+and matching raw `.rec` files are available for all 760. The archive's `shots.players` stores weapon-level
+details for users the old resolver attributed; `shots.other_side` is only an aggregate, not an attacker-only
+weapon list. I tested the raw data using controller -> loadout (`0x39e5d1e8`) -> slot item
+(`0x2ba12793`, `0x83409903`, `0xc7a0d64c`, or `0xf7b590d8`) and then either exact Type A/Type B init-ref
+equality or an item-to-child entity property. No application code was written.
+
+Across all **760** replays there are **226,997 shots in 9,072 firing entities**. Every firing entity maps to
+one controller/loadout with **no cross-owner conflicts**. The Type A/Type B slot/init path covers **224,928
+shots**; item-to-child properties `0xd67fd11e` and `0x7b6e4c2f` add the remaining **2,069 shots** (1,995 and
+74 respectively). In total, **226,268 shots (99.68%)** map to named players; **729 shots** map to raw
+controller/loadout owners that have no matching archive username, across 22 rounds. Among named shots,
+**104,925 are attacker fire** and **121,343 are defender fire**. This is owner attribution, not decoded
+weapon-model naming.
+
+The archive's old player records are a useful but imperfect cross-check: **2,009 of 2,016 weapon records**
+agree on owner, covering **38,614 of 38,675 shots**. Seven weapon records disagree (61 shots); four have zero
+shots, while three have nonzero counts. Two nonzero cases are recorder weapons assigned by the old
+by-elimination fallback (16 and 22 shots), while the direct slot/init path points to another defender. The
+remaining 23-shot mismatch is old owner `McLovin-85` versus `LightningMusic6` on
+`Match-2026-04-14_15-21-44-20052-R02`: the Type-B weapon init for `0xf003e125` contains exact primary-slot
+ref `0xf0033fe8` from LightningMusic6's controller-linked loadout, and its item record points to the same
+ammo entity. The direct chain is stronger structural evidence, but preserve this as an unresolved cross-check
+disagreement rather than assuming either resolver is infallible.
+
+In the **93** rows with `players_resolved == 5` and `recorder_role == Attack`, there are **31,231 shots in
+2,100 ammo-bearing entities**. Exact slot/init joins account for **30,984 shots** (30,851 named: **13,142
+attackers** and **17,709 defenders**, plus 133 under two unnamed controller/loadout owners). All **15,864**
+shots in the older defender-player records map back to those same defenders. The other **247 shots in 61
+entities** have no recognized Type A/Type B init, but the item-to-child links resolve 57 entities / 240 shots
+via `0xd67fd11e` and four / seven shots via `0x7b6e4c2f`. Combined, all 31,231 shots map to a unique
+controller/loadout; 31,098 are named (**13,324 attackers**, **17,774 defenders**) and 133 remain unnamed.
+
+This subset explains the `other_side` contamination: its 15,367 shots comprise 13,324 named attacker shots,
+1,910 additional named defender shots missing from the older player records, and 133 shots whose controller
+team is unknown. The earlier 82.2%/85.5% attacker-coverage and 15/23 exact-round claims against this aggregate
+are retracted; `other_side` is not attacker ground truth.
+
+An EID +/-3 neighbor appeared for 35 of the 61 no-init entities, but it was not needed for attribution and is
+not accepted as an owner rule. Directly linked primary/secondary pairs use different signed EID offsets
+across the sampled replay generations, while the residual neighbors do not consistently follow the
+same-generation pair direction. Keep exact slot/item references as the guard; do not infer owner from numeric
+adjacency. The 760-round result is strong multi-generation evidence, not proof of behavior in every replay.
+
+The archive contains **2,016 player-attributed weapon-capacity observations**. Capacity 32 occurs 20 times
+(14 Kaid and 6 Skopos observations), so 32 must remain in the candidate set; it can represent a 31-round
+magazine plus chamber. These observations can help construct and test an operator/capacity lookup, but the
+archive does not name every weapon and does not expose attacker per-weapon capacities in `other_side`.
+Operator + capacity can discriminate candidates only after a weapon-pool table exists; it cannot supply the
+missing owner link on its own. The user-provided estimate that the junk rate is about 5% has not been
+independently reproduced here; filtering criteria should be made explicit before using it as a benchmark.
+
+### Operator/slot capacity-profile sweep (research only)
+
+Using the exact controller -> loadout -> primary/secondary slot link above, I profiled firing entities only
+when the owner and firearm slot were both unique. Across the 760 replays this produced **3,633 attacker
+entity observations** in **85 operator/slot groups** covering 44 operators, plus 4,533 defender observations.
+This converts the owner breakthrough into operator-constrained weapon evidence without relying on the
+contaminated `other_side` aggregate.
+
+The largest observed `LOADED` value (`mag_size` in `weapon_fire`) forms recurring signatures that agree with
+several operators' legal weapon pools. For example, Ace primary was 31 in 140/149 observations; Amaru primary
+split between 51 (16/40) and 7 (14/40); Deimos primary was 41 in 51/65; and Finka primary was 100 in 83/135
+and 31 in 49/135. These are consistent with the relevant current Ubisoft loadout choices: Ace's AK-12 /
+M1014, Amaru's G8A1 / SuperNova, Deimos's AK-74M, and Finka's 6P41 / Spear .308. See
+[Ubisoft Ace](https://www.ubisoft.com/en-us/game/rainbow-six/siege/game-info/operators/ace),
+[Amaru](https://www.ubisoft.com/en-us/game/rainbow-six/siege/game-info/operators/amaru),
+[Deimos](https://www.ubisoft.com/en-us/game/rainbow-six/siege/game-info/operators/deimos), and
+[Finka](https://www.ubisoft.com/en-us/game/rainbow-six/siege/game-info/operators/finka).
+
+Other repeated primary signatures worth validating against a time-appropriate weapon pool include Jackal
+31/51 (52/73 and 17/73 observations), Lion 21/51 (79/164 and 73/164), Nomad 21/41 (30/83 and 46/83),
+Osa 31/51 (38/69 and 24/69), Twitch 21/26 (17/84 and 63/84), and Zero 26/31 (42/62 and 14/62).
+These are capacity-family candidates, not decoded weapon names; several observations per operator are
+anomalous, and different models can share the same capacity.
+
+**Reliability gate:** this sweep used the maximum `LOADED` value, which is not a trustworthy capacity field
+for every entity (the decoder already documents reserve-like and anomalous readings). A second pass using
+the per-entity modal `LOADED` value found a mode in at least two samples with >=60% agreement for 3,995 of
+8,166 unambiguous owner/slot entities; only 489 met >=80% agreement, leaving 4,171 without a stable mode.
+Do not treat the histogram above as a general weapon-name decoder. Before emitting a name, require a
+version-appropriate operator weapon pool, a clean ammo/capacity signature, and exactly one compatible model;
+otherwise retain an ambiguous/unknown result. The current Ubisoft roster may not match older replay seasons.
 
 ## What we already know (confirmed by probe)
 
@@ -233,17 +329,20 @@ offset, which explains why the earlier Type-A-only scan missed some primaries. T
 name a player/controller, but it does carry the selected loadout item EID; matching that to the player's
 loadout record provides the indirect owner link documented above.
 
-**One round now passes an exact end-to-end test.** In `22-45 R03`, the five linked attacker primaries are:
+**Historical `other_side` comparison (not an independent total test).** In `22-45 R03`, the five linked
+attacker primaries are:
 X4ktrey69/Twitch 31, Mars5639/Deimos 5, Masterian15210/Finka 0, ohboyimcrxppled/Sledge 23, and
 Huntindeer556/Jackal 113 shots. Their sum is **172**, exactly matching the `other_side.shots` value returned
 by `shot_owners.player_fire` for that round when all five defenders resolve. The five owners are distinct, the
-pair EIDs are distinct, and the paired secondaries report zero shots. This is a true positive validation of
-per-player attacker attribution for this round, not merely a roster/capacity inference.
+pair EIDs are distinct, and the paired secondaries report zero shots. A later archive-wide audit found that
+`other_side` can also include defender shots missed by the older resolver, so this arithmetic does not
+independently validate that the attacker total is exactly 172. The direct loadout-item equality remains
+positive owner evidence.
 
 This is not yet a general production rule: other rounds have incomplete owner-linked coverage, some
 owner-linked pairs are zero-shot or malformed, Iana has five pair instances in one round, and the R05
-Twitch-side candidate includes reserve-like ammo leakage. Keep the exact attack-team aggregate (`other_side`)
-unchanged until broader round coverage, duplicate-instance semantics, and ammo validity are resolved.
+Twitch-side candidate includes reserve-like ammo leakage. Treat `other_side` as an unresolved-fire aggregate,
+not an exact attack-team total, even when five defenders resolve.
 
 **Historical generalization check (2026-12-10):** scanned one R03 (or middle-round fallback) from each of
 130 archived matches spanning `Y10S3` through `Y11S3`; the archive contains 765 rounds total. The signed
@@ -259,14 +358,15 @@ The common signed patterns still preserve a three-EID gap between primary and se
 `0xc4eb30b4` value resolves to a roster player in a subset of cases. Extending the same common-offset rules
 over all 765 archived rounds (not just one representative round per match) yielded 1,400 owner-resolved
 primary candidate mappings, 679 with decoded fire, and 16,600 candidate primary shots. These are aggregate
-observations across rounds, not 1,400 unique weapons. Among the 93 rounds where all five defenders resolved
-and the attack-team total was independently available, **zero** candidate sums matched the team total. Some
-linked candidates are zero-shot, gadget-like, duplicated, or have invalid magazine signatures; many firing
-entities remain unlinked. The EID sign change is a concrete generalization improvement, not evidence that the
-attribution is complete.
+observations across rounds, not 1,400 unique weapons. The earlier comparison against the 93 `other_side`
+aggregates (then treated as independent attack totals) is invalidated by the archive-scale audit below; its
+zero exact matches are not an attacker-coverage result. Some linked candidates are zero-shot, gadget-like,
+duplicated, or have invalid magazine signatures; many firing entities remain unlinked. The EID sign change is
+a concrete generalization improvement, not evidence that attribution is complete.
 
 The archive-wide scan had no parsing errors. Per-month results (candidate mappings / firing candidate rows /
-candidate primary shots / rounds with an independent attack-team total) were:
+candidate primary shots / rounds with five defenders resolved, historically treated as an attack-team total)
+were:
 
 | Archive month | Mappings | Firing rows | Candidate shots | Totals available |
 |---|---:|---:|---:|---:|
@@ -319,9 +419,9 @@ comparison. The 93 complete-baseline rounds are the measured subset for the zero
 - [x] (c) **Attacker per-player attribution — direct weapon-owner links characterized negative; new component
       link found 2026-12-10 (see below).** The earlier search found no owner reference on the weapon entity
       itself. The value-first `0xc4eb30b4` edge below is a genuinely new path through a neighboring init
-      component, and supersedes the earlier "attackers remain unattributable" conclusion. Production still
-      uses `other_side` as the exact attack-team aggregate (R05's 218 shots are 55+53+45+34+17+14); trust it
-      only when `players_resolved == 5`.
+      component, and supersedes the earlier "attackers remain unattributable" conclusion. At the time,
+      `other_side` was believed to be the exact attack-team aggregate when `players_resolved == 5`; the
+      archive-scale audit below disproves that assumption. It remains an unresolved-fire aggregate.
       **The previous nine approaches were negative for the direct links they tested; don't re-grind them:**
       1. property links both directions over every hash; 2. all 55 controller-outgoing hashes (15 give one
       entity per player) — none binds an attacker weapon; 3. the `+38` init-marker geometry that works for
@@ -429,7 +529,7 @@ comparison. The 93 complete-baseline rounds are the measured subset for the zero
         to GRkingTay (Iana). This became the first concrete clue to the component-owner path below.
       No production attribution or shot totals changed. Continue by explaining why identical pair-shaped
       entities recur, and validate the new component-owner path against more rounds before emitting per-player
-      shot counts. Keep all candidate counts separate from the exact attack-team aggregate.
+      shot counts. Keep candidate counts separate from the unresolved-fire aggregate.
 - [x] **Attacker component-to-player owner link — full five-player round recovered (2026-12-10).**
       New path, not covered by the nine earlier negatives: in an init-neighbor component record, the
       value-first field layout is `<entity value:u32><00 00 00 00><hash 0xc4eb30b4><tag 0x22|0x23>`.
@@ -456,10 +556,10 @@ comparison. The 93 complete-baseline rounds are the measured subset for the zero
         Huntindeer556/Jackal `0xf00dfd23/0xf00dfd20` (51/5, 113/0; PDW9-capacity signature).
         Two deployable records contain the matching username directly; the other three resolve through the
         existing controller/pawn ownership chain. Five distinct owners map to five distinct pairs and match
-        the five attackers in the round. Their primary counts (31 + 5 + 0 + 23 + 113) total 172, exactly
-        equal to the independent attack-team aggregate for this round; all five paired secondaries have zero
-        shots. This is the first exact per-player attacker-fire result. It validates the association in this
-        round, not the generalization to every round.
+        the five attackers in the round. Their primary counts (31 + 5 + 0 + 23 + 113) total 172, matching the
+        then-assumed attack-team aggregate; a later audit showed that aggregate can include missed defender
+        fire, so this is not an independent total validation. The owner association remains positive evidence,
+        not proof of complete attacker-fire coverage.
       - **Independent repeats:** the Jackal/PDW9-capacity weapon in `22-17 R02` (`0xf0053113`, 124 decoded
         shots) is linked to Monkeyking46551; the second Jackal in `22-45 R03` is linked to Huntindeer556.
         The Twitch 26-round primary appears owner-linked in `22-17 R03` and `22-45 R03` (the secondary
@@ -467,10 +567,10 @@ comparison. The 93 complete-baseline rounds are the measured subset for the zero
         maps to LightningMusic6 (56 shots, two resets) and recurs with no fire in `22-45 R04`. In
         `22-45 R05`, all five 21/14 pair instances map to GRkingTay; two fired (45 and 34 decoded shots),
         while three are zero-shot instances. Do not sum duplicates until lifecycle semantics are known.
-      - **Cross-round coverage against the independent team total:** all nine rounds below have five
-        defenders resolved, so `other_side.shots` is a valid attack-team total. The left column sums the
-        currently owner-linked attacker primary candidates only; it is not a claim that every candidate is
-        selected or clean.
+      - **Historical comparison to `other_side` (not attack-team ground truth):** all nine rounds below have
+        five defenders resolved, but that does not make `other_side.shots` attack-only; the archive-scale audit
+        found missed defender fire in this aggregate. The left column sums the then-owner-linked attacker
+        primary candidates only; it is not a claim that every candidate is selected or clean.
 
         | Round | Linked primary shots | Attack-team shots |
         |---|---:|---:|
@@ -485,8 +585,9 @@ comparison. The 93 complete-baseline rounds are the measured subset for the zero
         | `22-45 R05` | 132 | 218 |
 
         `*` The `22-17 R03` raw sum includes Nomad's anomalous 1-round-loaded primary candidate (21 decoded
-        shots); Twitch accounts for 76. Only `22-45 R03` is currently a complete exact match. The gaps
-        elsewhere show the method is not yet a full attacker-loadout solution.
+        shots); Twitch accounts for 76. `22-45 R03` is an exact arithmetic match to `other_side`, not an
+        independently verified attacker total. The other gaps do not quantify attacker-side coverage because
+        the aggregate may also contain missed defender fire.
       - **Unresolved R05 attackers:** the 55-shot `0xf00fbefe` (31-round capacity) has a nearby
         `0xc4eb30b4` component subject `0xf00fbef5` at `P-9`, but its value `0xf00fbef4` does not resolve to
         any attacker's deployable. Following its `0x29aa7aa5` parent also did not yield a unique player link.
@@ -511,9 +612,10 @@ comparison. The 93 complete-baseline rounds are the measured subset for the zero
       **Archive generalization update:** after the 130-match stratified test, scanned every one of the 765
       archived rounds using the common signed offset families observed in Y10/Y11. Found 1,400 owner-resolved
       primary candidate mappings, 679 with fire, representing 16,600 candidate shots across rounds. None of
-      the 93 rounds with all five defenders resolved matched the independent attack-team shot total. The scan
-      completed without parsing errors. Uncommon offsets (including ±24 and +39) remain unresolved and must
-      not be accepted by proximity alone. This makes the component route version-aware in principle, not
+      the 93 rounds with all five defenders resolved matched the then-used `other_side` comparator; that
+      aggregate is now known not to be attack-only, so the result is not an attack-coverage measurement. The
+      scan completed without parsing errors. Uncommon offsets (including ±24 and +39) remain unresolved and
+      must not be accepted by proximity alone. This makes the component route version-aware in principle, not
       complete.
       Next: identify why many fired weapon entities have no resolving component edge, validate candidate
       false-positive rates and weapon-vs-gadget identity, explain duplicate instances, and reject corrupted
@@ -630,6 +732,51 @@ comparison. The 93 complete-baseline rounds are the measured subset for the zero
       (with `mag_size` trusted only in 6–31, since `loaded` reads 80/41/35 on some weapons), or report per
       class. Until then the debrief's habit line is unsafe for anyone not holding a rifle.
 
+### Phase 4c — The shipped resolver was only seeing an eighth of the data  *(2026-12-10)*
+
+Verified Copilot's slot-item chain independently, against our own archive, rather than taking the report at
+face value. It holds, and it is a far bigger result than the weapon-name research it was reported under.
+
+**Head-to-head coverage, 40 archived rounds sampled at random (seed 7):**
+
+| role | shots in round | shipped resolver | chain |
+|---|---|---|---|
+| Attack | 6,025 | 940 (**15.6%**) | 5,868 (**97.4%**) |
+| Defence | 5,604 | 630 (**11.2%**) | 5,385 (**96.1%**) |
+
+Elijah over those same 40 rounds: **22 shots → 772**. Attack rounds went 0 → 298 (19 rounds), defence
+22 → 474 (21 rounds). He appears in 28 of 40 rounds under the chain. Per player the undercount is **uneven**
+— Elijah 35.1x, Hector 10.5x, James 6.6x — which is what makes the old numbers unsafe to compare, not merely
+incomplete. On three of four sampled attack rounds the shipped resolver returned *nothing at all*, and on the
+fourth it found five defenders and missed all five attackers.
+
+**Why the old path lost so much:** `_weapon_at` requires the init marker at a fixed `+38` from the loadout
+reference and reads the EID at `+47`. That geometry matches only some weapon-init records. The chain instead
+joins on **exact entity-ref equality** between a loadout slot's item ref and the ref inside the init record,
+so it does not care where the record sits. This is the same `0x39e5d1e8` loadout link `replay_utility`
+already uses for gadgets/drones — the firearm slots are just two more hashes on the entity we already had.
+
+**Exact geometry (measured, 7 rounds spanning 2025-10 → 2026-09, 328 matched refs).** The slot-item ref sits
+at a single unified position: **+276 past the end of the init type prefix** — Type A `init+285` (prefix ends
+at `init+9`), Type B `init+292` (prefix ends at `init+16`). The 7-byte difference is exactly Type B's extra
+`22 b6 69 cb 6a 01 01`. A second stable cluster sits just BEFORE the marker (A `-20`, B `-27`; the `-27`
+Copilot reported). Everything past those two positions is a long tail of coincidental matches — a loose
++/-400 byte window picks up ~17% junk, so **use the exact offsets, not a window**.
+
+> **RETRACTION — `D:\R6_Archive\reports\FIRE_DISCIPLINE_ELIJAH_2026-12-10.md`.** Anything in that report
+> derived from attributed shots is built on 11–16% coverage with an uneven per-player sample, and must be
+> recomputed: **shots per round** (21.7 vs 29.2/25.7) and **shots per magazine** (12.9 rifle-class). What
+> still stands is everything taken from dissect rather than the resolver: the **46% headshot rate over 405
+> kills**, kills per round (0.45 vs James 0.70), the operator pool, and the observation that his 374 attack
+> rounds were missing — which is exactly the gap this chain closes.
+
+- [ ] Port the chain into `shot_owners.weapon_owners` using the exact offsets; keep the `+38` path as a
+      fallback, and keep `teams` guarding any elimination (Copilot's audit independently found two of the
+      three nonzero owner disagreements were recorder-by-elimination calls — see the archive-scale section).
+- [ ] One disagreement to settle, not assume: `Match-2026-04-14_15-21-44-20052-R02`, old owner `McLovin-85`
+      vs chain `LightningMusic6`, 23 shots. The chain's evidence is structurally stronger (exact primary-slot
+      ref `0xf0033fe8` from his controller-linked loadout), but record it as unresolved either way.
+
 ### Phase 5 — Accuracy (stretch, separate decode)  *(status: not started)*
 - [ ] Decode HIT / health-tick TLVs on victims (antigravity report notes "health ticks"). Probe like the ammo
       TLVs. Then accuracy = hits / shots, damage dealt/taken, trade-by-damage.
@@ -690,8 +837,9 @@ source of coaching conclusions about the team.
 - 2026-12-10 (recorder + attackers): recorder SOLVED by elimination inside the closed 5-defender keyframe
   (`shot_owners.recorder_weapons`, guarded; validated by operator self-consistency — Mute L17+L7 all three
   rounds, Aruni L21+L16 — and it declines in all 5 rounds he attacked). Attackers: nine approaches, all
-  negative, now a documented negative with `other_side` shipped as the honest team-level substitute (exact:
-  218 unattributed = the six attacker weapons). Elijah's weapon-type-hash idea resolved: templates are real
+  negative for those specific direct-link probes; `other_side` was then shipped as the team-level substitute,
+  but later archive evidence showed it can include missed defender fire. Elijah's weapon-type-hash idea resolved:
+  templates are real
   but group by KIND and are shared, so they can't identify an owner. 24 tests pass.
   **Phases 0–3 complete. Phase 4 (surface it in the debrief) is the remaining work.**
 - 2026-12-10 (attacker generalization research): the `0xc4eb30b4` owner-component EID geometry is not
@@ -712,6 +860,15 @@ source of coaching conclusions about the team.
   **Remaining: backfill the scan into matches.db, and make `tops_off` magazine-relative.**
 - 2026-12-10 (archive-wide follow-up): scanned all 765 archived rounds with the common signed-offset families.
   Found 1,400 owner-resolved primary candidate mappings (679 firing; 16,600 candidate primary shots across
-  rounds). None of the 93 rounds with five defenders resolved matched the independent attack-team total;
-  no parse errors. Candidate links remain partial and need false-positive/lifecycle validation. No application
-  code changed.
+  rounds). None of the 93 rounds with five defenders resolved matched the then-used `other_side` comparator;
+  that aggregate is now known not to be attack-only. No parse errors. Candidate links remain partial and need
+  false-positive/lifecycle validation. No application code changed.
+- 2026-12-10 (independent verification of the slot-item chain — Phase 4c): reproduced Copilot's attacker link
+  in our own code (`loadout_owners` + `operator_gadget_items` with the two firearm slot hashes, which the
+  gadget decoder already had) and ran it head to head against the shipped resolver on 40 random archived
+  rounds. Chain 96–97% of shots vs shipped 11–16%; Elijah 22 → 772 shots; undercount uneven per player
+  (35.1x / 10.5x / 6.6x). Measured the exact init geometry (+276 past the type prefix) and confirmed a loose
+  window is unsafe. Reprioritised NEXT: port the chain FIRST, re-scan, then backfill — and blocked the
+  backfill, which would otherwise have written eighth-coverage numbers into every match. Retracted the
+  shot-derived figures in the fire-discipline report; the dissect-derived ones (46% headshots, kills/round)
+  stand. No application code changed yet.
