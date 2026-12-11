@@ -433,3 +433,51 @@ def test_init_geometry_constants():
     """Guard the reverse-engineered offsets: the weapon id is 9 bytes into the init block."""
     assert SO.EID_AT == SO.INIT_AT + 9
     assert SO.INIT_MARK == bytes([0x5F, 0x85, 0xCC, 0x85])
+
+
+# ── which side each player was on ──────────────────────────────────────────────────────
+
+
+def test_norm_role_accepts_both_spellings():
+    """r6-dissect writes "Defense"; everything we display writes "Defence". A mismatch here fails
+    SILENTLY -- it yields no rows, which reads as "no data" -- so both must land on one value."""
+    assert SO.norm_role("Defense") == SO.DEFENCE
+    assert SO.norm_role("Defence") == SO.DEFENCE
+    assert SO.norm_role("defense") == SO.DEFENCE
+    assert SO.norm_role("Attack") == SO.ATTACK
+    assert SO.norm_role("attacker") == SO.ATTACK
+    assert SO.norm_role(None) is None
+    assert SO.norm_role("") is None
+    assert SO.norm_role("Spectator") is None
+
+
+def test_sides_from_raw_reads_each_player_off_their_team():
+    raw = {"teams": [{"role": "Attack"}, {"role": "Defense"}],
+           "players": [{"username": "Atk1", "teamIndex": 0},
+                       {"username": "Def1", "teamIndex": 1}]}
+    assert SO.sides_from_raw(raw) == {"Atk1": SO.ATTACK, "Def1": SO.DEFENCE}
+
+
+def test_sides_from_raw_leaves_out_what_it_cannot_determine():
+    """A wrong side is worse than a missing one: it would move a round's fire into the other half
+    of the player's profile."""
+    raw = {"teams": [{"role": "Attack"}, {}],
+           "players": [{"username": "Atk1", "teamIndex": 0},
+                       {"username": "Unknown", "teamIndex": 1},
+                       {"username": "NoTeam"},
+                       {"teamIndex": 0}]}
+    assert SO.sides_from_raw(raw) == {"Atk1": SO.ATTACK}
+
+
+def test_player_fire_records_the_side_of_every_resolved_player():
+    data = _stream()
+    res = SO.player_fire(data, [NAME], cross_check=False,
+                         sides={NAME: SO.DEFENCE, "SomeoneElse": SO.ATTACK})
+    assert res["sides"] == {NAME: SO.DEFENCE}, "only players whose fire we actually resolved"
+
+
+def test_player_fire_omits_sides_entirely_when_not_given():
+    """Absent means unknown. An empty dict would let a reader treat it as "no sides recorded, so
+    assume defence", which is the bug the key exists to prevent."""
+    res = SO.player_fire(_stream(), [NAME], cross_check=False)
+    assert "sides" not in res

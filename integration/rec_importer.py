@@ -328,7 +328,10 @@ class RecImporter:
             # opponent defender's fire can be credited to him on rounds he attacked.
             teams = {p.get("username"): p.get("teamIndex") for p in (raw.get("players") or [])
                      if p.get("username") and p.get("teamIndex") is not None}
-            shots = shot_owners.player_fire(data, users, recorder=recorder, teams=teams)
+            # Which side each player was on. Load-bearing now that both teams resolve: without it
+            # the debrief cannot tell a player's attack fire from their defence fire.
+            shots = shot_owners.player_fire(data, users, recorder=recorder, teams=teams,
+                                            sides=shot_owners.sides_from_raw(raw))
             if shots.get("total_shots"):
                 round_obj.shots = shots
         except Exception as e:                                       # noqa: BLE001 - optional enrichment

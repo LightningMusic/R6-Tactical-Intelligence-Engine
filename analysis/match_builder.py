@@ -109,6 +109,22 @@ def build_matches_from_import_results(
             except Exception as col_err:
                 log(f"    (map ID not recorded on match {match_id}: {col_err} -- run migrations)")
 
+            # What kind of match this was (schema v6). Kept separate from the block above so a
+            # database that hasn't migrated yet still records the map. Without this a ranked pug
+            # and a competition custom lobby are indistinguishable once stored, and pooling them
+            # corrupts every team-level number.
+            try:
+                from analysis.match_type import match_type_name
+                name = match_type_name(result.match_type)
+                if name:
+                    with repo.db.get_connection() as conn:
+                        conn.execute("UPDATE matches SET match_type = ? WHERE match_id = ?",
+                                     (name, match_id))
+                        conn.commit()
+                    log(f"    Match type: {name}")
+            except Exception as mt_err:
+                log(f"    (match type not recorded on match {match_id}: {mt_err} -- run migrations)")
+
             total_stats_saved = 0
             total_events_saved = 0
 

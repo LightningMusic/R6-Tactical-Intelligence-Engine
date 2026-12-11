@@ -79,7 +79,8 @@ def round_record(rec: Path, raw: dict) -> dict:
     for i, t in enumerate(raw.get("teams") or []):
         roles[i] = t.get("role")
 
-    shots = shot_owners.player_fire(data, users, recorder=recorder, teams=teams)
+    shots = shot_owners.player_fire(data, users, recorder=recorder, teams=teams,
+                                    sides=shot_owners.sides_from_raw(raw))
     kills = {}
     for s in raw.get("stats") or []:
         if s.get("username"):

@@ -82,6 +82,40 @@ SLOT_MAX_DIST = 1500             # a weapon further than this before a slot reco
 KEYFRAME_MARGIN = 2000           # how far either side of the resolved weapons the keyframe reaches
 
 
+ATTACK, DEFENCE = "Attack", "Defence"
+
+
+def norm_role(value: object) -> Optional[str]:
+    """dissect writes "Defense"; everything we display writes "Defence". Both spellings are accepted
+    here so the two never have to agree anywhere else.
+
+    This is the one place that conversion lives, because getting it wrong fails SILENTLY -- a
+    mismatched spelling just yields no rows, which reads as "no data" rather than as a bug.
+    """
+    text = str(value or "").strip().lower()
+    if text.startswith("att"):
+        return ATTACK
+    if text.startswith("def"):
+        return DEFENCE
+    return None
+
+
+def sides_from_raw(raw: dict) -> dict[str, str]:
+    """{username: "Attack"|"Defence"} from one round of r6-dissect JSON.
+
+    Each player's side is their team's role: `players[].teamIndex` into `teams[].role`. A player
+    whose side can't be determined is left out rather than guessed, since a wrong side is worse
+    than a missing one -- it would move a round's fire to the other half of the profile.
+    """
+    roles = {i: norm_role((t or {}).get("role")) for i, t in enumerate(raw.get("teams") or [])}
+    out: dict[str, str] = {}
+    for p in raw.get("players") or []:
+        user, idx = p.get("username"), p.get("teamIndex")
+        if user and idx is not None and roles.get(idx):
+            out[str(user)] = roles[idx]
+    return out
+
+
 def _u32(data: bytes, o: int) -> int:
     return struct.unpack_from("<I", data, o)[0] if 0 <= o and o + 4 <= len(data) else -1
 
@@ -276,7 +310,8 @@ def slot_owners(data: bytes, usernames: Iterable[str],
 
 def player_fire(data: bytes, usernames: Iterable[str], cross_check: bool = True,
                 recorder: Optional[str] = None,
-                teams: Optional[dict[str, object]] = None) -> dict:
+                teams: Optional[dict[str, object]] = None,
+                sides: Optional[dict[str, str]] = None) -> dict:
     """Per-player fire discipline for the round, plus the team totals.
 
     {"players": {username: {"shots", "reloads", "short_reloads", "reload_after", "longest_mag",
@@ -286,6 +321,7 @@ def player_fire(data: bytes, usernames: Iterable[str], cross_check: bool = True,
      "unattributed_shots": the rest -- the attacking side and anything unresolved,
      "conflicts": weapons the two links disagreed about (dropped, not guessed),
      "players_resolved": how many players got named,
+     "sides": {username: "Attack"|"Defence"} for the players that resolved, when `sides` was given,
      "other_side": the same figures aggregated over every weapon we could NOT name
                    {shots, reloads, short_reloads, reload_after, shots_per_reload, weapons}}
 
@@ -307,6 +343,11 @@ def player_fire(data: bytes, usernames: Iterable[str], cross_check: bool = True,
     `teams` is {username: team index} (dissect's players[].teamIndex). It is REQUIRED for the
     elimination step, which silently misattributes an opponent's fire without it -- see
     recorder_weapons. Pass it whenever `recorder` is passed.
+
+    `sides` is {username: "Attack"|"Defence"} (sides_from_raw). Pass it so the stored round knows
+    which half of each player's profile its fire belongs in: now that both teams resolve, a round
+    with no side recorded cannot be told apart from a defence round downstream, and attack fire
+    would be reported under a defence heading.
     """
     usernames = list(usernames)
     fire = _shots.weapon_fire(data)
@@ -372,9 +413,16 @@ def player_fire(data: bytes, usernames: Iterable[str], cross_check: bool = True,
     after = other["reload_after"]
     other["shots_per_reload"] = round(sum(after) / len(after), 1) if after else None
 
-    return {"players": players, "total_shots": total, "attributed_shots": attributed,
-            "unattributed_shots": total - attributed, "conflicts": sorted(conflicts),
-            "players_resolved": len(players), "other_side": other}
+    out = {"players": players, "total_shots": total, "attributed_shots": attributed,
+           "unattributed_shots": total - attributed, "conflicts": sorted(conflicts),
+           "players_resolved": len(players), "other_side": other}
+    if sides:
+        # Only for players that actually resolved, so the blob never implies a side for fire it
+        # doesn't hold. Absent entirely when unknown -- see the `sides` note above.
+        named = {u: s for u, s in sides.items() if u in players}
+        if named:
+            out["sides"] = named
+    return out
 
 
 def recorder_weapons(data: bytes, owners: dict[int, str], weapons: set[int], recorder: str,

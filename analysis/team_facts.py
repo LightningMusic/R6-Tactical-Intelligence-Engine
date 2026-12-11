@@ -1570,6 +1570,34 @@ FIRE_MIN_RELOADS = 8           # a reload HABIT claim needs this many magazines 
 FIRE_MIN_KILLS = 3             # shots-per-kill off one or two kills is a meaningless ratio, not a stat
 
 
+def _fire_blank(name: str) -> dict:
+    return {"name": name, "rounds": [], "shots": 0, "reloads": 0, "reload_after": [],
+            "weapons": [], "by_elimination": False}
+
+
+def _fire_add(acc: dict, rnd: int, p: dict) -> None:
+    acc["rounds"].append(rnd)
+    acc["shots"] += p.get("shots") or 0
+    acc["reloads"] += p.get("reloads") or 0
+    acc["reload_after"] += list(p.get("reload_after") or ())
+    # carried so tops_off can grade each magazine against its own weapon rather than
+    # a rifle's -- without this the habit line is wrong for shotguns and pistols
+    acc["weapons"] += list(p.get("weapons") or ())
+    acc["by_elimination"] = acc["by_elimination"] or bool(p.get("by_elimination"))
+
+
+def _fire_finish(acc: dict, key: str, events: Optional[dict[int, dict]]) -> None:
+    """Kills counted over exactly the rounds the shots came from, so both halves of shots-per-kill
+    always cover the same rounds -- including when the rounds are one side's only."""
+    rounds = set(acc["rounds"])
+    acc["kills"] = sum(
+        1
+        for rnd, ev in (events or {}).items() if rnd in rounds
+        for k in (ev.get("kills") or []) if norm(k.get("killer") or "") == key
+    )
+    acc["rounds"] = len(rounds)
+
+
 def fire_discipline(shots_by_round: dict[int, dict], ours: Optional[set[str]],
                     events: Optional[dict[int, dict]] = None) -> dict[str, Any]:
     """Shots, reloads and reload habit, read from the replay's ammo stream (integration/shots.py and
@@ -1578,16 +1606,19 @@ def fire_discipline(shots_by_round: dict[int, dict], ours: Optional[set[str]],
     `shots_by_round` is {round number: shot blob} -- what match_builder.load_round_shots returns.
     A round that isn't in it was not decoded, which is not "nobody fired".
 
-    The replay ties a weapon to a player only for the DEFENDING side, so this returns two different
-    things and never pretends they are the same:
+    Returns:
 
-      players  our players' own numbers, from the rounds we DEFENDED
-      attack   our team's attack-side fire as a TEAM total -- attacker weapons carry no owner in the
-               replay at all, so it can never be split per player
+      players  our players' own numbers, over every round they were resolved in. Each carries a
+               `sides` split ({"Attack": {...}, "Defence": {...}}, same shape) for the rounds whose
+               blob recorded a side -- which matters because the two differ a lot in practice.
+      attack   LEGACY: our attack-side fire as a TEAM total, filled in only from rounds stored
+               before the slot-item chain landed (2026-12-10), where exactly five defenders
+               resolved and the attacking side had no owners at all.
+
+    Since the chain, both teams resolve per player and `sides` is the honest split; `attack` stays
+    only so old stored rounds still say something rather than nothing.
 
     A player missing from `players` was NOT MEASURED; that must never be read as "didn't shoot".
-    Shots-per-kill counts only the kills from the same rounds the shots came from, so the two halves
-    of the ratio always cover the same rounds.
     """
     per: dict[str, dict] = {}
     atk = {"rounds": 0, "shots": 0, "reloads": 0, "reload_after": []}
@@ -1596,21 +1627,16 @@ def fire_discipline(shots_by_round: dict[int, dict], ours: Optional[set[str]],
         named = shots.get("players") or {}
         if not named:
             continue
+        blob_sides = shots.get("sides") or {}
         mine = [n for n in named if ours is None or norm(n) in ours]
         if mine:
             for n in mine:
                 p = named[n] or {}
-                acc = per.setdefault(norm(n), {"name": n, "rounds": [], "shots": 0, "reloads": 0,
-                                               "reload_after": [], "weapons": [],
-                                               "by_elimination": False})
-                acc["rounds"].append(rnd)
-                acc["shots"] += p.get("shots") or 0
-                acc["reloads"] += p.get("reloads") or 0
-                acc["reload_after"] += list(p.get("reload_after") or ())
-                # carried so tops_off can grade each magazine against its own weapon rather than
-                # a rifle's -- without this the habit line is wrong for shotguns and pistols
-                acc["weapons"] += list(p.get("weapons") or ())
-                acc["by_elimination"] = acc["by_elimination"] or bool(p.get("by_elimination"))
+                acc = per.setdefault(norm(n), dict(_fire_blank(n), sides={}))
+                _fire_add(acc, rnd, p)
+                side = blob_sides.get(n)
+                if side:
+                    _fire_add(acc["sides"].setdefault(side, _fire_blank(n)), rnd, p)
         elif shots.get("players_resolved") == 5:
             # they defended, so we attacked: the side we could not name is ours
             other = shots.get("other_side") or {}
@@ -1619,51 +1645,83 @@ def fire_discipline(shots_by_round: dict[int, dict], ours: Optional[set[str]],
             atk["reloads"] += other.get("reloads") or 0
             atk["reload_after"] += list(other.get("reload_after") or ())
     for key, acc in per.items():
-        rounds = set(acc["rounds"])
-        acc["kills"] = sum(
-            1
-            for rnd, ev in (events or {}).items() if rnd in rounds
-            for k in (ev.get("kills") or []) if norm(k.get("killer") or "") == key
-        )
-        acc["rounds"] = len(rounds)
+        _fire_finish(acc, key, events)
+        for side_acc in acc["sides"].values():
+            _fire_finish(side_acc, key, events)
     return {"players": per, "attack": atk}
 
 
+def _short_reloads(p: dict) -> tuple[int, int]:
+    """(early reloads, reloads measured) for one player, each magazine graded against ITS OWN
+    weapon's capacity.
+
+    Must agree with shot_owners.tops_off, which decides whether the habit line prints at all: a
+    flat threshold here would have the sentence quote shotgun and pistol reloads as if they were
+    rifle magazines.
+    """
+    from integration import shots as _shots
+    weapons = p.get("weapons") or []
+    if weapons:
+        short = total = 0
+        for w in weapons:
+            limit = _shots.short_mag_for(w.get("mag_size"))
+            runs = list(w.get("reload_after") or ())
+            total += len(runs)
+            short += sum(1 for n in runs if n <= limit)
+        return short, total
+    after = list(p.get("reload_after") or ())
+    return sum(1 for n in after if n <= _shots.SHORT_MAG), len(after)
+
+
+def _fire_bits(p: dict) -> list[str]:
+    bits = [f"{p['shots']} shots over {p['rounds']} round{'s' if p['rounds'] != 1 else ''}"]
+    if (p.get("kills") or 0) >= FIRE_MIN_KILLS:
+        bits.append(f"{p['shots'] / p['kills']:.1f} shots per kill")
+    if p.get("reloads"):
+        bits.append(f"{p['reloads']} reloads")
+    return bits
+
+
 def fire_discipline_lines(fd: dict[str, Any], display: Optional[dict] = None) -> list[str]:
-    """The FIRE DISCIPLINE section. Our players by name on defence; the attack side only as a team
-    number, with the reason stated so a thin section doesn't read as a thin performance."""
+    """The FIRE DISCIPLINE section: our players by name, split attack/defence where the stored round
+    recorded a side, since the two differ enough that one combined number hides the problem."""
     display = display or {}
     out: list[str] = []
     players = fd.get("players") or {}
     rows = sorted(players.values(), key=lambda p: -p.get("shots", 0))
     for p in rows[:5]:                                  # a side is five players; never cut one off
         nm = display.get(norm(p["name"]), p["name"])
-        bits = [f"{p['shots']} shots over {p['rounds']} defence round{'s' if p['rounds'] != 1 else ''}"]
-        if (p.get("kills") or 0) >= FIRE_MIN_KILLS:
-            bits.append(f"{p['shots'] / p['kills']:.1f} shots per kill")
-        if p.get("reloads"):
-            bits.append(f"{p['reloads']} reloads")
-        out.append(f"- {nm}: " + ", ".join(bits) + ".")
+        line = f"- {nm}: " + ", ".join(_fire_bits(p)) + "."
+        split = []
+        for side in ("Attack", "Defence"):
+            s = (p.get("sides") or {}).get(side)
+            if s and s.get("rounds"):
+                part = f"{side.lower()} {s['shots']} over {s['rounds']}"
+                if (s.get("kills") or 0) >= FIRE_MIN_KILLS:
+                    part += f" at {s['shots'] / s['kills']:.1f} per kill"
+                split.append(part)
+        if len(split) > 1:                              # one side alone adds nothing to the total
+            line += " (" + "; ".join(split) + ")."
+        out.append(line)
     try:
         from integration.shot_owners import tops_off
         for p in rows:
             if tops_off(p, min_reloads=FIRE_MIN_RELOADS):
-                after = p["reload_after"]
-                short = sum(1 for n in after if n <= 5)
+                short, total = _short_reloads(p)
                 nm = display.get(norm(p["name"]), p["name"])
                 out.append(f"- {nm} reloaded with most of the magazine still there — {short} of "
-                           f"{len(after)} reloads came after five shots or fewer. That's topping up "
-                           f"after every peek instead of fighting with what's in the gun.")
+                           f"{total} reloads came after a sixth of the magazine or less. That's "
+                           f"topping up after every peek instead of fighting with what's in the gun.")
     except Exception:                                   # a nicety: never a reason to lose the debrief
         pass
     atk = fd.get("attack") or {}
     if atk.get("rounds"):
         out.append(f"- On attack we fired {atk['shots']} shots across {atk['rounds']} rounds "
-                   f"({atk['reloads']} reloads). That is a team total: the replay doesn't tie "
-                   f"attacker weapons to individual players, so it can't be broken down per player.")
+                   f"({atk['reloads']} reloads) that no player could be named for. That is a team "
+                   f"total from rounds decoded before the loadout chain landed; re-importing them "
+                   f"would split it per player.")
     if out and players:
-        out.append("- Only our defence rounds give per-player shot counts; a player not listed "
-                   "wasn't measured, which isn't the same as not shooting.")
+        out.append("- A player not listed wasn't measured, which isn't the same as not shooting.")
     return out
 
 

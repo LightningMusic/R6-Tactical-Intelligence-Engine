@@ -1,6 +1,6 @@
 from database.db_manager import DatabaseManager
 
-LATEST_SCHEMA_VERSION = 5
+LATEST_SCHEMA_VERSION = 6
 
 
 def run_migrations(db: DatabaseManager) -> None:
@@ -120,6 +120,23 @@ def run_migrations(db: DatabaseManager) -> None:
                     conn.execute(ddl)
                 except Exception:
                     pass  # column already exists
+
+        # ── V6: what KIND of match this was ───────────────────────────────
+        # r6-dissect reports a matchType per replay and the importer has
+        # always read it (ImportResult.match_type), but the client had
+        # nowhere to keep it, so a ranked pug and a competition custom
+        # lobby were indistinguishable once stored. That matters as soon as
+        # the full replay history is in one database: a pug where four of
+        # the five teammates are strangers must not count towards team
+        # win-rate or team patterns. The server already gates on this
+        # (analysis/match_type.py); this is the client catching up.
+        # Stored as the raw name ("CustomGameOnline", "Ranked"); NULL means
+        # the replay never said, which is not the same as "not a custom".
+        if current_version < 6:
+            try:
+                conn.execute("ALTER TABLE matches ADD COLUMN match_type TEXT")
+            except Exception:
+                pass  # column already exists
 
         conn.commit()
 
