@@ -68,16 +68,30 @@ def controller(tmp_path, monkeypatch):
 
 
 def test_every_audio_source_is_routed(controller):
+    """Each source goes on the full-mix track 1 AND a track of its own.
+
+    Two properties, and the test holds both:
+      * the STEMS stay clean -- Desktop Audio (which captures Discord's playback) must never reach
+        the mic or Discord stems, the 2026-09-29 problem where both tracks were the whole talk;
+      * every source ALSO reaches track 1, so a one-track recording still holds everything. Before
+        2026-12-11 Discord sat alone on track 1, a fresh profile recorded only that track, and a pug
+        (in-game voice, Discord empty) came out as digital silence.
+    """
     obs = FakeOBS()
     controller._client = obs
     assert controller.ensure_comms_tracks("R6_Comms") is True
-    assert on(obs.tracks["Discord_Audio"]) == [1]
-    assert on(obs.tracks["My_Mic"]) == [2]
-    assert on(obs.tracks["Desktop Audio"]) == [3]         # was on every track: Discord leaked into both
-    assert on(obs.tracks["Mic/Aux"]) == [3]
+    assert on(obs.tracks["My_Mic"]) == [1, 2]
+    assert on(obs.tracks["Discord_Audio"]) == [1, 3]
+    assert on(obs.tracks["Desktop Audio"]) == [1, 4]
+    assert on(obs.tracks["Mic/Aux"]) == [1, 4]
+    # clean stems: nothing but the mic on 2, nothing but Discord on 3. Video-only sources (Game
+    # Capture here) carry no audio -- routing one raises -- so their track map is meaningless.
+    audio = {n: t for n, t in obs.tracks.items() if obs.inputs.get(n) != "game_capture"}
+    assert [n for n, t in audio.items() if t.get("2")] == ["My_Mic"]
+    assert [n for n, t in audio.items() if t.get("3")] == ["Discord_Audio"]
     assert "My_Mic" in obs.scene_items["R6_Comms"]
     assert obs.settings["Discord_Audio"] == {"window": "Discord:Chrome_WidgetWin_1:Discord.exe", "priority": 2}
-    assert obs.profile[("AdvOut", "RecTracks")] == "7"
+    assert obs.profile[("AdvOut", "RecTracks")] == "15", "tracks 1-4"
 
 
 def test_simple_output_mode_is_switched_to_advanced(controller):
@@ -92,7 +106,7 @@ def test_layout_is_recorded_only_when_routing_worked(controller):
     controller._client = FakeOBS()
     controller.ensure_comms_tracks("R6_Comms")
     entries = json.loads(oc.TRACK_LAYOUT_FILE.read_text())
-    assert entries[-1]["layout"] == {"team": 0, "self": 1, "other": 2}
+    assert entries[-1]["layout"] == {"mix": 0, "self": 1, "team": 2, "other": 3}
 
     controller._client = FakeOBS(fail_on={"SetInputAudioTracks"})
     assert controller.ensure_comms_tracks("R6_Comms") is False

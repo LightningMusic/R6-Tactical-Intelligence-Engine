@@ -24,9 +24,23 @@ SCENE_GAME  = "R6_Game"     # Game capture scene for streaming/recording
 # (up to 4) voices in the Discord track instead of all 5.
 MIC_INPUT_NAME  = "My_Mic"
 DISCORD_INPUT_NAME = "Discord_Audio"
-DISCORD_TRACK   = 1
-MIC_TRACK       = 2
-OTHER_TRACK     = 3     # game / desktop audio / anything else: kept, but off the comms tracks
+# Track 1 is a FULL MIX of every source, and each source ALSO has a track of its own.
+#
+# Before 2026-12-11 the layout put Discord ALONE on track 1, the mic on 2 and game audio on 3. That
+# made the single-track case silent: on a fresh OBS profile the live recording output is built in
+# Simple mode before ensure_comms_tracks switches the profile to Advanced, so OBS records ONE track
+# whatever RecTracks now says -- and the routing, which does take effect live, had already moved the
+# mic and game audio off it. The file held Discord only. In a pug the randoms talk through in-game
+# voice chat, which is GAME audio, so Discord was empty and two whole matches came out as -91 dBFS
+# digital silence, including the one with the best comms of the day.
+#
+# With track 1 as the mix, a one-track recording still holds everything, and a multi-track one gets
+# the mix plus clean stems. The fallback can no longer be silent.
+MIX_TRACK       = 1     # every source -- what a single-track recording contains
+MIC_TRACK       = 2     # your mic alone
+DISCORD_TRACK   = 3     # Discord's app audio alone
+OTHER_TRACK     = 4     # game / desktop audio -- includes IN-GAME VOICE CHAT, which is how pugs talk
+REC_TRACKS_MASK = "15"  # tracks 1-4
 
 # In the recorded file the audio streams come out in track order, so with
 # tracks 1-3 recorded: stream 0 = Discord (everyone else), 1 = your mic,
@@ -34,7 +48,11 @@ OTHER_TRACK     = 3     # game / desktop audio / anything else: kept, but off th
 # (a recording made before routing ran has the same number of streams, but
 # every one of them is the full mix).
 TRACK_LAYOUT_FILE = RECORDINGS_DIR / "track_layouts.json"
-TRACK_LAYOUT = {"team": 0, "self": 1, "other": 2}
+# Audio STREAM index in the recorded file for each track (stream = track - 1). Recorded per
+# recording in TRACK_LAYOUT_FILE, so recordings made under the old {"team":0,"self":1,"other":2}
+# layout still extract correctly -- each carries its own.
+TRACK_LAYOUT = {"mix": MIX_TRACK - 1, "self": MIC_TRACK - 1,
+                "team": DISCORD_TRACK - 1, "other": OTHER_TRACK - 1}
 
 # Application Audio Capture picks its target by "title:class:exe"; with
 # priority 2 only the executable has to match, so Discord's changing window
@@ -986,9 +1004,11 @@ class OBSController:
         Runs before every recording starts, so it never depends on anyone
         pressing "Set up scenes". Makes sure the recording scene has
         Discord's app audio and your own mic as separate sources, then routes
-        EVERY audio source in OBS: Discord -> track 1 only, your mic -> track
-        2 only, everything else (desktop audio, game, OBS's own global
-        mic/desktop devices) -> track 3 only, and records tracks 1-3.
+        EVERY audio source in OBS to track 1 (the full mix) AND its own track:
+        your mic -> 2, Discord -> 3, everything else (desktop audio, game --
+        which carries in-game voice chat -- and OBS's own global devices) -> 4.
+        Records tracks 1-4. See MIX_TRACK for why no source is ever alone on
+        its track: a single-track recording must still hold everything.
 
         Before this, OBS's default Desktop Audio and Mic/Aux sat on every
         track -- and Desktop Audio includes Discord's playback -- so the
@@ -1058,36 +1078,48 @@ class OBSController:
             pass
         for name in existing:
             track = {DISCORD_INPUT_NAME: DISCORD_TRACK, MIC_INPUT_NAME: MIC_TRACK}.get(name, OTHER_TRACK)
+            # Its own track AND the mix. Never the own track alone: if the live output turns out to
+            # record a single track, that single track must still hold this source.
             try:
                 call(obs_requests.SetInputAudioTracks(
-                    inputName=name, inputAudioTracks={str(t): t == track for t in range(1, 7)}))
+                    inputName=name,
+                    inputAudioTracks={str(t): t in (track, MIX_TRACK) for t in range(1, 7)}))
             except Exception as e:
                 if name in (DISCORD_INPUT_NAME, MIC_INPUT_NAME):
                     ok = False
                     print(f"[OBS] Could not route {name} to track {track}: {e}")
                 # anything else is most likely a video-only source: no audio to route
 
-        # ── Record tracks 1-3 ─────────────────────────────────────
+        # ── Record tracks 1-4 ─────────────────────────────────────
+        # NOTE the read-back below proves only that the PROFILE CONFIG changed. On a fresh profile
+        # the live recording output was already built in Simple mode and keeps recording one track
+        # until OBS rebuilds it -- which is exactly how 2026-12-11 passed this check and still wrote
+        # a single track. That case is now safe because track 1 is a full mix (see MIX_TRACK), and
+        # packaging measures the real file rather than trusting this flag.
         try:
             mode = call(obs_requests.GetProfileParameter(parameterCategory="Output",
                                                          parameterName="Mode")).datain.get("parameterValue")
             if mode != "Advanced":
                 call(obs_requests.SetProfileParameter(parameterCategory="Output", parameterName="Mode",
                                                       parameterValue="Advanced"))
+                print("[OBS] Switched the profile to Advanced output. If this is a fresh profile, THIS "
+                      "recording may still be single-track (OBS applies it on the next output rebuild); "
+                      "track 1 carries everything either way.")
             call(obs_requests.SetProfileParameter(parameterCategory="AdvOut", parameterName="RecTracks",
-                                                  parameterValue="7"))
+                                                  parameterValue=REC_TRACKS_MASK))
             got = call(obs_requests.GetProfileParameter(parameterCategory="AdvOut",
                                                         parameterName="RecTracks")).datain.get("parameterValue")
-            if str(got) != "7":
+            if str(got) != REC_TRACKS_MASK:
                 ok = False
-                print(f"[OBS] Recording tracks setting reads back as {got!r}, not 7.")
+                print(f"[OBS] Recording tracks setting reads back as {got!r}, not {REC_TRACKS_MASK}.")
         except Exception as e:
             ok = False
             print(f"[OBS] Could not set recording tracks: {e}")
 
         record_track_layout(started, TRACK_LAYOUT if ok else None)
-        print("[OBS] Comms tracks ready: Discord -> track 1, your mic -> track 2, everything else -> track 3."
-              if ok else "[OBS] Comms track setup incomplete -- this recording will be treated as one mixed track.")
+        print("[OBS] Comms tracks ready: track 1 = everything, 2 = your mic, 3 = Discord, 4 = game "
+              "(incl. in-game voice)." if ok
+              else "[OBS] Comms track setup incomplete -- this recording will be treated as one mixed track.")
         return ok
 
     def start_recording(self) -> bool:
@@ -1182,7 +1214,7 @@ class OBSController:
             print(f"[OBS] Error stopping recording: {e}")
             return None
 
-    def get_active_recording_path(self) -> Optional[str]:
+    def get_active_recording_path(self, since: Optional[float] = None) -> Optional[str]:
         """
         Best-effort path of the recording currently being written.
 
@@ -1191,6 +1223,16 @@ class OBSController:
         the only way to identify it. That is enough for slicing each finished
         match's audio out mid-session, which is what lets a match be packaged
         and uploaded before you ever press stop.
+
+        `since` is the epoch the recording started. Pass it. Without it this
+        returns whatever file is newest, and called the instant StartRecord
+        returns -- before OBS has created the new file -- that is the PREVIOUS
+        session's recording. That happened on 2026-12-11: the session logged
+        "Recording to: 2026-12-02 16-07-50.mp4", nine days stale, and the two
+        matches packaged mid-session were cut from it and came out as pure
+        digital silence while the one packaged at stop (by then the right file)
+        had real sound. With `since`, a file older than the recording is never
+        returned; None means "OBS hasn't created it yet -- ask again later".
 
         Note this needs OBS set to Matroska (.mkv): an MP4's index is only
         written when recording ends, so an in-progress MP4 generally cannot
@@ -1203,6 +1245,11 @@ class OBSController:
                 key=lambda f: f.stat().st_mtime,
                 reverse=True,
             )
+            if since is not None:
+                # A little slack: the file's mtime is set when OBS opens it, a
+                # moment after StartRecord. A file from before the recording
+                # began can never be the one being written.
+                files = [f for f in files if f.stat().st_mtime >= since - 5]
             return str(files[0]) if files else None
         except Exception as e:
             print(f"[OBS] Could not resolve the active recording path: {e}")

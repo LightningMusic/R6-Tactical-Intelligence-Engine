@@ -619,6 +619,10 @@ class RecordingView(QWidget):
         threading.Thread(target=self._obs_start_worker, daemon=True, name="ObsStart").start()
 
     def _obs_start_worker(self) -> None:
+        # Taken BEFORE StartRecord so the recording file can only be at or after it. This is what
+        # lets get_active_recording_path refuse the previous session's file.
+        import time as _time
+        self._record_started = _time.time()
         try:
             ok = bool(self.obs.start_recording())
         except Exception as e:
@@ -659,14 +663,25 @@ class RecordingView(QWidget):
         # import passes below slice each finished match's audio out of this
         # file while the session is still running, so they need it up front;
         # without it they would package replays with no voice at all.
-        active_recording = self.obs.get_active_recording_path()
+        #
+        # `since` is load-bearing. Without it this returned the newest file in
+        # the folder -- which, before OBS has created the new one, is the LAST
+        # session's recording. On 2026-12-11 that logged "Recording to:
+        # 2026-12-02 ..." and cut two matches' comms from a nine-day-old file.
+        # The resolver is handed to the session manager too, so packaging asks
+        # again once OBS has certainly made the file.
+        started = getattr(self, "_record_started", None)
+        resolver = (lambda: self.obs.get_active_recording_path(since=started))
+        self._session_manager.recording_started = started
+        self._session_manager.recording_resolver = resolver
+        active_recording = resolver()
         if active_recording:
             self._session_manager.recording_path = Path(active_recording)
             self._log_message(f"Recording to: {Path(active_recording).name}")
         else:
             self._log_message(
-                "⚠ Could not identify the active recording file — matches will be "
-                "packaged without voice until the session stops."
+                "Recording file not created yet — it will be picked up automatically "
+                "before the first match is packaged."
             )
 
         self._session_active = True

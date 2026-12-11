@@ -90,6 +90,11 @@ class SessionManager:
         self.replay_folder    = replay_folder
         self.importer         = importer
         self.recording_path   = recording_path
+        # When this session's recording began, and how to ask OBS for its file again. Set by the
+        # recording view. Used by _current_recording() so a match packaged mid-session is never
+        # cut from a file older than the session -- see obs_controller.get_active_recording_path.
+        self.recording_started: Optional[float] = None
+        self.recording_resolver: Optional[Callable[[], Optional[str]]] = None
         self.transcribe       = transcribe
         self.stability_wait   = stability_wait
         self.stability_checks = stability_checks
@@ -122,6 +127,33 @@ class SessionManager:
     def start_session(self) -> None:
         self._snapshot = self._scan_match_folders()
         self._start_background_sync()
+
+    def _current_recording(self) -> Optional[Path]:
+        """This session's recording file, re-resolved if what we hold is missing or stale.
+
+        The path resolved at session start can be the PREVIOUS session's file -- OBS creates the new
+        one a moment after StartRecord, and the folder's newest file is then still the old one. On
+        2026-12-11 that cut two matches' comms from a nine-day-old recording and they came out as
+        pure digital silence. By the time a match finishes, minutes later, OBS has certainly made
+        the real file, so asking again here is what makes mid-session packaging reliable.
+        """
+        path = self.recording_path
+        stale = False
+        if path is None or not path.exists():
+            stale = True
+        elif self.recording_started is not None:
+            try:
+                stale = path.stat().st_mtime < self.recording_started - 5
+            except OSError:
+                stale = True
+        if stale and self.recording_resolver is not None:
+            try:
+                fresh = self.recording_resolver()
+            except Exception:                                      # noqa: BLE001
+                fresh = None
+            if fresh:
+                self.recording_path = Path(fresh)
+        return self.recording_path
 
     def _start_background_sync(self) -> None:
         """
@@ -324,6 +356,7 @@ class SessionManager:
         out_dir = Path(_tempfile.mkdtemp(prefix=f"{session_id}_audio_"))
         temp_paths.append(out_dir)
         files: list[Path] = []
+        team_source = "discord"
         if split:
             for name in ("team", "self"):
                 clip = out_dir / f"{name}.m4a"
@@ -331,7 +364,25 @@ class SessionManager:
                     files.append(clip)
             if len(files) < 2:
                 split, files = False, []
+            else:
+                # PUGS: randoms talk through in-game voice chat, which is GAME audio, not Discord.
+                # So in a pug the Discord track is empty and the team's comms are on the game track.
+                # Shipping the silent Discord track as "team" would drop every word the randoms said
+                # -- which is what 2026-12-11's best-comms match lost. When Discord is silent and the
+                # game track has sound, the game track becomes the team voice.
+                other = layouts[0].get("other")
+                team_clip = out_dir / "team.m4a"
+                team_peak = audio_peak_db(ffmpeg_path, team_clip)
+                if other is not None and team_peak is not None and team_peak <= SILENT_PEAK_DB:
+                    game_clip = out_dir / "game.m4a"
+                    if extract_match_audio(ffmpeg_path, pieces, game_clip, stream_index=other):
+                        game_peak = audio_peak_db(ffmpeg_path, game_clip)
+                        if game_peak is not None and game_peak > SILENT_PEAK_DB:
+                            game_clip.replace(team_clip)
+                            team_source = "in-game voice (game audio)"
         if not split:
+            # The default stream is track 1, which is now a full mix of every source -- so this is
+            # never just Discord, and a single-track recording still carries the mic and game audio.
             clip = out_dir / "mixed.m4a"
             if extract_match_audio(ffmpeg_path, pieces, clip):
                 files.append(clip)
@@ -370,6 +421,8 @@ class SessionManager:
             # dBFS peak per track, so the server and the debrief can tell "nobody spoke" from
             # "the microphone was dead". None means it could not be measured, which is not "fine".
             "peak_db": peaks,
+            # where the "team" voices came from: Discord normally, the game track in a pug
+            "team_source": team_source,
             "silent": {k: (v is not None and v <= SILENT_PEAK_DB) for k, v in peaks.items()},
         }
         return files, audio_meta
@@ -421,6 +474,8 @@ class SessionManager:
         # rather than a second hand-written ffmpeg invocation -- it already
         # downmixes to mono/16kHz, which also means each package's audio is
         # far smaller than a full raw recording, not just non-duplicated.
+        # Re-resolve first: the path from session start may be the previous session's file.
+        self._current_recording()
         _voice_upload_active = bool(
             settings.UPLOAD_VOICE and self.recording_path and self.recording_path.exists()
         )
@@ -503,8 +558,12 @@ class SessionManager:
                             meta["audio"] = audio_meta
                             total_sec = sum(d for _, _, d in pieces)
                             size_mb = sum(p.stat().st_size for p in audio_files) / (1024 * 1024)
-                            tracks = ("your mic + Discord as separate tracks"
-                                      if audio_meta["layout"] == "split" else "one mixed track")
+                            if audio_meta["layout"] != "split":
+                                tracks = "one mixed track (everything)"
+                            elif audio_meta.get("team_source", "discord") != "discord":
+                                tracks = "your mic + the team from in-game voice (Discord was silent)"
+                            else:
+                                tracks = "your mic + Discord as separate tracks"
                             log(f"  Audio clip for {folder.name}: {total_sec:.0f}s from "
                                 f"{len(pieces)} recording file(s), {tracks} ({size_mb:.1f} MB)")
                             # Say it NOW, while the host is still at the machine and can fix the
