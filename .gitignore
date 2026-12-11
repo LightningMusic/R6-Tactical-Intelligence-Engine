@@ -67,3 +67,12 @@ Claude outputs/
 data/reports/
 # Debrief video transcripts (tools/debrief.py): personal content, never commit.
 debriefs/
+
+# 2026-12-11: data/ollama_models/ is the VOD-vision model cache (5.69 GB in a
+# single blob). Nothing above caught it: the rules name data/models/, not
+# data/ollama_models/, and *.bin / *.gguf / *.safetensors all miss because
+# ollama stores blobs as "sha256-<hex>" with no extension at all. Left
+# untracked-but-not-ignored, every `git add -A` re-hashed 5.69 GB and each
+# interrupted attempt abandoned a tmp_obj_* in .git/objects/. 658 of them
+# accumulated on 10-11 Dec and took C: to 1.57 GB free.
+data/ollama_models/
