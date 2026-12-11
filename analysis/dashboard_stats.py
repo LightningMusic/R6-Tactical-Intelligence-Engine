@@ -43,9 +43,29 @@ def shots_per_kill(shots: Optional[int], kills: Optional[int]) -> Optional[float
     return shots / kills
 
 
+def competition_matches(matches: list) -> list:
+    """The matches that count as the team's own games.
+
+    The project's whole replay history belongs in one database, which means the database also
+    holds pug and ranked games -- of the 107 recovered school-era matches, 63 have only ONE roster
+    player in them. Counting those towards team win-rate, KOST or the leaderboard would be
+    nonsense, so everything team-level filters here first while the rows stay available for
+    per-player work.
+
+    The judgement itself lives in analysis/match_type.py (shared with the server's gate). A match
+    whose type is unknown is KEPT: every match stored before schema v6 has no type, and dropping
+    those would silently empty the dashboard.
+    """
+    from analysis.match_type import is_competition
+    return [m for m in matches if is_competition(getattr(m, "match_type", None), unknown=True)]
+
+
 def build_dashboard(matches: list, team_ids: set[int], roster: list[tuple[int, str]],
                     events_by_match: Optional[dict] = None, name_aliases: Optional[dict] = None,
-                    shots_by_match: Optional[dict] = None) -> dict:
+                    shots_by_match: Optional[dict] = None,
+                    competitions_only: bool = True) -> dict:
+    if competitions_only:
+        matches = competition_matches(matches)
     decided = []
     for m in matches:
         res, derived = effective_result(m)

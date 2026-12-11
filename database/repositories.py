@@ -12,6 +12,16 @@ from models.operator import Operator
 from models.gadget import Gadget
 
 
+def _row_get(row, key: str, default=None):
+    """A column that may not exist yet. sqlite3.Row raises IndexError for an unknown key, and a
+    database that hasn't run migrations (a stick plugged in from an older build, a restored
+    backup) must still load its matches rather than blow up on a missing column."""
+    try:
+        return row[key]
+    except (IndexError, KeyError):
+        return default
+
+
 class Repository:
     """
     Central data access layer for the R6 Tactical Intelligence Engine.
@@ -477,6 +487,7 @@ class Repository:
             result=mr["result"],
             recording_path=mr["recording_path"],
             rounds=[],
+            match_type=_row_get(mr, "match_type"),
         )
         for rr in round_rows:
             res = resources.get(rr["round_id"])
@@ -777,7 +788,8 @@ class Repository:
                     map=row["map"],
                     result=row["result"],
                     recording_path=row["recording_path"],
-                    rounds=[]
+                    rounds=[],
+                    match_type=_row_get(row, "match_type"),
                 )
                 for row in rows
             ]
@@ -916,6 +928,7 @@ class Repository:
                 result=row["result"],
                 recording_path=row["recording_path"],
                 rounds=[],
+                match_type=_row_get(row, "match_type"),
             )
         
     def get_gadget_options(self, operator_id: int):

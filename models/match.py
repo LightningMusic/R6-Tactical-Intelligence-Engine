@@ -24,6 +24,10 @@ class Match:
     recording_path: Optional[str]
 
     rounds: List[Round] = field(default_factory=list)
+    # The replay's own matchType name ("CustomGameOnline", "Ranked", "QuickMatch"), schema v6.
+    # None means the replay never said, which is NOT the same as "not a competition game" --
+    # analysis/match_type.is_competition decides what unknown should mean.
+    match_type: Optional[str] = None
 
     # ----------------------------------
     # Validation Layer

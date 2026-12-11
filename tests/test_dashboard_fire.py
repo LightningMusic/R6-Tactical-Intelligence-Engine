@@ -111,6 +111,20 @@ def test_only_the_measured_rounds_kills_count_even_from_the_stat_rows():
     assert out["elijah"] == {"shots": 40, "kills": 2, "rounds": 1}
 
 
+def test_pug_matches_are_kept_out_of_team_numbers():
+    """One database holds everything, including 63 recovered matches with only ONE roster player.
+    Those must not reach team win-rate or the leaderboard."""
+    from analysis.dashboard_stats import competition_matches
+    kept = competition_matches([
+        NS(match_id=1, match_type="CustomGameOnline"),
+        NS(match_id=2, match_type="QuickMatch"),
+        NS(match_id=3, match_type="Ranked"),
+        NS(match_id=4, match_type=None),          # stored before schema v6
+        NS(match_id=5),                           # no attribute at all
+    ])
+    assert [m.match_id for m in kept] == [1, 4, 5], "unknown is kept; pug and ranked are not"
+
+
 def test_round_kills_ignores_rounds_that_are_not_round_objects():
     """Older callers and test stubs pass plain values in `rounds`; that must not raise inside the
     dashboard, which has no try/except around this."""
