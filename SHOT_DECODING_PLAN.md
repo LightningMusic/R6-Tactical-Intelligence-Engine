@@ -28,14 +28,49 @@ code was changed.
 2. ~~Re-scan the archive and regenerate the fire-discipline report.~~ **DONE**: `shots_archive_v2.jsonl`,
    760 rounds, 0 failures, 720 s. Report at `FIRE_DISCIPLINE_ELIJAH_2026-12-10_CORRECTED.md`.
 3. ~~Make `tops_off`/`SHORT_MAG` magazine-relative.~~ **DONE** (`0b6c6ab`): `shots.short_mag_for`.
-4. **Backfill `matches.db` from `shots_archive_v2.jsonl`.** NOW UNBLOCKED — the coverage objection is gone.
-   The database still holds ZERO shot data, so the dashboard column and debrief section are empty for every
-   match. Join replay → stored match the way `scripts/backfill_assists.py` does (earliest round `timestamp`
-   == `matches.datetime`), then call `save_round_shots`.
-5. **Phase 5 (hit decoding) — PROMOTED.** Shots-per-kill cannot tell a miss from a shot never aimed at a
-   person, and that is now the exact question blocking Elijah's coaching answer (see Phase 4d). Health-tick
-   TLVs would give hits ÷ shots.
+4. ~~Backfill `matches.db`.~~ **DONE 2026-12-11** (`scripts/backfill_shots.py`): **85 of 113 matches,
+   446 of 611 rounds** now carry shots, up from zero. The earliest-timestamp join named in the old plan
+   text does NOT work — see Phase 6 — so it joins by roster via `analysis/match_identity.py`.
+5. ~~**Phase 5 (hit decoding).**~~ **ATTEMPTED 2026-12-11 — NOT FOUND.** Health/damage is not in the
+   `.rec` by any of seven routes tried. Full write-up and probe scripts:
+   `D:\R6_Archive\reports\replay_re\phase5\FINDINGS.md`. Summary: the only health-range TLV is the round
+   clock; float candidates are progress bars; body entities carry no property records; the movement
+   packet's spare flag bits are stance enums with no pre-death clustering; no weapon hash is monotonic;
+   the death record is a position-only ragdoll transition, byte-identical across deaths; and dissect
+   exposes no damage field. **Do not search for health again without reading that file.**
+   **Recommended replacement for the same question** (are the extra shots misses, or deliberate shots at
+   structures?): **shot geometry.** `positions.py` already gives position + yaw per body over time and the
+   ammo stream gives shot timing per weapon; a shot taken facing a near surface with no enemy in the
+   facing cone is a structural shot. This reuses the geometry that already validated the position decode
+   (killer faces victim within 15° in 95% of kills).
 6. Then the attacker weapon-model/template naming work below.
+
+### Phase 6 — the database's own metadata was wrong (2026-12-11)
+
+Found while backfilling, and each one silently broke an analysis:
+
+* **`matches.datetime` is not the match time.** For a run of 2026-09 matches it is the IMPORT time
+  (five share a datetime to within six seconds — `_played_at` fell back to `_now()`); three
+  2026-09-21 matches are exactly 5 h out from a since-fixed double UTC→local conversion. An
+  exact-timestamp join therefore found **5** of the 22 matches we held replays for and called the other
+  17 "not in the database". Fixed by joining on the **roster** (`analysis/match_identity.py`): the
+  opposing five change between games, so a full ten-player overlap is specific to one match even inside a
+  scrim block. Round counts agreed on all 22. Repair: `scripts/fix_match_metadata.py`.
+* **Shots-per-kill was divided by the kill FEED**, which is incomplete and incomplete by *different*
+  amounts per player (Elijah 22 vs 67 real kills; Hector 18 vs 24), so it REORDERED the dashboard column
+  rather than just inflating it — 142.6 vs 43.1 where the truth is 46.8 vs 32.3. Both the dashboard and
+  the debrief now take kills from `player_round_stats`. (`32ed019`)
+* **No `match_type` column existed on the client**, though the importer always read it, so a pug and a
+  competition custom lobby were indistinguishable once stored. Schema **v6** adds it; `build_dashboard`
+  filters to competition matches so the recovered pug history can live in the same database without
+  polluting team win-rate. 63 of the 107 recovered matches have only ONE roster player in them.
+* **Opponent names split by case** (`UNI`/`uni`, `Gators`/`gators`), duplicating teams wherever opponents
+  are grouped. `"Imported"` is NOT an opponent — it is the placeholder
+  `build_matches_from_import_results` writes on every import.
+* **The replays were never missing.** All 90 session packages are on the server in the `r6_data` Docker
+  volume (4.5 GB); the 2026-10/11/12 counts match the database's match counts exactly. Local copies now
+  under `D:\R6_Archive\server_uploads\` and `D:\R6_Archive\replays\server_2026\`.
+  **Check the server volume before ever saying replay data is gone.**
 **Findings + probe scripts:** `D:\R6_Archive\reports\replay_re\SHOT_FINDINGS.md` (durable).
 **Why:** fire discipline (shots fired, shots-per-kill, spray, reloads, caught-reloading) is coaching the pro
 replay tools can't get from a `.rec`. See the 2026-12-09 competitive-landscape report in `D:\R6_Archive\reports\`.
