@@ -314,7 +314,11 @@ class RecImporter:
             rp = str(raw.get("recordingProfileID") or "")
             recorder = next((p.get("username") for p in (raw.get("players") or [])
                              if rp and str(p.get("profileID")) == rp), None)
-            shots = shot_owners.player_fire(data, users, recorder=recorder)
+            # teamIndex is what keeps the recorder's own-weapon recovery honest: without it an
+            # opponent defender's fire can be credited to him on rounds he attacked.
+            teams = {p.get("username"): p.get("teamIndex") for p in (raw.get("players") or [])
+                     if p.get("username") and p.get("teamIndex") is not None}
+            shots = shot_owners.player_fire(data, users, recorder=recorder, teams=teams)
             if shots.get("total_shots"):
                 round_obj.positions["shots"] = shots
         except Exception as e:                                       # noqa: BLE001 - optional enrichment

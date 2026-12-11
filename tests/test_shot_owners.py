@@ -224,7 +224,8 @@ def test_recorder_recovery_needs_exactly_four_resolved():
     data = _stream()
     weapons = set(S.weapon_fire(data))
     owners = {PRIMARY: NAME, SECONDARY: NAME}
-    assert SO.recorder_weapons(data, owners, weapons, "Recorder") == set(), \
+    assert SO.recorder_weapons(data, owners, weapons, "Recorder",
+                               teams={NAME: 0, "Recorder": 0}) == set(), \
         "only one player resolved -- not a four-of-five keyframe"
 
 
@@ -232,15 +233,59 @@ def test_recorder_recovery_refuses_when_recorder_already_resolved():
     data = _stream()
     weapons = set(S.weapon_fire(data))
     owners = {PRIMARY: "a", SECONDARY: "b", 1: "c", 2: "d"}
-    assert SO.recorder_weapons(data, owners, weapons, "a") == set()
+    teams = {"a": 0, "b": 0, "c": 0, "d": 0}
+    assert SO.recorder_weapons(data, owners, weapons, "a", teams=teams) == set()
 
 
 def test_recorder_recovery_refuses_without_a_recorder():
     data = _stream()
     weapons = set(S.weapon_fire(data))
-    assert SO.recorder_weapons(data, {PRIMARY: "x"}, weapons, "") == set()
+    assert SO.recorder_weapons(data, {PRIMARY: "x"}, weapons, "", teams={"x": 0}) == set()
     res = SO.player_fire(data, [NAME], cross_check=False, recorder=None)
     assert all(not p["by_elimination"] for p in res["players"].values())
+
+
+def _four_of_five(recorder_team):
+    """A four-resolved keyframe with one pair left unclaimed -- the shape elimination accepts.
+    `recorder_team` decides whether the recorder defended (same side as the owners) or attacked."""
+    data = _stream()
+    spare = 0xF00FC200
+    for mag in (30, 25):
+        data += _ammo_event(spare, mag, loaded=31) + b"\x00" * 8
+    data += _loadout_block(0xF00FDEAD, spare)
+    weapons = set(S.weapon_fire(data))
+    owners = {PRIMARY: "d1", SECONDARY: "d1", 0xF00FC110: "d2",
+              0xF00FC120: "d3", 0xF00FC130: "d4"}
+    teams = {"d1": 0, "d2": 0, "d3": 0, "d4": 0, "Rec": recorder_team}
+    return data, owners, weapons, teams
+
+
+def test_recorder_recovery_refuses_when_the_recorder_was_attacking():
+    """THE REGRESSION. "Four resolved, recorder missing" also happens when he ATTACKED and one of
+    the five opposing defenders failed to resolve -- the leftover is then that defender's weapon.
+    Real case: Match-2026-09-23_15-17-49-31128 R07 credited him 46 of an opponent's shots."""
+    data, owners, weapons, teams = _four_of_five(recorder_team=1)   # owners are team 0
+    assert SO.recorder_weapons(data, owners, weapons, "Rec", teams=teams) == set()
+
+
+def test_recorder_recovery_refuses_without_team_information():
+    """No `teams` means the attack/defence case can't be told apart, so we must not guess."""
+    data, owners, weapons, _ = _four_of_five(recorder_team=0)
+    assert SO.recorder_weapons(data, owners, weapons, "Rec") == set()
+    assert SO.recorder_weapons(data, owners, weapons, "Rec", teams={}) == set()
+
+
+def test_recorder_recovery_refuses_when_the_recorder_has_no_team_listed():
+    data, owners, weapons, teams = _four_of_five(recorder_team=0)
+    teams.pop("Rec")
+    assert SO.recorder_weapons(data, owners, weapons, "Rec", teams=teams) == set()
+
+
+def test_recorder_recovery_still_works_when_he_defended():
+    """The side check must not cost us the real case: same team as the resolved owners, one pair
+    unclaimed in the keyframe, so the leftover can only be his."""
+    data, owners, weapons, teams = _four_of_five(recorder_team=0)
+    assert SO.recorder_weapons(data, owners, weapons, "Rec", teams=teams) == {0xF00FC200}
 
 
 def test_directly_linked_players_are_not_marked_by_elimination():

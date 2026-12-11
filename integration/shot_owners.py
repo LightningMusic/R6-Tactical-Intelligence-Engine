@@ -29,6 +29,9 @@ weapon region at all (only in the file head). So per-player fire discipline is d
 attacker fire is available only as a team total. A player who is absent from the result was NOT
 MEASURED -- that must never be read as "didn't shoot". Some rounds carry no keyframe at all and
 yield nothing, which is also "not measured".
+
+The recorder's own weapons come back by elimination, which needs `teams` to be safe -- see
+recorder_weapons. Without it no elimination is attempted at all.
 """
 from __future__ import annotations
 
@@ -167,7 +170,8 @@ def slot_owners(data: bytes, usernames: Iterable[str],
 
 
 def player_fire(data: bytes, usernames: Iterable[str], cross_check: bool = True,
-                recorder: Optional[str] = None) -> dict:
+                recorder: Optional[str] = None,
+                teams: Optional[dict[str, object]] = None) -> dict:
     """Per-player fire discipline for the round, plus the team totals.
 
     {"players": {username: {"shots", "reloads", "short_reloads", "reload_after", "longest_mag",
@@ -191,6 +195,10 @@ def player_fire(data: bytes, usernames: Iterable[str], cross_check: bool = True,
     Pass it to recover that player's own weapons by elimination -- they are the one the direct links
     never cover. Their entry is marked `by_elimination: True`, which is weaker evidence than a
     decoded link; everyone else's is False.
+
+    `teams` is {username: team index} (dissect's players[].teamIndex). It is REQUIRED for the
+    elimination step, which silently misattributes an opponent's fire without it -- see
+    recorder_weapons. Pass it whenever `recorder` is passed.
     """
     usernames = list(usernames)
     fire = _shots.weapon_fire(data)
@@ -207,7 +215,8 @@ def player_fire(data: bytes, usernames: Iterable[str], cross_check: bool = True,
 
     by_elimination: set[int] = set()
     if recorder:
-        by_elimination = recorder_weapons(data, owners, weapons, recorder, exclude=conflicts)
+        by_elimination = recorder_weapons(data, owners, weapons, recorder,
+                                          exclude=conflicts, teams=teams)
         for eid in by_elimination:
             owners[eid] = recorder
 
@@ -257,7 +266,8 @@ def player_fire(data: bytes, usernames: Iterable[str], cross_check: bool = True,
 
 
 def recorder_weapons(data: bytes, owners: dict[int, str], weapons: set[int], recorder: str,
-                     exclude: Iterable[int] = (), margin: int = KEYFRAME_MARGIN) -> set[int]:
+                     exclude: Iterable[int] = (), margin: int = KEYFRAME_MARGIN,
+                     teams: Optional[dict[str, object]] = None) -> set[int]:
     """The RECORDING player's own weapons, recovered by elimination.
 
     The local player is the one the direct links never cover (their loadout is replicated
@@ -266,17 +276,35 @@ def recorder_weapons(data: bytes, owners: dict[int, str], weapons: set[int], rec
     left unclaimed inside that keyframe can only be theirs.
 
     Guarded hard, because this is elimination rather than a decoded link:
+      * `teams` says the recorder is on the SAME side as the resolved owners, and
       * exactly four players resolved (the keyframe's defenders minus one), and
       * the recorder is not one of them, and
       * at most one pair is left unclaimed in the region.
     Anything else returns nothing. The +/-3 partner is pulled in even when its init block wasn't
     found, since its ammo events still carry its shots.
 
+    The side check is not belt-and-braces, it is load-bearing. "Four resolved and the recorder
+    missing" ALSO happens when the recorder ATTACKED and one of the five opposing defenders failed
+    to resolve -- and then the unclaimed weapon is that defender's, not his. Measured on
+    `Match-2026-09-23_15-17-49-31128` R07: he attacked, the four resolved owners were all on the
+    other team, and elimination credited him 46 shots that were an opponent's. One of the three
+    firings in that match was wrong this way. `teams` is what tells the two cases apart, so
+    WITHOUT IT NO ELIMINATION IS ATTEMPTED -- better unmeasured than quietly wrong.
+
     `exclude` is the weapons the two links disagreed about. Those are DISPUTED, not unclaimed, so
     they neither get assigned here nor count against the leftover limit.
     """
     exclude = set(exclude)
     if not recorder or not owners or len(set(owners.values())) != 4 or recorder in owners.values():
+        return set()
+    # The resolved owners ARE the defending side. If the recorder sits on the other team he was
+    # attacking, his guns were never in this keyframe, and the leftover belongs to the defender
+    # who went unresolved.
+    if not teams:
+        return set()
+    mine = teams.get(recorder)
+    sides = {teams.get(u) for u in set(owners.values())}
+    if mine is None or sides != {mine}:
         return set()
     init_of: dict[int, int] = {}
     for off in _occurrences(data, INIT_MARK):
