@@ -4,17 +4,147 @@
 line as we go. Owner intent: go DEEPER in the `.rec` than any public/pro tool — fire discipline is the next
 frontier after positions/walls/drones/gadgets. Chosen 2026-12-09.*
 
-**Status:** Phase 0 + Phase 1 DONE (`integration/shots.py`, validated: 403 shots). **Phase 2 SOLVED for the
-DEFENDING team — all 5 players, VALIDATED against operator magazine sizes** (2026-12-09, two independent
-structural links agree; hypothesis verified across 6 rounds / 2 matches). Attackers remain unattributable and
-that now looks like a genuine property of the format, not a missed link (evidence below).
-**NEXT: implement defender-side per-player fire discipline (Phase 3) — it is validated and ready; keep the
-attacker question open as its own task.**
+**Status:** Phase 0 + Phase 1 DONE (`integration/shots.py`, validated: 403 shots). **Attacker selected-loadout
+to weapon-init links are now directly observed:** controller `0x39e5d1e8` -> loadout entity -> primary/secondary
+item/template refs (`0x2ba12793` / `0x83409903`) -> the same ref in Type A or Type B weapon initialization.
+Validated on 11 local rounds and three archived R05 rounds spanning 2025-10, 2026-04, and 2026-09. In
+`22-45 R03` and `22-45 R05`, the mapped per-player counts sum to the independent attack-team totals exactly
+(172 and 218). In R05, all five attackers and all six firing weapon entities are mapped. The older
+`0xc4eb30b4` component/EID-offset approach remains
+experimental; its archive-wide failures do not test this new direct item-ID match. Other complete-baseline
+rounds still have shot-count gaps, and repeated instances, shared item IDs, weapon names, and ammo anomalies
+need more validation. A 102-file archived R05 sweep found no cross-owner item/template collisions; initial
+model candidates can now be inferred for one five-attacker round from operator plus ammo signatures, but
+weapon names are not yet decoded directly from replay metadata. No production code was changed.
+**NEXT (2026-12-10, reprioritised after running the decoder over real history — see Phase 4b):**
+1. **Backfill the 760 scanned rounds into `matches.db`.** The feature is built but the database holds ZERO
+   shot data, so the dashboard column and debrief section are empty for every match. This is the step that
+   turns it on.
+2. **Make `tops_off`/`SHORT_MAG` magazine-relative** — a flat 5-shot threshold mislabels 11-round shotgun
+   play as topping off, which nearly became a wrong coaching conclusion about Elijah.
+3. Raise per-player coverage on archived rounds (links resolve all 10 players; the loss is downstream of
+   `_weapon_at`'s fixed `+38`).
+4. Then the attacker model/template work below.
 **Findings + probe scripts:** `D:\R6_Archive\reports\replay_re\SHOT_FINDINGS.md` (durable).
 **Why:** fire discipline (shots fired, shots-per-kill, spray, reloads, caught-reloading) is coaching the pro
 replay tools can't get from a `.rec`. See the 2026-12-09 competitive-landscape report in `D:\R6_Archive\reports\`.
 
 ---
+
+## Attacker selected-loadout item/template -> weapon-init link (new research)
+
+This is a different and stronger path than the `0xc4eb30b4` component/EID-offset heuristic:
+
+1. `controller --0x39e5d1e8--> loadout entity` (the established loadout-owner link).
+2. The loadout entity's `0x2ba12793` value is its primary-slot item/template EID; `0x83409903` is its
+   secondary-slot item/template EID. Both fields were found for all ten players in `22-45 R05`, and all ten
+   owners matched a direct controller link (no `handle - 7` fallback).
+3. Weapon initialization carries a matching reference:
+   - Type A: the template/container entity appears at init offset `-20`, in the bytes
+     `[1b][template EID][00 00 00 00][29 aa 7a a5]`. This ID can recur across several weapon instances; it
+     groups them and is not, on its own, a player ID.
+   - Type B: the selected item EID appears at init offset `-27`, in
+     `[23][item EID][00 00 00 00][3b d7 3f c1][01 01][1a][29 aa 7a a5]`; the weapon EID is at +16.
+
+The init EID is joined to the per-weapon ammo series. The owner/slot join is exact ID equality, not proximity
+or an inferred EID delta. A repeated Type-A template can map multiple weapon instances to one player's slot;
+counting those instances as distinct guns remains unsafe. If multiple loadouts share a template ID, that
+match must be treated as ambiguous rather than assigned to whichever player is nearest.
+
+**Exact R05 cross-check (`Match-2026-12-05_22-45-20-52876-R05.rec`):** all five attacking players have direct
+loadout records, and the six firing attacker weapon entities map as follows. `Loaded` is the maximum decoded
+loaded-ammo value; gun-model names are not yet independently decoded.
+
+| Player / operator | Primary item EID -> weapon entity (shots / loaded) | Secondary item EID -> weapon entity (shots / loaded) |
+|---|---|---|
+| LightningMusic6 / Twitch | `0xf00fe468` -> `0xf00fa900` (0 / 21) | `0xf00fe444` -> `0xf00fa6fd` (17 / 17) |
+| Dutcher_YT / Zofia | `0xf00f0e4e` -> `0xf00fa403` (14 / 31) | `0xf00f0fcf` -> `0xf00fa400` (0 / 16) |
+| GRkingTay / Iana | `0xf00feafc` -> `0xf00fa56e`, `0xf00fb4d3`, `0xf00fb2a5`, `0xf00f85bc`, `0xf00f80c7` (0, 0, 45, 0, 34 shots) | `0xf00fea2f` -> `0xf00fa56b`, `0xf00fb4d0`, `0xf00fb2a2`, `0xf00f85b9`, `0xf00f80c4` (all 0 shots) |
+| Zyn_fiend69 / Thatcher | `0xf00fd3b7` -> `0xf00fa3bc` (53 / 31) | `0xf00fd398` -> `0xf00fa3b9` (0 / 3; capacity is anomalous) |
+| TreyL42 / Ace | `0xf00f1be0` -> `0xf00fbefe` (55 / 31) | `0xf00f1b61` -> `0xf00fbefb` (0 / 17) |
+
+Loaded values on Iana's primary entities are 21, 21, 21, 13 (anomalous), and 21; all five secondary
+entities report 14. The six entities with nonzero shots total `17 + 14 + 45 + 34 + 53 + 55 = 218`, exactly matching
+`shot_owners.player_fire(...)[\"other_side\"][\"shots\"]` with `players_resolved == 5`. The remaining selected
+items resolve to zero-shot entities in this round. Iana has multiple weapon-init instances referencing the
+same primary item EID; three primary instances and all five secondary instances had zero decoded shots. That
+is evidence of repeated/stale instances, not a reason to count every instance as an extra gun.
+
+The exact item/template-to-init signatures were also found in all 11 local rounds (R01–R06 across two matches) and in
+archived R05 samples from 2025-10, 2026-04, and 2026-09. These checks mapped 9–10 attacker weapon entities
+per round; the archived samples did not have a complete independent attack-team baseline. For local totals,
+`player_fire` was called with the replay recorder resolved from `recordingProfileID`; all nine non-R01 rounds
+then had `players_resolved == 5`. The first column below counts only primary/secondary firearm slots. The
+operator-gadget column comes from the same init/item match joined to the known `0xc7a0d64c` loadout field.
+`Residual` is attack-side ammo not yet joined to any recognized selected item.
+
+| Round | Primary + secondary | Operator gadget | Residual | Attack-side ammo total |
+|---|---:|---:|---:|---:|
+| `22-17 R02` | 160 | 0 | 5 | 165 |
+| `22-17 R03` | 144 | 21 | 0 | 165 |
+| `22-17 R04` | 197 | 2 | 5 | 204 |
+| `22-17 R05` | 148 | 8 | 5 | 161 |
+| `22-17 R06` | 103 | 5 | 0 | 108 |
+| `22-45 R02` | 109 | 1 | 0 | 110 |
+| `22-45 R03` | **172** | 0 | 0 | **172** |
+| `22-45 R04` | 172 | 6 | 16 | 194 |
+| `22-45 R05` | **218** | 0 | 0 | **218** |
+
+Five rounds now reconcile exactly after separating operator-gadget ammo from firearm slots:
+`22-17 R03`, `22-17 R06`, `22-45 R02`, `22-45 R03`, and `22-45 R05`. The aggregate in the last column
+comes from the same ammo decoder, partitioned by the independently resolved defender owners; it is an
+independent ownership cross-check, not an independent shot-count parser.
+
+The gadget cross-check is concrete: the 21-count R03 entity `0xf0061182` matches Nomad's operator-gadget
+item `0xf0062ced` (its mag trace `[20, 0, 1, 0, 0, 0]` and loaded value 1 are not a credible firearm magazine);
+the R06 five-count entity `0xf0099e81` matches Buck's operator-gadget slot; and the R02 entity
+`0xf00c174d` matches Ash's operator gadget for one count. Other rounds also link Zofia, Iana, and gadget
+ammo to their operator-gadget slot. No nonzero secondary-gadget slot was found in these nine rounds.
+
+The remaining residual entities have no recognized Type A/B init-to-loadout-item link and report low or
+inconsistent loaded maxima (1–6); they may be other gadget/ammo state rather than missing firearms. That is
+still a hypothesis to verify. Do not equate every `weapon_fire` entity with a firearm.
+
+An additional structural sweep over all **102 archived R05 files** found direct controller-to-loadout links
+in 101 files, 1,705 primary/secondary slot references, and 2,025 Type A/B init records matching the strict
+signatures above. Of those init records, 1,421 repeated a selected item EID; **no item EID was linked to more
+than one loadout owner** in the sweep. This does not mean every file is a complete ten-player replay: six had
+fewer than ten item-linked init records, several archived replays exposed only 4–8 player records, and one
+file contained no decompressed gameplay state. Treat missing owners/links as unknown, not as evidence against
+the mapping.
+
+So the owner-to-loadout-item bridge generalizes across these sampled replay generations, but complete shot
+coverage is not yet proven. The remaining gaps may include unrecognized init forms, duplicate lifecycle
+instances, or ammo-series errors; that diagnosis is still open. Keep weapon-model labels separate from the
+stronger owner/slot evidence.
+
+### R05 model-name candidates (inference, not decoded labels)
+
+The 2026-12-05 R05 sample provides a useful second stage: once a primary/secondary slot is attached to an
+operator, its `LOADED`/`RESERVE` signature can be compared with that operator's legal weapon pool. This gives
+specific candidates, but does **not** reveal a model string or asset ID in the replay. The evidence is from
+the same ammo decoder and the operator roster; treat it as a constrained inference, not an independent
+validation of the decoder.
+
+| Operator / slot | Observed `LOADED` / `RESERVE` | Candidate | Confidence and caveat |
+|---|---:|---|---|
+| Twitch primary | 21 / 140 | 417 | High candidate: fits the 417 rather than Twitch's 26-round F2 or 7-round SG-CQB. |
+| Twitch secondary | 17 / 96 | P9 | High candidate: fits the 17-round P9. |
+| Zofia primary | 31 / 150 | M762 | High candidate: fits a 31-round M762, not the high-capacity LMG-E. |
+| Zofia secondary | 16 / 90 | RG15 | High candidate: fits the RG15 signature. |
+| Iana primary | usually 21 / 160 | ARX200 | High candidate: the repeated 21-round instances fit ARX200 rather than 31-round G36C; one stale instance reports 13 loaded. |
+| Iana secondary | 14 / 91 | MK1 9mm | High candidate: fits its observed 14-round signature. |
+| Thatcher primary | 31 / 150 | L85A2 | High candidate: fits the 31-round L85A2 rather than the 26-round AR33. |
+| Thatcher secondary | 3 / 43 | P226 Mk 25 | Roster-only candidate: the loaded value is anomalous and cannot identify the model. |
+| Ace primary | 31 / 150 | AK-12 | High candidate among Ace's primary options; not yet matched to a replay asset identifier. |
+| Ace secondary | 17 / 96 | P9 | High candidate: fits the 17-round P9 signature. |
+
+This makes model identification plausible when the operator's weapon pool plus ammo signature leaves one
+candidate. It is not yet a general model decoder: shared magazine signatures, stale/duplicated instances,
+operator balance changes, and anomalous loaded values can leave multiple candidates. The safe generalized
+result should therefore be `candidate` only when the legal pool and observed signature uniquely agree, and
+`unknown/ambiguous` otherwise. Next validation should test alternate weapon choices for the same operators
+and expand the candidate table across operators before any production labels are proposed.
 
 ## What we already know (confirmed by probe)
 
@@ -57,7 +187,7 @@ replay tools can't get from a `.rec`. See the 2026-12-09 competitive-landscape r
       updates, mag range, mag_size (from loaded). Pure; unit-tested on synthetic streams (`tests/test_shots.py`).
 - [x] Validated on a real round: 403 shots, 14 weapons fired of 30 entities, mag sizes 21-31 (plausible AR/SMG).
 
-### Phase 2 — Player association  *(status: PARTIAL + fully CHARACTERIZED 2026-12-09)*
+### Phase 2 — Player association  *(status: defender SOLVED; attacker owner association reproduced, still experimental)*
 Tested round: `Match-2026-12-05_22-45-20-52876-R05.rec` (one round, 43 MB; R05 ⇒ not concatenated). 10 players,
 30 weapon entities, 403 shots.
 
@@ -92,17 +222,70 @@ X4ktrey/Alibi 17 sh, Mars/Thorn 47, Masterian/Doc 11, ohboy/Lesion 14, Huntindee
 R01 of each match yields nothing at all (no keyframe) → emit nothing. Link (B) covers strictly more than (A):
 it resolved R06 and R03 (22:45) where "next equip record" found nothing.
 
-**NOT SOLVED — attacker weapons; a CHARACTERIZED NEGATIVE after nine approaches (see Phase 2 NEXT (c)).**
-Attackers are never attributable in any round. Their weapons sit spread across the tail among two
-global-manager entities (`0xf00a076e`/`0xf00a0737`), with no keyframe and no equip adjacency. Decisive details:
-the per-player `0xc4dc5441` entity appears only twice for an attacker, both in the file HEAD, never in the
-weapon region (defenders': 6–13 times, including the keyframe); and an attacker weapon's referenced entities
-have ZERO overlap with any player's ~20-entity personal set. Attacker fire is therefore available only as a
-TEAM aggregate (`other_side`), which is shipped and exact.
+**ATTACKER OWNER ASSOCIATION FOUND — do not confuse it with the earlier direct-link dead ends below.**
+The value-first `0xc4eb30b4` field resolves through the established deployable-owner chain, and its subject
+entity has a repeatable EID relationship to nearby weapon-init records. A re-scan that parses both init
+variants found 23 primary/secondary pair instances across the 9 available R02-R06 rounds. Each pair has
+`primary = secondary + 3`; in these observations, the component subject is 8 or 9 EID steps below the primary
+and 5 or 6 below the secondary. In `22-45 R03`, this maps five distinct owners to five distinct attackers.
+The primary's Type-B init carries its weapon EID at offset +16 after `5f 85 cc 85`, not at the Type-A +9
+offset, which explains why the earlier Type-A-only scan missed some primaries. The Type-B preamble does not
+name a player/controller, but it does carry the selected loadout item EID; matching that to the player's
+loadout record provides the indirect owner link documented above.
 
-**Dead-ends proven (do NOT re-try without a new idea):**
-- the weapon's own container (`1b <ent> 00000000` before the `0x29aa7aa5` field at the end of the init preamble)
-  is a weapon TEMPLATE, not an owner — attackers share `0xf00feafc` (primaries) / `0xf00fea2f` (secondaries).
+**One round now passes an exact end-to-end test.** In `22-45 R03`, the five linked attacker primaries are:
+X4ktrey69/Twitch 31, Mars5639/Deimos 5, Masterian15210/Finka 0, ohboyimcrxppled/Sledge 23, and
+Huntindeer556/Jackal 113 shots. Their sum is **172**, exactly matching the `other_side.shots` value returned
+by `shot_owners.player_fire` for that round when all five defenders resolve. The five owners are distinct, the
+pair EIDs are distinct, and the paired secondaries report zero shots. This is a true positive validation of
+per-player attacker attribution for this round, not merely a roster/capacity inference.
+
+This is not yet a general production rule: other rounds have incomplete owner-linked coverage, some
+owner-linked pairs are zero-shot or malformed, Iana has five pair instances in one round, and the R05
+Twitch-side candidate includes reserve-like ammo leakage. Keep the exact attack-team aggregate (`other_side`)
+unchanged until broader round coverage, duplicate-instance semantics, and ammo validity are resolved.
+
+**Historical generalization check (2026-12-10):** scanned one R03 (or middle-round fallback) from each of
+130 archived matches spanning `Y10S3` through `Y11S3`; the archive contains 765 rounds total. The signed
+EID relationship flips across the replay versions:
+- Common `Y10S3`/`Y10S4` sample pairs use `(P - subject, S - subject)` values
+  `(-4,-7)`, `(-5,-8)`, `(-6,-9)`, `(-7,-10)`, `(-8,-11)`, or `(-9,-12)`.
+- Common `Y11S1`/`Y11S3` sample pairs use `(7,4)`, `(8,5)`, `(9,6)`, or `(10,7)`.
+- These are empirical families, not a complete grammar. A few samples also produced distant offsets such as
+  `(24,21)`, `(-24,-27)`, and `(39,36)`; they are not accepted as owner links yet because nearby-pair
+  coincidences have not been ruled out.
+
+The common signed patterns still preserve a three-EID gap between primary and secondary, and the nearby
+`0xc4eb30b4` value resolves to a roster player in a subset of cases. Extending the same common-offset rules
+over all 765 archived rounds (not just one representative round per match) yielded 1,400 owner-resolved
+primary candidate mappings, 679 with decoded fire, and 16,600 candidate primary shots. These are aggregate
+observations across rounds, not 1,400 unique weapons. Among the 93 rounds where all five defenders resolved
+and the attack-team total was independently available, **zero** candidate sums matched the team total. Some
+linked candidates are zero-shot, gadget-like, duplicated, or have invalid magazine signatures; many firing
+entities remain unlinked. The EID sign change is a concrete generalization improvement, not evidence that the
+attribution is complete.
+
+The archive-wide scan had no parsing errors. Per-month results (candidate mappings / firing candidate rows /
+candidate primary shots / rounds with an independent attack-team total) were:
+
+| Archive month | Mappings | Firing rows | Candidate shots | Totals available |
+|---|---:|---:|---:|---:|
+| 2025-10 | 141 | 40 | 386 | 1 |
+| 2025-11 | 40 | 8 | 158 | 0 |
+| 2025-12 | 241 | 39 | 267 | 3 |
+| 2026-01 | 171 | 37 | 300 | 0 |
+| 2026-02 | 157 | 101 | 2,893 | 0 |
+| 2026-04 | 141 | 99 | 2,814 | 31 |
+| 2026-09 | 509 | 355 | 10,128 | 58 |
+
+Most archive rounds lack five resolved defenders, so they cannot provide an independent full attack-total
+comparison. The 93 complete-baseline rounds are the measured subset for the zero exact-sum result.
+
+**Earlier direct-link dead ends (the selected-loadout item bridge above is a new exception):**
+- the weapon's own container (`1b <ent> 00000000` before the `0x29aa7aa5` field at the end of the Type-A init)
+  is a weapon-kind/template reference, not a player/controller ID. By itself it is not an owner link. The
+  new result is that selected loadout slots can reference the same template EID; equality with the init
+  reference then maps the weapon to a player when that template belongs to a unique loadout owner.
 - the entity-valued TLV records that `shots.ammo_events` discards (hash slot top byte >= 0xF0) are neighbouring
   weapon entities, not owners. Checked — nothing lost by discarding them.
 - slot→weapon is NOT a property of the slot's record (slot records carry no weapon ref).
@@ -133,31 +316,208 @@ TEAM aggregate (`other_side`), which is shipped and exact.
       (SMG-11 16+1, shotgun) and `L21`+`L16` as Aruni (Mk 14 EBR 20+1) — the same operator gives the same
       magazine pair every time, and it correctly declines in all 5 rounds he attacked.
       Now covers 4 of 4 of his defence rounds that have a keyframe.
-- [x] (c) **Attacker per-player attribution — CHARACTERIZED NEGATIVE** 2026-12-10. Attacker weapon records carry
-      NO reference to anything player-specific. Shipped instead: `other_side` in `player_fire`, the attacking
-      team's fire as a TEAM aggregate (shots/reloads/short_reloads/shots_per_reload). Verified exact — R05's 218
-      unattributed shots are precisely the six attacker weapons (55+53+45+34+17+14). Trust it only when
-      `players_resolved == 5`; 9 of 11 rounds qualify.
-      **Nine distinct approaches, all negative — do not re-grind without a genuinely new idea:**
+- [x] (c) **Attacker per-player attribution — direct weapon-owner links characterized negative; new component
+      link found 2026-12-10 (see below).** The earlier search found no owner reference on the weapon entity
+      itself. The value-first `0xc4eb30b4` edge below is a genuinely new path through a neighboring init
+      component, and supersedes the earlier "attackers remain unattributable" conclusion. Production still
+      uses `other_side` as the exact attack-team aggregate (R05's 218 shots are 55+53+45+34+17+14); trust it
+      only when `players_resolved == 5`.
+      **The previous nine approaches were negative for the direct links they tested; don't re-grind them:**
       1. property links both directions over every hash; 2. all 55 controller-outgoing hashes (15 give one
       entity per player) — none binds an attacker weapon; 3. the `+38` init-marker geometry that works for
       defenders (covers 7/30, all defender primaries); 4. proximity to controller / slot / pawn / body at every
       offset; 5. temporal + stream proximity (ammo is tail-only, 42.4–43.0 M; bodies 0.2–37.7 M); 6. spatial
-      (weapons have no position track); 7. intersecting each weapon's referenced entities with each player's
-      ~20-entity personal set — **zero** overlap for every attacker weapon; 8. the file head (no weapons there);
+      (weapons have no position track); 7. the earlier intersection of direct owner/component entities with
+      weapon-record references — **zero** direct owner overlap; that did not test the newly discovered equality
+      between a loadout slot's item EID and the Type-A/Type-B init field; 8. the file head (no weapons there);
       9. elimination (works for the recorder only because the keyframe bounds the set at five — attackers have
       no keyframe, so nothing bounds them).
       Elijah's weapon-type-hash idea WAS partly right and is now resolved: `0xf00feafc` / `0xf00fea2f` are real
-      shared TEMPLATE entities reached from the init preamble (`1b <template> 00000000` before `0x29aa7aa5`),
-      but they group by weapon KIND and are shared across players (4 attacker primaries share `eafc` while
-      their magazines differ), so they cannot identify an owner. Defender weapons get a UNIQUE container each;
-      attackers share — the same asymmetry seen everywhere else.
+      shared weapon-kind/TEMPLATE entities reached from the init preamble. A template ID alone is not an owner
+      and may recur across weapon instances; however, selected primary/secondary loadout records reference
+      those item IDs, so a unique owner-to-item match is informative (see the new bridge above). Defender
+      weapons also have their own distinct container path.
       Attacker weapons use BOTH init variants (Type A `1a/1e`, and Type B `22/b6` — `befe`, `a3bc`, `a403`,
-      `a56e`); the Type-B preamble was checked separately and also names no player.
-      Likely cause (unproven): defenders' loadouts are in the prep-phase snapshot, while attackers hold drones
-      during prep and their weapons are created per-spawn with no persistent owner binding in the property
-      stream. If this is ever revisited, the one untried angle is a live-capture cross-reference, not more
-      `.rec` archaeology.
+      `a56e`); the Type-B preamble has no player/controller ID, but it does contain the selected loadout item
+      reference used by the new bridge above.
+      The earlier prep-snapshot / per-spawn explanation was a hypothesis, not a result; the new component edge
+      demonstrates that at least some attacker weapon initialization data retains an indirect player link.
+- [x] **Operator-constrained weapon candidates — cross-round signal, not a general owner link (2026-12-10).**
+      Scanned all 9 locally available non-R01 rounds with `players_resolved == 5`; among attacker weapons that
+      fired, the only entities with a non-sentinel `loaded` value of 51 or 150 were two 50-round candidates
+      and one 150-round candidate:
+      - `Match-2026-12-05_22-17-48-52876-R02.rec`: all five defenders resolve. The attacker roster includes
+        Jackal, and only Jackal among those five can equip the PDW9. Unattributed entity `0xf0053113` has
+        `loaded` values 50/51 and a repeated 50-round current-mag trajectory; strong evidence for
+        **Monkeyking46551's PDW9**.
+      - `Match-2026-12-05_22-45-20-52876-R03.rec`: a different Jackal, Huntindeer556, is on attack. Entity
+        `0xf00dfd23` again has `loaded == 51` and a trajectory beginning at 50; strong independent evidence
+        for **Huntindeer556's PDW9**. The repeated capacity in two different matches, with different Jackal
+        players and no other 50-round-capacity attacker weapon in the scanned rounds, makes this a credible
+        operator-constrained identification rule.
+      - A `loaded == 26` signature (25-round magazine plus chamber) is consistent with the F2 or AR33,
+        but the new owner-field evidence corrects the capacity-only inference: `0xf006116c` (76 shots,
+        sw1ng_ova as Twitch, 22-17 R03) and `0xf00de04b` (31 shots, X4ktrey69 as Twitch, 22-45 R03) both
+        have an owner-linked pair consistent with Twitch's F2 + P9. `0xf0099c24` (43 shots, 22-17 R06) is
+        instead linked to TestyKoals (Ash), despite its 26-round capacity. This is a material mismatch with
+        the expected operator loadout; do not identify an F2 by capacity alone, and keep the relationship
+        under validation. The separate `0xf0050db4` 26-round entity in 22-17 R02 has no confirmed owner link;
+        the earlier Thatcher/AR33 assignment was roster-only and is not established.
+      - In `22-45 R03`, entity `0xf00de038` has a 41-round signature and 5 shots. Deimos is the only
+        attacker in that roster whose primary options include a 40-round AK-74M, making this a plausible
+        **Deimos AK-74M** candidate, but the sample is small.
+      - **Shot-count caveat for both PDW9 entities:** the current-mag series also contains reserve-like spikes
+        (e.g. values 121/160), so do not treat the current `weapon_fire` shot totals (124 and 113) as clean
+        per-player counts until the ammo parser handles these anomalies.
+      - `Match-2026-12-05_22-17-48-52876-R05.rec`: all five defenders resolve. Unattributed entity
+        `0xf008afeb` has `loaded == 150` throughout, reserve 151, and a clean magazine trajectory
+        `150 -> 125` counting exactly 25 shots with no reload. Zofia is the only attacker who can equip the
+        LMG-E, whose 150-round magazine matches: **strong evidence this is Zofia Mallikue's LMG-E**.
+      - **Important ambiguity checks:** another 26-round firing entity occurs in `22-45 R02`, whose listed
+        attacker roster has no obvious F2/AR33 option; a 26-round entity in `22-17 R04` is compatible with
+        Flores (AR33) and Twitch (F2), but the new owner field maps it to TestyKoals (Flores) and it fired
+        once. A 41-round entity also occurs in `22-45 R02`
+        where Deimos is not on attack. These may be unrecognized loadouts, residual non-attacker entities,
+        or limits in reading `loaded`; do not auto-assign by capacity alone. The repeat matches above are
+        useful only when roster constraints are uniquely discriminating.
+      These are inferences from the known operator roster plus distinctive weapon capacities, not reusable
+      owner pointers. Isolated 21/31/17 capacities remain ambiguous; the paired signatures below provide
+      stronger constraints in a few rounds.
+- [x] **Attacker primary/secondary pair signatures — new operator-constrained candidates (2026-12-10).**
+      Scanned all 9 non-R01 rounds with resolved defender owners for weapon pairs matching the validated
+      defender EID geometry: primary EID `P`, secondary EID `P - 3`. Attacker init offsets are not uniform:
+      the initial scan found eight pairs 305 bytes apart and eight more 320 bytes apart (both init variants
+      read as Type A). This is structure, not an owner reference. The 305-byte pairs were
+      `22-17 R04` 21/17, `22-17 R05` 26/19, `22-17 R06` 21/17, `22-45 R04` 21/17, and four 21/14 pairs in
+      `22-45 R05` (this initial both-inits scan missed a fifth 21/14 pair later recovered by the owner path).
+      The additional 320-byte pairs are `22-17 R02` 21/1, `22-17 R03` 1/16, `22-17 R04` 16/3,
+      `22-17 R05` 6/14, `22-17 R06` 6/14, two in `22-45 R02` (21/1 and 9/160), and `22-45 R04` 16/3.
+      Several have implausible loaded values or only one ammo sample; pair geometry by itself does not prove
+      that both entities are a player's selected guns. The owner-link scan below now resolves a subset and
+      finds a fifth 21/14 pair in `22-45 R05`; some pairs have only one recognized init marker.
+      - **Twitch / 417 + P9 candidate:** in `22-17 R06`, `0xf0099f3a` / `0xf0099f37` has loaded 21/17
+        (current mags 20/16), the exact pair geometry, and 3/0 shots. The attack roster is Kali, Sledge,
+        Buck, Ash, and Twitch. The 20+1 primary and 16+1 P9 secondary combination distinguishes Twitch from
+        Buck's 20+1 CAMRS + 13+1 MK1 9mm. This R06 pair remains roster-only. The same 21/17 pair occurs in
+        `22-17 R04` (`0xf007e372` / `0xf007e36f`, 56/0 shots) and `22-45 R04` (`0xf00ec90e` /
+        `0xf00ec90b`, no shots); both now map to LightningMusic6 (Twitch) via the component-owner field.
+        R04's primary trace has two reset-sized drops.
+      - **Iana / ARX200 + MK1 9mm candidate:** `22-45 R05` has five separate 21/14 pairs. The attack roster
+        includes Iana, whose ARX200 + MK1 9mm is a distinctive 20+1 / 13+1 combination among that roster.
+        `0xf00fb2a5` / `0xf00fb2a2` is the cleanest instance: 45/0 shots, loaded 21/14, and current mags
+        20/13. A second pair, `0xf00f80c7` / `0xf00f80c4`, has a matching 14-round secondary and 34 decoded
+        primary shots, but its mag series `20,12,11,9,8,7,6,125,105` contains a reserve-like spike; the
+        final 20-shot drop is suspect, leaving 14 credible decrements before the spike. The other three pairs
+        (`0xf00f85bc` / `0xf00f85b9`, `0xf00fb4d3` / `0xf00fb4d0`, and `0xf00fa56e` / `0xf00fa56b`)
+        did not fire. The component-owner field maps all five pairs to GRkingTay (Iana); repeated matching
+        pairs may be per-spawn or replicated instances, but that is unproven. Do not sum them into Iana's
+        per-player total yet.
+      - **Negative/control:** the `22-17 R05` 26/19 pair (`0xf008ab54` / `0xf008ab51`) maps to Twitch but
+        did not fire and does not match the expected 26/17 F2 + P9 capacity pair. Owner linkage alone does
+        not prove weapon identity or that the entity was the selected loadout.
+      - **Additional candidates from the 320-byte form:** in `22-17 R03`, `0xf0061182` / `0xf006117f` has
+        current-mag values starting 20/15, but the new owner field maps it to PrimeNatexX (Nomad), not
+        Twitch; loaded values are 1/16 and the primary series is anomalous, so the weapon identity remains
+        unresolved. In `22-17 R06`, `0xf0099e81` / `0xf0099e7e` starts at current-mag 30/13,
+        consistent with a 31/14 C8-SFW + MK1 9mm-style pair and Buck is on attack. However, the same
+        30/13 signature occurs in `22-17 R05` (`0xf008d393` / `0xf008d390`) when Buck is absent. Both
+        traces have large drops/reset anomalies and loaded values 6/14, so this does not establish a Buck
+        mapping; treat it as a counterexample to capacity-only uniqueness.
+      - **Value-first reference check (now resolved):** the `0xc4eb30b4` entity value in each of the five
+        `22-45 R05` pair chains is `0xf00fc133`. Although raw historical pawn links made that entity appear
+        shared, the existing `drone_owners` resolver and the username embedded in its record both resolve it
+        to GRkingTay (Iana). This became the first concrete clue to the component-owner path below.
+      No production attribution or shot totals changed. Continue by explaining why identical pair-shaped
+      entities recur, and validate the new component-owner path against more rounds before emitting per-player
+      shot counts. Keep all candidate counts separate from the exact attack-team aggregate.
+- [x] **Attacker component-to-player owner link — full five-player round recovered (2026-12-10).**
+      New path, not covered by the nine earlier negatives: in an init-neighbor component record, the
+      value-first field layout is `<entity value:u32><00 00 00 00><hash 0xc4eb30b4><tag 0x22|0x23>`.
+      Resolve its entity value using the existing `drone_owners.deployable_owners(data, usernames)` chain
+      (controller -> pawn -> deployable; the `drone_owners` resolver is already validated separately). The
+      Component-to-pair geometry is replay-version dependent. The 23 local pair observations use the newer
+      `(P - subject, S - subject)` values `(8,5)` or `(9,6)`, with `S=P-3`. A stratified scan of one round in
+      each of 130 archived matches found older common signed families `(-4,-7)` through `(-9,-12)` in Y10
+      and newer variants `(7,4)` through `(10,7)` in Y11. Init distance varies by record layout; roughly
+      190–1355 bytes were observed in the sampled matches, so do not bake one byte offset as a universal rule.
+      - **Both weapon init variants now parsed:** Type A is
+        `5f 85 cc 85 1a 1e d1 7f d6 <eid>` (EID at +9); Type B is
+        `5f 85 cc 85 22 b6 69 cb 6a 01 01 1a 1e d1 7f d6 <eid>` (EID at +16). The earlier Type-A-only
+        scan therefore missed Type-B primaries. Re-scanning the 9 available R02-R06 rounds with both forms
+        finds 23 owner-linked, init-backed primary/secondary pair instances. Eleven use Type-B primaries;
+        every pair has the expected `P` / `P-3` EID relation. This is separate from the Type-B preamble
+        itself, which still contains no player owner.
+      - **Strongest validation: `22-45 R03` maps all five attacking players one-to-one.** Each field is
+        exactly 729 bytes before the secondary init; `P = secondary + 3`. The mapped pairs are:
+        X4ktrey69/Twitch `0xf00de04b/0xf00de048` (loaded 26/17, 31/0 shots; F2 + P9 signature);
+        Mars5639/Deimos `0xf00de038/0xf00de035` (41/6, 5/0; AK-74M-capacity signature);
+        Masterian15210/Finka `0xf00dfeaa/0xf00dfea7` (31/19, 0/0; M762 + GSH-18 signature);
+        ohboyimcrxppled/Sledge `0xf00dff77/0xf00dff74` (31/34, 23/0; secondary capacity anomalous);
+        Huntindeer556/Jackal `0xf00dfd23/0xf00dfd20` (51/5, 113/0; PDW9-capacity signature).
+        Two deployable records contain the matching username directly; the other three resolve through the
+        existing controller/pawn ownership chain. Five distinct owners map to five distinct pairs and match
+        the five attackers in the round. Their primary counts (31 + 5 + 0 + 23 + 113) total 172, exactly
+        equal to the independent attack-team aggregate for this round; all five paired secondaries have zero
+        shots. This is the first exact per-player attacker-fire result. It validates the association in this
+        round, not the generalization to every round.
+      - **Independent repeats:** the Jackal/PDW9-capacity weapon in `22-17 R02` (`0xf0053113`, 124 decoded
+        shots) is linked to Monkeyking46551; the second Jackal in `22-45 R03` is linked to Huntindeer556.
+        The Twitch 26-round primary appears owner-linked in `22-17 R03` and `22-45 R03` (the secondary
+        signatures differ, and only the latter is a clean 26/17 pair). The Twitch 21/17 pair in `22-17 R04`
+        maps to LightningMusic6 (56 shots, two resets) and recurs with no fire in `22-45 R04`. In
+        `22-45 R05`, all five 21/14 pair instances map to GRkingTay; two fired (45 and 34 decoded shots),
+        while three are zero-shot instances. Do not sum duplicates until lifecycle semantics are known.
+      - **Cross-round coverage against the independent team total:** all nine rounds below have five
+        defenders resolved, so `other_side.shots` is a valid attack-team total. The left column sums the
+        currently owner-linked attacker primary candidates only; it is not a claim that every candidate is
+        selected or clean.
+
+        | Round | Linked primary shots | Attack-team shots |
+        |---|---:|---:|
+        | `22-17 R02` | 124 | 165 |
+        | `22-17 R03` | 97* | 165 |
+        | `22-17 R04` | 57 | 204 |
+        | `22-17 R05` | 0 | 161 |
+        | `22-17 R06` | 43 | 108 |
+        | `22-45 R02` | 40 | 110 |
+        | `22-45 R03` | **172** | **172** |
+        | `22-45 R04` | 39 | 194 |
+        | `22-45 R05` | 132 | 218 |
+
+        `*` The `22-17 R03` raw sum includes Nomad's anomalous 1-round-loaded primary candidate (21 decoded
+        shots); Twitch accounts for 76. Only `22-45 R03` is currently a complete exact match. The gaps
+        elsewhere show the method is not yet a full attacker-loadout solution.
+      - **Unresolved R05 attackers:** the 55-shot `0xf00fbefe` (31-round capacity) has a nearby
+        `0xc4eb30b4` component subject `0xf00fbef5` at `P-9`, but its value `0xf00fbef4` does not resolve to
+        any attacker's deployable. Following its `0x29aa7aa5` parent also did not yield a unique player link.
+        The 14-shot `0xf00fa403` (also 31-round capacity) has no component subject at the observed `P-8/P-9`
+        offsets. Both remain unassigned; capacity alone cannot distinguish the R05 operators' 31-round guns.
+      - **Partial Twitch lead in `22-45 R05` (not a confirmed loadout):** a `0xc4eb30b4` field resolves to
+        LightningMusic6 and has subject `0xf00fa6f7`. The nearby 17-round entity `0xf00fa6fd` is subject +6,
+        matching the secondary offset observed in other owner-linked pairs. The nearby 21-round entity
+        `0xf00fa900` does not match the expected primary offset (+8/+9), so these must not be called a pair.
+        More importantly, the 17-round entity's current-mag series is `[16, 16, 15, 110, 94, 16]`; 110 and
+        94 exceed its loaded magazine (17), and the decoded 17 shots include a likely reserve leak (110→94).
+        Only the 16→15 decrement is plausible as a shot. Keep the owner-linked entity as a lead, but reject
+        its raw shot total and do not infer a Twitch loadout from it.
+      - **Important mismatch/control:** in `22-17 R06`, `0xf0099c24/0xf0099c21` (26/19, 43/0 shots) maps via
+        a username-bearing deployable record to TestyKoals (Ash), not LightningMusic6 (Twitch). Ash's known
+        loadout does not explain an F2-like 26-round primary. This disproves capacity-only Twitch naming and
+        means the owner association, weapon identity, and selected-vs-stale entity status must be validated
+        separately. Keep this pair's owner candidate, but do not label it F2.
+      - `22-17 R03` also maps a 1/16 pair to PrimeNatexX (Nomad), and `22-45 R02` maps 21/1 and 9/160
+        pairs to Ash and Maverick respectively. Their capacity signatures are poor, illustrating that a
+        player link alone does not make every associated pair a selected/fired weapon.
+      **Archive generalization update:** after the 130-match stratified test, scanned every one of the 765
+      archived rounds using the common signed offset families observed in Y10/Y11. Found 1,400 owner-resolved
+      primary candidate mappings, 679 with fire, representing 16,600 candidate shots across rounds. None of
+      the 93 rounds with all five defenders resolved matched the independent attack-team shot total. The scan
+      completed without parsing errors. Uncommon offsets (including ±24 and +39) remain unresolved and must
+      not be accepted by proximity alone. This makes the component route version-aware in principle, not
+      complete.
+      Next: identify why many fired weapon entities have no resolving component edge, validate candidate
+      false-positive rates and weapon-vs-gadget identity, explain duplicate instances, and reject corrupted
+      ammo samples before considering production attribution.
 - (d) Filter gadget/drone weapon entities (keep real guns); sanity-check odd `loaded` values (R06 Jager read
       L65, which fits no real magazine — likely a reserve value leaking into `loaded` for that weapon).
 - (e) The 2 rounds with no keyframe (R01 of each match): find whether the loadout is written elsewhere there.
@@ -195,8 +555,16 @@ TEAM aggregate (`other_side`), which is shipped and exact.
 - [ ] Store in `round_N_events` (or a new `round_N_shots` derived metric) at import, like positions/events.
 
 ### Phase 4 — Surface it  *(status: debrief section DONE 2026-12-10)*
-- [x] Stored at import: `round_obj.positions["shots"]` in `rec_importer._attach_positions`, riding in the
-      positions blob exactly like `walls`/`drones`/`gadgets` (no new derived metric, loads wherever positions do).
+- [x] ~~Stored in the positions blob~~ **MOVED to its own `round_<n>_shots` derived metric** 2026-12-10.
+      The positions blob was the wrong home and the measurement says so: the client DB has **267**
+      positions blobs but **700+** rounds with events, and the ammo stream decodes on essentially every
+      round (**760 of 760** archived rounds, zero failures). Riding in positions threw most of the
+      history away, and `_attach_positions` made it worse — the shots block sat after an early `return`
+      that fires whenever the movement decode fails, so a failed positions decode silently cost the
+      shot data too. Now decoupled end to end: `rec_importer._attach_shots` is its own step,
+      `match_builder.save_round_shots`/`load_round_shots`, `team_facts.fire_discipline` takes the shot
+      mapping directly, `intel_engine._round_shots` feeds it, and the dashboard column reads the metric.
+      No migration was needed: **0 of 267** stored blobs had shot data. `tests/test_shots_storage.py`.
 - [x] **FIRE DISCIPLINE** section in the debrief: `team_facts.fire_discipline()` + `fire_discipline_lines()`,
       wired into `build_match_facts` and `assemble_report` (after MAN ADVANTAGE). Our players by NAME on
       defence; the attack side as a TEAM total with the reason stated in the line itself, so a thin section
@@ -218,7 +586,49 @@ TEAM aggregate (`other_side`), which is shipped and exact.
       that is 267 blobs over 47 matches in **0.42 s**, cheap next to the match load the dashboard already
       does. So it does NOT need its own derived metric; the storage design stands.
 - [ ] Server-side: the debrief runs server-side through the same `analysis/` code, so the section comes along
-      once a match is re-imported with the shot data. Older matches have no `shots` key → section is omitted.
+      once a match is re-imported with the shot data. Older matches have no `shots` metric → section is omitted.
+- [ ] **Backfill the 760 scanned rounds into the client DB.** The scan exists
+      (`D:\R6_Archive\reports\replay_re\shots_archive.jsonl`) and the metric exists, but nothing has been
+      written to `matches.db` yet, so the dashboard column and the debrief section are still empty for every
+      stored match. Join replay → stored match the way `scripts/backfill_assists.py` does (earliest round
+      timestamp == `matches.datetime`), then `save_round_shots`. THIS is the remaining step that turns the
+      feature on for real.
+
+### Phase 4b — A false attribution found by running it on real history  *(2026-12-10)*
+- [x] **`recorder_weapons` credited the recording player with an opponent's fire.** It inferred "four
+      defenders resolved and the recorder is not one of them, so the unclaimed weapon is his". That shape
+      ALSO occurs when he **attacked** and one of the five opposing defenders failed to resolve — and then
+      the leftover is that defender's gun. Measured on `Match-2026-09-23_15-17-49-31128`: he attacked R07,
+      the four resolved owners were all on the other team, and elimination credited him **46 shots that were
+      an opponent's**. One of the three elimination firings in that match was wrong this way. It never
+      showed on the 2026-12-05 replays because all five defenders always resolved there when he attacked.
+      Fixed: the resolved owners ARE the defending side, so `teams` (dissect `players[].teamIndex`) tells the
+      two cases apart. `player_fire`/`recorder_weapons` now take `teams` and require the recorder to be on
+      the same side as the resolved owners; **without team data no elimination is attempted at all.**
+      Nothing stored was corrupted — no match in the DB carried shot data yet. Commit `dc0241e`.
+      **Lesson: a guard built from one match's shapes encodes that match's coincidences. Run it over the
+      archive before trusting it.**
+- [x] **Whole-archive scan + per-player profiling tools** (`scripts/scan_shots.py`,
+      `scripts/fire_profile.py`). 760 archived rounds, zero failures, 11 minutes at below-normal priority.
+      Coverage found: the ammo stream decodes everywhere, but per-player owners resolve on far fewer
+      archived rounds than on the 2026-12-05 replays (often 0 or 4 of 5). The links themselves are fine —
+      `linkB`/`linkA` resolve all 10 players — so the gap is downstream of `_weapon_at`'s fixed `+38`
+      geometry. **Open lead:** many rounds have 14–19 weapon-init blocks that no loadout entity points at.
+      Note `5F 85 CC 85` is a property hash that ALSO heads an empty slot-count record
+      (`04 02 00 00 00` then zeros, no entity) — those are not weapon inits, which is why the `+38`
+      requirement is load-bearing rather than incidental.
+- [x] **Magazine use must never be compared across weapon classes.** Raw shots-per-magazine said Elijah had
+      a glaring reload problem: 7.0 shots a magazine, 61% of magazines ended after ≤5 shots, against the
+      team's 9.6–11.5 and 21–36%. Artefact. His measured rounds are mostly Kaid and Lesion, whose TCSG12 and
+      Q-929 hold **11 rounds**, against the team's **31-round** rifles — and `SHORT_MAG = 5` was calibrated
+      for rifles. Restricted to 26–31 round weapons he spends **12.9** shots a magazine, the most on the
+      team. `fire_profile.py` now reports magazine use per class, or normalised by the magazine's own size.
+      **This applies to the debrief's `tops_off()` too: it uses the same flat `SHORT_MAG`, so it will
+      mislabel any shotgun/pistol/DMR player. Not yet fixed — see the open item below.**
+- [ ] **`shot_owners.tops_off()` / `shots.SHORT_MAG` need to be magazine-relative**, for the reason above.
+      A flat 5-shot threshold flags normal 11-round shotgun play as topping off. Use a share of `mag_size`
+      (with `mag_size` trusted only in 6–31, since `loaded` reads 80/41/35 on some weapons), or report per
+      class. Until then the debrief's habit line is unsafe for anyone not holding a rifle.
 
 ### Phase 5 — Accuracy (stretch, separate decode)  *(status: not started)*
 - [ ] Decode HIT / health-tick TLVs on victims (antigravity report notes "health ticks"). Probe like the ammo
@@ -284,3 +694,24 @@ source of coaching conclusions about the team.
   218 unattributed = the six attacker weapons). Elijah's weapon-type-hash idea resolved: templates are real
   but group by KIND and are shared, so they can't identify an owner. 24 tests pass.
   **Phases 0–3 complete. Phase 4 (surface it in the debrief) is the remaining work.**
+- 2026-12-10 (attacker generalization research): the `0xc4eb30b4` owner-component EID geometry is not
+  one-directional across all replay versions. A 130-match stratified archive scan found common Y10 signed
+  offsets opposite to Y11, while preserving the `P`/`P-3` pair relation. 215 owner-resolved candidates were
+  found in sampled rounds; none of 19 rounds with five defenders resolved matched the independent attack
+  total, so broad attribution remains unsolved. No application code changed.
+- 2026-12-10 (ran it on real history, for Elijah's own question): he asked for his own fire-discipline
+  read — "any replay is data, especially for me" — which turned the pug replays from decoder fixtures into
+  the actual dataset. Three things came out of pointing it at 760 archived rounds. (1) The database had
+  **zero** shot data, so the whole Phase 4 surface was empty. (2) `recorder_weapons` credited HIM with an
+  opponent's 46 shots on a round he attacked — a guard that only held because the 2026-12-05 replays never
+  produced the failing shape. Fixed with the team-side check (`dc0241e`). (3) Shot storage moved out of the
+  positions blob into its own metric, because positions cover 267 rounds and the ammo stream covers ~all of
+  them (`1ac4923`). Plus the artefact that nearly became a coaching conclusion: his "61% topping off" was an
+  11-round shotgun being judged by a 31-round rifle's threshold; like-for-like he has the team's best
+  trigger discipline. Report in `D:\R6_Archive\reports\FIRE_DISCIPLINE_ELIJAH_2026-12-10.md`.
+  **Remaining: backfill the scan into matches.db, and make `tops_off` magazine-relative.**
+- 2026-12-10 (archive-wide follow-up): scanned all 765 archived rounds with the common signed-offset families.
+  Found 1,400 owner-resolved primary candidate mappings (679 firing; 16,600 candidate primary shots across
+  rounds). None of the 93 rounds with five defenders resolved matched the independent attack-team total;
+  no parse errors. Candidate links remain partial and need false-positive/lifecycle validation. No application
+  code changed.
