@@ -226,6 +226,49 @@ def test_a_round_with_no_recorded_side_still_counts_in_the_total():
     assert p["sides"] == {}, "no side claimed when the blob never said"
 
 
+def test_kills_come_from_the_stat_rows_not_the_kill_feed():
+    """MEASURED BUG (2026-12-11): over 117 backfilled rounds the kill feed held 22 kills for Elijah
+    where player_round_stats held 67 -- and the shortfall differed per player (Hector 18 vs 24), so
+    dividing by the feed reordered the table rather than just inflating it."""
+    from analysis.team_facts import round_kills_from_match
+
+    rounds = {1: _defence_round({"Elijah": {"shots": 90, "reloads": 3, "reload_after": [30, 30]}})}
+    feed = {1: {"kills": [{"killer": "Elijah"}]}}                     # the feed saw one kill
+    stats = {1: {norm("Elijah"): 6}}                                  # the stat rows say six
+
+    from_feed = fire_discipline(rounds, OURS, feed)
+    assert from_feed["players"][norm("Elijah")]["kills"] == 1
+
+    from_stats = fire_discipline(rounds, OURS, feed, stats)
+    assert from_stats["players"][norm("Elijah")]["kills"] == 6, "the stat rows win"
+    body = "\n".join(fire_discipline_lines(from_stats, DISPLAY))
+    assert "15.0 shots per kill" in body, "90/6, not 90/1"
+
+
+def test_round_kills_reads_the_stored_stat_rows():
+    from types import SimpleNamespace as NS
+
+    from analysis.team_facts import round_kills_from_match
+    match = NS(rounds=[
+        NS(round_number=1, player_stats=[
+            NS(player=NS(name="Elijah"), kills=3),
+            NS(player=NS(name="randomPug"), kills=2)]),
+        NS(round_number=2, player_stats=[NS(player=NS(name="Elijah"), kills=1)]),
+    ])
+    out = round_kills_from_match(match, DISPLAY)
+    assert out[1][norm("Elijah")] == 3
+    assert out[2][norm("Elijah")] == 1
+    assert out[1][norm("randomPug")] == 2, "unlinked players are kept under their raw username"
+
+
+def test_the_feed_is_still_the_fallback_when_no_stat_rows_exist():
+    """A match whose rounds were never persisted must still produce a ratio rather than zero."""
+    rounds = {1: _defence_round({"Elijah": {"shots": 60, "reloads": 2, "reload_after": [30, 30]}})}
+    feed = {1: {"kills": [{"killer": "Elijah"}] * 4}}
+    fd = fire_discipline(rounds, OURS, feed, {})
+    assert fd["players"][norm("Elijah")]["kills"] == 4
+
+
 def test_the_habit_sentence_grades_each_magazine_against_its_own_weapon():
     """Elijah mostly carries DMRs and an 11-round slug shotgun, not 31-round rifles. The sentence
     used to quote a flat "five shots or fewer" while tops_off had already switched to a per-weapon

@@ -9,6 +9,11 @@ from typing import Optional
 
 from analysis.metrics_engine import MetricsEngine
 
+# Shots-per-kill off one or two kills is a meaningless ratio, not a stat. Same threshold the
+# debrief uses (analysis/team_facts.FIRE_MIN_KILLS), kept here so the dashboard doesn't import
+# the debrief module just for a number.
+FIRE_MIN_SPK_KILLS = 3
+
 
 def effective_result(match) -> tuple[Optional[str], bool]:
     """(result, derived). Older imports never stored a win/loss; for those
@@ -24,6 +29,18 @@ def effective_result(match) -> tuple[Optional[str], bool]:
 
 def _rate(won: int, total: int) -> Optional[float]:
     return won / total if total else None
+
+
+def shots_per_kill(shots: Optional[int], kills: Optional[int]) -> Optional[float]:
+    """Shots per kill, or None when there is no sample to divide by.
+
+    Withheld below FIRE_MIN_SPK_KILLS for the same reason the debrief withholds it: measured data
+    put "136.0 shots per kill" on the board off a SINGLE kill, which a reader takes as a damning
+    stat rather than as no sample.
+    """
+    if shots is None or (kills or 0) < FIRE_MIN_SPK_KILLS:
+        return None
+    return shots / kills
 
 
 def build_dashboard(matches: list, team_ids: set[int], roster: list[tuple[int, str]],
@@ -232,14 +249,47 @@ def _operators(decided: list) -> dict[str, list[dict]]:
     return out
 
 
+def _round_kills(match, alias: dict) -> dict[int, dict[str, int]]:
+    """{round number: {canonical name: kills}} from the STORED STAT ROWS.
+
+    Not from the kill feed. r6-dissect's matchFeedback is incomplete and incomplete by DIFFERENT
+    amounts per player -- measured over the 22 backfilled matches (117 rounds) on 2026-12-11 the
+    feed had 22 kills for Elijah against 67 in player_round_stats, 18 against 24 for Hector and 14
+    against 31 for Zander. Dividing shots by the feed therefore inflated shots-per-kill about
+    threefold for one player and by a third for another, which is worse than inflating it evenly:
+    it reorders the column. The authoritative kills are the replay's top-level `stats` array, which
+    is what save_raw_player_stats persists.
+    """
+    out: dict[int, dict[str, int]] = {}
+    for r in (getattr(match, "rounds", None) or ()):
+        # Read defensively: a round that carries no stat rows contributes no entry at all, which is
+        # what makes _fire_totals fall back to the feed rather than read 0 kills as the truth.
+        stats = getattr(r, "player_stats", None)
+        try:
+            rnd = int(getattr(r, "round_number"))
+        except (AttributeError, TypeError, ValueError):
+            continue
+        if not stats:
+            continue
+        per = out.setdefault(rnd, {})
+        for s in stats:
+            canon = alias.get(str(getattr(getattr(s, "player", None), "name", "")).strip().lower())
+            if canon:
+                per[canon] = per.get(canon, 0) + int(getattr(s, "kills", 0) or 0)
+    return out
+
+
 def _fire_totals(decided: list, shots_by_match: Optional[dict], events_by_match: Optional[dict],
                  name_aliases: Optional[dict]) -> dict:
     """{canonical-name-lower: {"shots", "kills", "rounds"}} for shots-per-kill.
 
-    Only rounds that actually carry shot data count, and the KILLS are taken from those same rounds
-    -- otherwise a player's attack kills would divide their defence-only shots and flatter the
-    ratio. The replay attributes weapons on the defending side only (see integration/shot_owners.py),
-    so this is a defence-side figure; a player with no measured rounds is absent, never 0.
+    Only rounds that actually carry shot data count, and the KILLS come from those same rounds --
+    otherwise rounds we never measured would divide the shots we did measure. Both teams resolve
+    since the slot-item chain (2026-12-10), so this is no longer a defence-only figure. A player
+    with no measured rounds is absent, never 0.
+
+    `events_by_match` is only a fallback for a round with no stored stat rows -- see _round_kills
+    for why the kill feed cannot be the primary source.
     """
     alias = {}
     for canon, raws in (name_aliases or {}).items():
@@ -249,16 +299,21 @@ def _fire_totals(decided: list, shots_by_match: Optional[dict], events_by_match:
     out: dict[str, dict] = {}
     for m, _res, _ in decided:
         rounds = (shots_by_match or {}).get(m.match_id) or {}
+        if not rounds:
+            continue
         events = (events_by_match or {}).get(m.match_id) or {}
+        stat_kills = _round_kills(m, alias)
         for rnd, payload in rounds.items():
             named = ((payload or {}).get("players")) or {}
             if not named:
                 continue
-            kills: dict[str, int] = {}
-            for k in ((events.get(rnd) or {}).get("kills") or []):
-                who = alias.get(str(k.get("killer") or "").strip().lower())
-                if who:
-                    kills[who] = kills.get(who, 0) + 1
+            kills = stat_kills.get(rnd)
+            if kills is None:
+                kills = {}
+                for k in ((events.get(rnd) or {}).get("kills") or []):
+                    who = alias.get(str(k.get("killer") or "").strip().lower())
+                    if who:
+                        kills[who] = kills.get(who, 0) + 1
             for raw, p in named.items():
                 canon = alias.get(str(raw).strip().lower())
                 if not canon:
@@ -315,9 +370,10 @@ def _players(decided: list, team_ids: set[int], roster: list[tuple[int, str]],
             "kost": _rate(t["kost_rounds"], t["rounds"]),
             "survival": _rate(t["survived"], t["rounds"]),
             "tps": sum(t["tps"]) / len(t["tps"]),
-            # Defence-side only, and None rather than 0 when it can't be measured -- see _fire_totals.
+            # Both sides since the slot-item chain; None rather than 0 when it can't be
+            # measured -- see _fire_totals and shots_per_kill.
             "shots": f.get("shots"),
-            "spk": (f["shots"] / f["kills"]) if f.get("kills") and f.get("shots") is not None else None,
+            "spk": shots_per_kill(f.get("shots"), f.get("kills")),
         })
     board.sort(key=lambda x: -x["tps"])
 

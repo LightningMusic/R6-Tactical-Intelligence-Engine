@@ -1586,20 +1586,63 @@ def _fire_add(acc: dict, rnd: int, p: dict) -> None:
     acc["by_elimination"] = acc["by_elimination"] or bool(p.get("by_elimination"))
 
 
-def _fire_finish(acc: dict, key: str, events: Optional[dict[int, dict]]) -> None:
+def round_kills_from_match(match: Any, display: Optional[dict] = None) -> dict[int, dict[str, int]]:
+    """{round number: {name key: kills}} from the STORED STAT ROWS, re-keyed into the same name
+    space the shot blob uses.
+
+    The kill FEED cannot be the source. r6-dissect's matchFeedback is incomplete, and incomplete by
+    different amounts per player: measured over 117 backfilled rounds on 2026-12-11 it held 22
+    kills for Elijah against 67 in player_round_stats, 18 against 24 for Hector, 14 against 31 for
+    Zander. Dividing shots by that inflated one player's shots-per-kill threefold and another's by
+    a third, which reorders the table rather than just shifting it. The replay's top-level `stats`
+    array is authoritative, and save_raw_player_stats is what persists it.
+
+    `display` maps a blob/roster key to the display name; the stat rows carry the DISPLAY name for
+    a linked player and the raw username for everyone else, so it is inverted here to land both in
+    one space.
+    """
+    back: dict[str, str] = {}
+    for key, shown in (display or {}).items():
+        back.setdefault(norm(str(shown)), key)
+    out: dict[int, dict[str, int]] = {}
+    for r in (getattr(match, "rounds", None) or ()):
+        try:
+            rnd = int(r.round_number)
+        except (TypeError, ValueError):
+            continue
+        per = out.setdefault(rnd, {})
+        for s in (getattr(r, "player_stats", None) or ()):
+            nm = norm(str(getattr(getattr(s, "player", None), "name", "") or ""))
+            if not nm:
+                continue
+            k = back.get(nm, nm)
+            per[k] = per.get(k, 0) + int(getattr(s, "kills", 0) or 0)
+    return out
+
+
+def _fire_finish(acc: dict, key: str, events: Optional[dict[int, dict]],
+                 kills_by_round: Optional[dict[int, dict[str, int]]] = None) -> None:
     """Kills counted over exactly the rounds the shots came from, so both halves of shots-per-kill
-    always cover the same rounds -- including when the rounds are one side's only."""
+    always cover the same rounds -- including when the rounds are one side's only.
+
+    Prefers the stored stat rows (`kills_by_round`); the kill feed is the fallback for a match
+    whose rounds were never persisted. See round_kills_from_match.
+    """
     rounds = set(acc["rounds"])
-    acc["kills"] = sum(
-        1
-        for rnd, ev in (events or {}).items() if rnd in rounds
-        for k in (ev.get("kills") or []) if norm(k.get("killer") or "") == key
-    )
+    if kills_by_round:
+        acc["kills"] = sum((kills_by_round.get(rnd) or {}).get(key, 0) for rnd in rounds)
+    else:
+        acc["kills"] = sum(
+            1
+            for rnd, ev in (events or {}).items() if rnd in rounds
+            for k in (ev.get("kills") or []) if norm(k.get("killer") or "") == key
+        )
     acc["rounds"] = len(rounds)
 
 
 def fire_discipline(shots_by_round: dict[int, dict], ours: Optional[set[str]],
-                    events: Optional[dict[int, dict]] = None) -> dict[str, Any]:
+                    events: Optional[dict[int, dict]] = None,
+                    kills_by_round: Optional[dict[int, dict[str, int]]] = None) -> dict[str, Any]:
     """Shots, reloads and reload habit, read from the replay's ammo stream (integration/shots.py and
     shot_owners.py, stored per round as the round_<n>_shots metric).
 
@@ -1645,9 +1688,9 @@ def fire_discipline(shots_by_round: dict[int, dict], ours: Optional[set[str]],
             atk["reloads"] += other.get("reloads") or 0
             atk["reload_after"] += list(other.get("reload_after") or ())
     for key, acc in per.items():
-        _fire_finish(acc, key, events)
+        _fire_finish(acc, key, events, kills_by_round)
         for side_acc in acc["sides"].values():
-            _fire_finish(side_acc, key, events)
+            _fire_finish(side_acc, key, events, kills_by_round)
     return {"players": per, "attack": atk}
 
 
@@ -1833,7 +1876,10 @@ def build_match_facts(match: Any, ours: Optional[set[str]], events: dict[int, di
     fire_lines: list[str] = []
     if shots:
         try:
-            fire_lines = fire_discipline_lines(fire_discipline(shots, ours, events), display)
+            # Kills from the stored stat rows, not the kill feed -- see round_kills_from_match.
+            fire_lines = fire_discipline_lines(
+                fire_discipline(shots, ours, events, round_kills_from_match(match, display)),
+                display)
         except Exception:                              # a nicety: never a reason to lose the debrief
             fire_lines = []
 
