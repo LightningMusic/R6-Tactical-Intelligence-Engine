@@ -56,9 +56,23 @@ code was changed.
    Elijah **2.34** damage/shot sits level with Hector 2.25 and Zander 2.12 (intervals overlap), so
    his 53.3 shots/kill is NOT him missing more — he spends **125 damage per kill** against their 69
    and 85, i.e. his damage does not convert into his own kills. Only Will (4.74) is clearly above
-   the rest. **Open:** shooter attribution needs time alignment across the two streams (health
-   updates ride in the late event stream, shots in the movement stream).
-7. Then the attacker weapon-model/template naming work below.
+   the rest. **THIS WAS WRONG — SUPERSEDED the same day by item 7.**
+7. ~~Shooter attribution.~~ **DONE 2026-12-11** (`integration/damage.py`, `3b036c8`). The blocker
+   was a wrong assumption of mine: **shots are NOT in the movement stream.** Ammo events sit at the
+   same offsets as the health writes and the clock (~42.2M–42.75M of 42.8M); movement is everything
+   below. Timing a shot with `positions.decode_round_timed`'s clock therefore clamped all 256 shots
+   in a round to 132.5 s. `damage.late_clock` times both from the late stream's own readings (the
+   Nth reading is second N, reproducing the feed's `elapsedSeconds` exactly). A drop goes to
+   whichever ENEMY fired most in the window before it: **76% agreement with the feed's named killer
+   over 527 rounds, 94% of damage attributed** (`scripts/scan_attribution.py`, 463 s, 0 failures).
+   **Result, and it reverses item 6:** `shots/kill = (dmg/kill) / (dmg/shot)`, and the team's
+   dmg/kill is nearly constant (109–123, a 1.13× spread — one health bar, as physics demands) while
+   dmg/shot spans 1.56×. So the shots-per-kill spread is **how often shots land**, not conversion.
+   Elijah is lowest at **2.31** dmg/shot (5.7% of shots hitting) against 2.45–3.62 for the others;
+   opponents with ≥400 shots median 2.11. The item-6 regression was **collinear** — he appears in
+   447 of 527 rounds, so his shots column absorbed damage dealt by whoever he fired alongside, and
+   it produced an impossible 69–147 dmg/kill spread. Prefer direct attribution.
+8. Then the attacker weapon-model/template naming work below.
 
 ### Phase 6 — the database's own metadata was wrong (2026-12-11)
 
