@@ -22,19 +22,20 @@ to unnamed controller owners. Seven weapon records (61 shots) disagree with the 
 remain under review. The earlier `other_side` coverage percentages and exact-round comparisons against it are
 retracted. This is strong multi-generation evidence, but exact weapon-model labels remain open. No production
 code was changed.
-**NEXT (2026-12-10, reprioritised AGAIN after independently verifying the slot-item chain — see Phase 4c):**
-1. **Replace `weapon_owners`' fixed-offset path with the slot-item chain.** Measured head to head over 40
-   archived rounds, the shipped resolver attributes **11–16%** of a round's shots and the chain **96–97%**.
-   This is now the blocking item: every per-shot number downstream is built on the 11–16%.
-2. **Re-scan the archive, then regenerate the fire-discipline report.** The current numbers in
-   `FIRE_DISCIPLINE_ELIJAH_2026-12-10.md` are built on the old coverage — see the retraction in Phase 4c.
-3. **Make `tops_off`/`SHORT_MAG` magazine-relative** — a flat 5-shot threshold mislabels 11-round shotgun
-   play as topping off, which nearly became a wrong coaching conclusion about Elijah.
-4. **Backfill the 760 scanned rounds into `matches.db`.** ***BLOCKED on 1–2, deliberately.*** The feature is
-   built and the database holds ZERO shot data, but backfilling now would write 11–16%-coverage shots into
-   every match and light up the dashboard column and debrief section with numbers that are wrong by 6–35×
-   per player, unevenly. Empty is better than confidently wrong. Do this AFTER the re-scan.
-5. Then the attacker weapon-model/template naming work below.
+**NEXT (2026-12-10, after the chain landed and the archive was re-scanned — see Phase 4c / 4d):**
+1. ~~Replace `weapon_owners`' fixed-offset path with the slot-item chain.~~ **DONE** (`0b6c6ab`): both
+   sides resolve, 96–98% of shots, 32 of 40 benchmark rounds naming all ten players.
+2. ~~Re-scan the archive and regenerate the fire-discipline report.~~ **DONE**: `shots_archive_v2.jsonl`,
+   760 rounds, 0 failures, 720 s. Report at `FIRE_DISCIPLINE_ELIJAH_2026-12-10_CORRECTED.md`.
+3. ~~Make `tops_off`/`SHORT_MAG` magazine-relative.~~ **DONE** (`0b6c6ab`): `shots.short_mag_for`.
+4. **Backfill `matches.db` from `shots_archive_v2.jsonl`.** NOW UNBLOCKED — the coverage objection is gone.
+   The database still holds ZERO shot data, so the dashboard column and debrief section are empty for every
+   match. Join replay → stored match the way `scripts/backfill_assists.py` does (earliest round `timestamp`
+   == `matches.datetime`), then call `save_round_shots`.
+5. **Phase 5 (hit decoding) — PROMOTED.** Shots-per-kill cannot tell a miss from a shot never aimed at a
+   person, and that is now the exact question blocking Elijah's coaching answer (see Phase 4d). Health-tick
+   TLVs would give hits ÷ shots.
+6. Then the attacker weapon-model/template naming work below.
 **Findings + probe scripts:** `D:\R6_Archive\reports\replay_re\SHOT_FINDINGS.md` (durable).
 **Why:** fire discipline (shots fired, shots-per-kill, spray, reloads, caught-reloading) is coaching the pro
 replay tools can't get from a `.rec`. See the 2026-12-09 competitive-landscape report in `D:\R6_Archive\reports\`.
@@ -777,7 +778,34 @@ Copilot reported). Everything past those two positions is a long tail of coincid
       vs chain `LightningMusic6`, 23 shots. The chain's evidence is structurally stronger (exact primary-slot
       ref `0xf0033fe8` from his controller-linked loadout), but record it as unresolved either way.
 
-### Phase 5 — Accuracy (stretch, separate decode)  *(status: not started)*
+### Phase 4d — What the full data actually says, and why Phase 5 now matters  *(2026-12-10)*
+
+Re-scanned all 760 rounds with the chain: **0 failures, 720 s**, nearly every round naming all ten players.
+Elijah goes from 55 measured rounds to **745** (371 attack + 374 defence).
+
+**The earlier conclusion reversed.** On shared rounds, same side, he needs about **twice Hector's**
+ammunition per kill (45.8 vs 23.2 attacking over 94 rounds; 55.7 vs 30.8 defending over 98) and ~1.6×
+Zander's — but is within ~10% of James (44.7 vs 40.6; 47.5 vs 43.4) and beats him on defensive headshot
+rate 48% vs 34%. Headshot rate overall 46% / 405 kills, comparable or better than everyone. So: **aim is
+fine, ammunition per kill is the weak spot, and his own self-assessment was closer than the earlier report.**
+
+**The role excuse was tested and rejected.** Shots-per-kill ought to punish an anti-gadget role, since
+rounds into drones, batteries, jammers and walls produce no kills. Measured inside his own pool, the
+gadget-heavy operators are his BETTER ones: Flores/Kaid/Thorn **40.6** shots/kill over 282 rounds against
+**46.7** over the other 463; Thorn is his best at 23.6. **Goyo is the outlier — 73.7 shots/kill over 102
+rounds** with a 66% headshot rate, i.e. volume without kills, which is shot selection rather than mechanics.
+
+**Why this promotes Phase 5.** Shots-per-kill **cannot distinguish a miss from a shot that was never aimed
+at a person** — both are identical in the ammo stream. The gap is established; its cause is not. Hit
+decoding is the measurement that separates accuracy from shot selection, and until it exists this analysis
+can describe the symptom only.
+
+One methodological note worth keeping: pass B of `fire_profile.py` compares each player over every round
+they appear in, and the archive is mostly Elijah's own replays (745 rounds against James's 259). Comparing
+his pug fire with their scrim fire is the same class of error as comparing a shotgun magazine with a
+rifle's. **Every head-to-head claim must be restricted to shared rounds on the same side.**
+
+### Phase 5 — Accuracy (stretch, separate decode)  *(status: not started — PROMOTED, see Phase 4d)*
 - [ ] Decode HIT / health-tick TLVs on victims (antigravity report notes "health ticks"). Probe like the ammo
       TLVs. Then accuracy = hits / shots, damage dealt/taken, trade-by-damage.
 
