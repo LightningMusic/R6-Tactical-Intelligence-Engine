@@ -48,7 +48,17 @@ code was changed.
    **Also worth doing regardless:** shot geometry — a shot taken facing a near surface with no enemy in
    the facing cone is a structural shot, reusing the geometry that already validated the position
    decode (killer faces victim within 15° in 95% of kills).
-6. Then the attacker weapon-model/template naming work below.
+6. ~~Phase 5 follow-through.~~ **DONE 2026-12-11**: `integration/health.py` + 16 tests;
+   `scripts/scan_damage.py` scanned all 527 competition rounds (0 failures);
+   `scripts/damage_per_shot.py` solves the per-player rate by NNLS regression over 524 rounds
+   (R² = 0.75), since the health write names the victim and never the shooter.
+   **Result:** team-wide **6.7% of shots touch a person** at ~41 damage a hit. Per player,
+   Elijah **2.34** damage/shot sits level with Hector 2.25 and Zander 2.12 (intervals overlap), so
+   his 53.3 shots/kill is NOT him missing more — he spends **125 damage per kill** against their 69
+   and 85, i.e. his damage does not convert into his own kills. Only Will (4.74) is clearly above
+   the rest. **Open:** shooter attribution needs time alignment across the two streams (health
+   updates ride in the late event stream, shots in the movement stream).
+7. Then the attacker weapon-model/template naming work below.
 
 ### Phase 6 — the database's own metadata was wrong (2026-12-11)
 
