@@ -114,7 +114,15 @@ debrief and dashboard still show shots-per-kill only. **NEXT, in order:**
    matches, 461 rounds. Debriefs regenerated newest-first by `regen_server_debriefs.py`.
 4. **Shot geometry** (structural vs aimed shots): facing a near surface with no enemy in the cone.
 5. Per-gun table operator labels: rescan with `round_weapons` instead of the jsonl's operator field.
-6. Unsettled: the `McLovin-85` vs `LightningMusic6` owner disagreement (Phase 4c).
+4. ~~Shot geometry~~ **DONE** (`df185c6`, `integration/shot_geometry.py`): a shot is toward an
+   enemy if a living enemy is within 30 degrees of the shooter's facing that second. 96.2% of 818
+   killing-second shots pass over 55 rounds; 76.2% of all shots do. Upper bound (no walls).
+5. ~~Per-gun operator labels~~ **DONE** by the backfill: every stored weapon row now carries the
+   gun name from `round_weapons` (roleName operator), not the jsonl's operator field.
+6. ~~McLovin-85 vs LightningMusic6~~ **SETTLED 2026-12-12 for the chain**: weapon 0xf003e125 reads
+   31/150, which is Lesion's T-5 SMG, and LightningMusic6 was Lesion. McLovin-85 was Pulse, whose
+   pool has no 30-round gun (UMP45 is 25+1). The fingerprint settles owner disputes in general:
+   a gun the claimed owner's operator cannot carry is not theirs.
 
 ### Phase 6 — the database's own metadata was wrong (2026-12-11)
 
