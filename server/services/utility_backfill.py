@@ -46,6 +46,16 @@ def apply_round_updates(conn, match_id: int, rounds: list[Any]) -> dict[str, int
             conn.execute("INSERT INTO derived_metrics (match_id, metric_name, metric_value, is_ai_generated, metric_text) "
                          "VALUES (?, ?, 0, 0, ?)", (match_id, pname, encode(rnd.positions)))
             positions_updated += 1
+        if getattr(rnd, "shots", None):
+            # The full fire record (shots, guns, damage, caught reloading -- integration/fire_enrich.py);
+            # without this a re-read refreshed everything but the FIRE DISCIPLINE section's data.
+            # Same connection as the rest of this write (a second one would hit the open write lock);
+            # same metric name and encoding as match_builder.save_round_shots.
+            from integration.positions import encode
+            sname = f"round_{int(rnd.round_number)}_shots"
+            conn.execute("DELETE FROM derived_metrics WHERE match_id = ? AND metric_name = ?", (match_id, sname))
+            conn.execute("INSERT INTO derived_metrics (match_id, metric_name, metric_value, is_ai_generated, metric_text) "
+                         "VALUES (?, ?, 0, 0, ?)", (match_id, sname, encode(rnd.shots)))
         if rnd.round_events is not None:
             name = f"round_{int(rnd.round_number)}_events"
             conn.execute("DELETE FROM derived_metrics WHERE match_id = ? AND metric_name = ?", (match_id, name))

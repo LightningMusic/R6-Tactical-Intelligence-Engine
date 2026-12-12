@@ -9,6 +9,11 @@ importer calls -- so a backfilled round and a freshly imported one are identical
 
   python scripts/backfill_fire.py --db G:\\R6Analyzer\\data\\matches.db D:\\R6_Archive\\replays [...]
 
+A source may hold match folders of .rec files, or the server's .r6session packages (ZIPs with
+replays/*.rec inside, app/packaging.py), so the same script fills the server's own database:
+
+  docker exec r6-server-1 python scripts/backfill_fire.py --db /data/matches.db /data/uploads
+
 A replay is matched to a stored match by analysis/match_identity.py (roster + a coarse time window;
 matches.datetime alone is unreliable). Only rounds that already exist in the database are written,
 and round numbers are shifted +1 (dissect counts from zero, the importer from one). Re-running is
@@ -18,6 +23,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import shutil
 import sqlite3
 import subprocess
@@ -29,14 +35,75 @@ from types import SimpleNamespace
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
+# Self-contained on purpose: the server image has no scripts/ package, so this file is staged into
+# the data volume and run with the image's working directory (the app root) on the path.
+sys.path.insert(0, os.getcwd())
 
-from scripts.scan_attribution import DISSECT, NO_WINDOW, be_polite, match_folders  # noqa: E402
+NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
+
+
+def be_polite() -> None:
+    """Below-normal priority: on Windows this is the gaming PC; in the container, nice."""
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            ctypes.windll.kernel32.SetPriorityClass(ctypes.windll.kernel32.GetCurrentProcess(), 0x00004000)
+        except Exception:                                            # noqa: BLE001
+            pass
+    else:
+        try:
+            os.nice(10)
+        except OSError:
+            pass
+
+
+def match_folders(sources: list[Path]):
+    for src in sources:
+        if not src.is_dir():
+            continue
+        if any(src.glob("*.rec")):
+            yield src
+        else:
+            for child in sorted(p for p in src.iterdir() if p.is_dir()):
+                yield from match_folders([child])
 
 
 def dissect(rec: Path) -> dict:
-    p = subprocess.run([str(DISSECT), str(rec), "--format", "json"], capture_output=True,
+    # The platform's own build: integration/bin/r6-dissect.exe here, the Linux binary in the server
+    # image (server.config resolves the right name per platform; app.config always says .exe).
+    if sys.platform == "win32":
+        from app.config import R6_DISSECT_PATH as path
+    else:
+        from server.config import server_settings
+        path = server_settings.R6_DISSECT_PATH
+    p = subprocess.run([str(path), str(rec), "--format", "json"], capture_output=True,
                        text=True, encoding="utf-8", timeout=300, creationflags=NO_WINDOW)
     return json.loads(p.stdout)
+
+
+def rec_groups(sources: list[Path]):
+    """Yield (label, [.rec paths]) per match: a folder of replays, or one .r6session package
+    unpacked into a temporary directory that is removed after its match is processed."""
+    import tempfile
+    import zipfile
+    for src in sources:
+        packages = sorted(src.glob("*.r6session")) if src.is_dir() else []
+        for pkg in packages:
+            with tempfile.TemporaryDirectory(prefix="r6fire_") as tmp:
+                try:
+                    with zipfile.ZipFile(pkg) as z:
+                        names = [n for n in z.namelist()
+                                 if n.lower().endswith(".rec") and "/" in n and ".." not in n]
+                        for n in names:
+                            target = Path(tmp) / Path(n).name
+                            with z.open(n) as fin, open(target, "wb") as fout:
+                                shutil.copyfileobj(fin, fout)
+                except (zipfile.BadZipFile, OSError) as e:
+                    print(f"  {pkg.name}: unreadable package: {e}")
+                    continue
+                yield pkg.name, sorted(Path(tmp).glob("*.rec"))
+    for folder in match_folders([s for s in sources if not any(s.glob("*.r6session"))]):
+        yield folder.name, sorted(folder.glob("*.rec"))
 
 
 def main() -> int:
@@ -61,12 +128,9 @@ def main() -> int:
     conn = sqlite3.connect(path)
     index = Index(conn)
 
-    folders = list(match_folders(args.sources))
-    print(f"{len(folders)} match folders")
     t0 = time.time()
     joined = unjoined = written = no_round = failed = rounds_seen = 0
-    for fi, folder in enumerate(folders, 1):
-        recs = sorted(folder.glob("*.rec"))
+    for fi, (label, recs) in enumerate(rec_groups(args.sources), 1):
         raws: list[tuple[Path, dict]] = []
         for rec in recs:
             try:
@@ -108,9 +172,8 @@ def main() -> int:
                 save_round_shots(db, match_id, stored, shots)
             written += 1
             here += 1
-        rate = (time.time() - t0) / fi
-        print(f"  [{fi}/{len(folders)}] match {match_id}: {here} rounds "
-              f"(~{(len(folders) - fi) * rate / 60:.0f} min left)")
+        print(f"  [{fi}] {label[:40]} -> match {match_id}: {here} rounds "
+              f"({time.time() - t0:.0f}s elapsed)", flush=True)
     conn.close()
     print(f"\nmatches joined {joined}, folders with no stored match {unjoined}, rounds seen "
           f"{rounds_seen}, written {written}, not in the database {no_round}, failed {failed}, "
