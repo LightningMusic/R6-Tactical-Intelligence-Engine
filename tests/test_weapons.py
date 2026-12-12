@@ -118,6 +118,37 @@ def test_round_weapons_joins_owner_and_fingerprint(monkeypatch):
     assert out[0xF0000020]["name"] != out[0xF0000021]["name"]
 
 
+@pytest.mark.parametrize("player, want", [
+    # roleName wins: dissect's operator field is the pick BEFORE a prep-phase swap
+    ({"roleName": "FUZE", "operator": {"name": "Flores"}}, "Fuze"),
+    ({"roleName": "IANA", "operator": {"name": "Amaru"}}, "Iana"),   # the 2026-12-11 rage-quitter
+    ({"roleName": "SOLID SNAKE", "operator": {"name": "SolidSnake"}}, "Solid Snake"),
+    ({"roleName": "JÄGER"}, "Jager"),
+    ({"roleName": "CAPITÃO"}, "Capitao"),
+    ({"roleName": "NØKK"}, "Nokk"),                        # Ø does not decompose under NFKD
+    ({"roleName": "TUBARÃƒO"}, "Tubarao"),       # cp1252-garbled form
+    ({"roleName": "", "operator": {"name": "SolidSnake"}}, "Solid Snake"),
+    ({"roleName": "", "operator": {"name": "Kaid"}}, "Kaid"),
+    ({}, None),
+])
+def test_operator_of_prefers_what_was_locked_in(player, want):
+    """dissect's `operator` field disagreed with roleName for 9.7% of players over 30 rounds, and
+    beyond spelling the disagreements were real -- guns were being filed under the wrong
+    operator in the weapon catalogue."""
+    assert W.operator_of(player) == want
+
+
+def test_operator_of_matches_the_loadout_file_keys():
+    """Every key in the loadout table must be reachable through operator_of, or that operator's
+    guns can never be matched."""
+    import json
+    from pathlib import Path
+    loadouts = json.loads((Path(W.__file__).parent / "operator_loadouts.json").read_text(encoding="utf-8"))
+    loadouts.pop("_source")
+    for key in loadouts:
+        assert W.operator_of({"roleName": key.upper()}) == key, key
+
+
 def test_a_weapon_with_no_owner_is_not_invented():
     data = _init_record(0xF0000030, 31, 150)
     dissect = {"players": [{"username": "X", "operator": {"name": "Ash"}}]}

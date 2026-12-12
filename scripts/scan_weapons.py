@@ -69,8 +69,11 @@ def main() -> int:
     t0 = time.time()
     for i, rec in enumerate(recs, 1):
         try:
+            # encoding="utf-8" is required: dissect writes UTF-8, and text mode on Windows would
+            # otherwise decode it as cp1252 -- "TUBARÃO" arrives as "TUBARÃƒO", "NØKK" as "NÃ˜KK".
             p = subprocess.run([str(DISSECT), str(rec), "--format", "json"],
-                               capture_output=True, text=True, timeout=300, creationflags=NO_WINDOW)
+                               capture_output=True, text=True, encoding="utf-8", errors="replace",
+                               timeout=300, creationflags=NO_WINDOW)
             raw = json.loads(p.stdout)
             data = read_rec(rec)
             weapons = W.round_weapons(data, raw)

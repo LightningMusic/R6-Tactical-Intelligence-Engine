@@ -38,6 +38,47 @@ from integration import shots as _shots
 
 INIT_SEARCH = 96          # the ammo marker sits this far, at most, past the init marker
 
+# Letters NFKD does not decompose, so accent-folding alone would leave them in place.
+_FOLD = str.maketrans({"Ø": "O", "ø": "o", "Æ": "AE", "æ": "ae", "Œ": "OE", "œ": "oe", "ß": "ss"})
+
+
+def operator_of(player: dict) -> Optional[str]:
+    """The operator a player actually LOCKED IN, as a stable display name ("Fuze", "Solid Snake").
+
+    Prefers `roleName` over dissect's `operator` field. The operator field is the pick BEFORE an
+    attacker's prep-phase operator swap (r6-dissect player.go: "Op before atk role swaps"), so it is
+    wrong whenever a player swapped -- measured 2026-12-11 on 30 rounds: operator disagreed with
+    roleName for 9.7% of players, and beyond spelling variants the disagreements were real (Flores
+    recorded for a FUZE, Osa for a FINKA, Buck for an IANA). Using it filed guns under the wrong
+    operator in the weapon catalogue. database/game_catalog.resolve_operator already trusts
+    roleName for exactly this reason; this matches it.
+
+    roleName arrives upper-case and sometimes mojibake ("TUBARÃƒO" for TUBARÃO), so it is repaired,
+    accent-folded and title-cased; the dissect field is the fallback when roleName is empty.
+    """
+    import re
+    import unicodedata
+
+    role = str(player.get("roleName") or "").strip()
+    if role:
+        # Undo double-encoding when it is there ("TUBARÃƒO" -> "TUBARÃO"). cp1252 first: the
+        # stray "ƒ" in that example is outside Latin-1. A correctly encoded name fails to decode
+        # and is left alone, so this is safe on clean input too.
+        for codec in ("cp1252", "latin-1"):
+            try:
+                role = role.encode(codec).decode("utf-8")
+                break
+            except (UnicodeEncodeError, UnicodeDecodeError):
+                continue
+        role = unicodedata.normalize("NFKD", role.translate(_FOLD))
+        role = "".join(c for c in role if not unicodedata.combining(c))
+        return " ".join(w.capitalize() for w in role.split()) or None
+    name = str(((player.get("operator") or {}) if isinstance(player.get("operator"), dict)
+                else {}).get("name") or "").strip()
+    if not name:
+        return None
+    return re.sub(r"(?<=[a-z])(?=[A-Z])", " ", name)            # "SolidSnake" -> "Solid Snake"
+
 
 def _u32(data: bytes, o: int) -> int:
     return struct.unpack_from("<I", data, o)[0] if 0 <= o and o + 4 <= len(data) else -1
@@ -97,7 +138,7 @@ def round_weapons(data: bytes, dissect: dict,
     know still gets a stable descriptive name -- it is a distinct, identified gun, never dropped.
     """
     from integration.weapon_catalog import lookup
-    ops = {p.get("username"): (p.get("operator") or {}).get("name")
+    ops = {p.get("username"): operator_of(p)
            for p in (dissect.get("players") or []) if p.get("username")}
     if owners is None:
         users = [p.get("username") for p in (dissect.get("players") or []) if p.get("username")]
