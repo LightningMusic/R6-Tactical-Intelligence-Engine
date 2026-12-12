@@ -4,7 +4,11 @@
 line as we go. Owner intent: go DEEPER in the `.rec` than any public/pro tool — fire discipline is the next
 frontier after positions/walls/drones/gadgets. Chosen 2026-12-09.*
 
-**Status:** Phase 0 + Phase 1 DONE (`integration/shots.py`, validated: 403 shots). **Attacker selected-loadout
+**Current status (2026-12-11): shots, owners (both teams), health, damage-to-shooter and gun names are
+all decoded; only shots are stored at import. Read "Where it stands" under NEXT below — the text that
+follows here is the 2026-12-10 research history.**
+
+**Status (historical):** Phase 0 + Phase 1 DONE (`integration/shots.py`, validated: 403 shots). **Attacker selected-loadout
 to weapon-init links are now directly observed:** controller `0x39e5d1e8` -> loadout entity -> primary/secondary
 item/template refs (`0x2ba12793` / `0x83409903`) -> the same ref in Type A or Type B weapon initialization.
 Validated on 11 local rounds and three archived R05 rounds spanning 2025-10, 2026-04, and 2026-09. In
@@ -72,7 +76,34 @@ code was changed.
    opponents with ≥400 shots median 2.11. The item-6 regression was **collinear** — he appears in
    447 of 527 rounds, so his shots column absorbed damage dealt by whoever he fired alongside, and
    it produced an impossible 69–147 dmg/kill spread. Prefer direct attribution.
-8. Then the attacker weapon-model/template naming work below.
+8. ~~Weapon naming.~~ **DONE 2026-12-11** (`b27e229`, `1144dff`, `f509f97`). Each weapon's init
+   record carries its STARTING ammo, and `(operator, loaded, reserve)` names the gun
+   (`integration/weapons.py`). Names come from the game itself: Elijah recorded every operator's
+   loadout in the shooting range, transcribed to `integration/operator_loadouts.json`, and
+   `scripts/match_weapon_names.py` matches them to the replays' fingerprints and GENERATES
+   `integration/weapon_catalog.py`: **111 of 114 guns, 100% of solid-fingerprint shots.** Limits:
+   Jager P12/P-10C read identically ("P-10C or P12"); AUG A2 collides with 552 Commando (IQ) and MP5K
+   (Wamai); CSRX 300 and Super 90 never fired by >= 3 players. Operators come from dissect
+   `roleName` (`weapons.operator_of`) — `operator.name` is the pre-swap pick in ~10% of rounds.
+
+### Where it stands (2026-12-11, end of day) — the decode is ahead of the app
+
+Everything above is DECODED and validated, but only shots reach the database at import. Damage,
+health and gun names run in `scripts/` and the archive reports only — `integration/damage.py`,
+`health.py` and `weapons.py` are imported by nothing in `app/`, `analysis/` or `gui/`. So the
+debrief and dashboard still show shots-per-kill only. **NEXT, in order:**
+
+1. **Store at import** (Phase 7): `rec_importer` → per-round `damage` (dealt/taken/shots/hits per
+   player via `damage.attribute`) and `weapons` (`round_weapons`, names via the catalogue) metrics,
+   beside `round_N_shots`. Backfill the stored matches the way `scripts/backfill_shots.py` did.
+2. **Surface it**: debrief FIRE DISCIPLINE gets damage-per-shot and per-gun lines (our players by
+   NAME + operator + gun; enemies by OPERATOR); dashboard gets Dmg/Shot beside Shots/Kill.
+3. **Caught reloading** — Phase 3 called it NOT POSSIBLE (ammo has no timestamp). **Superseded:**
+   `damage.late_clock` times every ammo event, so a reload in the N s before a player's death is
+   now measurable. Same for **longest spray**.
+4. **Shot geometry** (structural vs aimed shots): facing a near surface with no enemy in the cone.
+5. Per-gun table operator labels: rescan with `round_weapons` instead of the jsonl's operator field.
+6. Unsettled: the `McLovin-85` vs `LightningMusic6` owner disagreement (Phase 4c).
 
 ### Phase 6 — the database's own metadata was wrong (2026-12-11)
 
@@ -710,7 +741,7 @@ comparison. The 93 complete-baseline rounds are the measured subset for the zero
       false-flagging a player who actually averaged 21 shots per reload).
       Real output: 3 of 18 players flag as topping off (4.0–7.5 shots per reload) vs 9.7–21.0 for the rest.
 - [ ] Longest spray within a magazine (vs `longest_mag`, which is shots per magazine).
-- [ ] "Caught reloading" — a reload shortly before the player's death. **NOT POSSIBLE from the ammo stream:**
+- [ ] "Caught reloading" — **NOW POSSIBLE (2026-12-11): `damage.late_clock` times ammo events.** Old note: **NOT POSSIBLE from the ammo stream:**
       ammo events carry no usable timestamp (all in the tail registry, 42.4–43.0 M, far from the position
       stream). Reload HABIT is measurable; reload TIMING is not. Needs a different anchor or stays dropped.
 - [ ] Store at import as a `round_N_shots` derived metric, like positions/events.
@@ -754,7 +785,8 @@ comparison. The 93 complete-baseline rounds are the measured subset for the zero
       does. So it does NOT need its own derived metric; the storage design stands.
 - [ ] Server-side: the debrief runs server-side through the same `analysis/` code, so the section comes along
       once a match is re-imported with the shot data. Older matches have no `shots` metric → section is omitted.
-- [ ] **Backfill the 760 scanned rounds into the client DB.** The scan exists
+- [x] **Backfill the 760 scanned rounds into the client DB.** DONE 2026-12-11 (roster join, not the
+      timestamp join described next — see Phase 6). The scan exists
       (`D:\R6_Archive\reports\replay_re\shots_archive.jsonl`) and the metric exists, but nothing has been
       written to `matches.db` yet, so the dashboard column and the debrief section are still empty for every
       stored match. Join replay → stored match the way `scripts/backfill_assists.py` does (earliest round
@@ -792,7 +824,8 @@ comparison. The 93 complete-baseline rounds are the measured subset for the zero
       team. `fire_profile.py` now reports magazine use per class, or normalised by the magazine's own size.
       **This applies to the debrief's `tops_off()` too: it uses the same flat `SHORT_MAG`, so it will
       mislabel any shotgun/pistol/DMR player. Not yet fixed — see the open item below.**
-- [ ] **`shot_owners.tops_off()` / `shots.SHORT_MAG` need to be magazine-relative**, for the reason above.
+- [x] **`shot_owners.tops_off()` / `shots.SHORT_MAG` need to be magazine-relative**, for the reason above.
+      DONE `0b6c6ab` (`shots.short_mag_for`).
       A flat 5-shot threshold flags normal 11-round shotgun play as topping off. Use a share of `mag_size`
       (with `mag_size` trusted only in 6–31, since `loaded` reads 80/41/35 on some weapons), or report per
       class. Until then the debrief's habit line is unsafe for anyone not holding a rifle.
@@ -835,7 +868,7 @@ Copilot reported). Everything past those two positions is a long tail of coincid
 > kills**, kills per round (0.45 vs James 0.70), the operator pool, and the observation that his 374 attack
 > rounds were missing — which is exactly the gap this chain closes.
 
-- [ ] Port the chain into `shot_owners.weapon_owners` using the exact offsets; keep the `+38` path as a
+- [x] (DONE `0b6c6ab`) Port the chain into `shot_owners.weapon_owners` using the exact offsets; keep the `+38` path as a
       fallback, and keep `teams` guarding any elimination (Copilot's audit independently found two of the
       three nonzero owner disagreements were recorder-by-elimination calls — see the archive-scale section).
 - [ ] One disagreement to settle, not assume: `Match-2026-04-14_15-21-44-20052-R02`, old owner `McLovin-85`
@@ -869,8 +902,8 @@ they appear in, and the archive is mostly Elijah's own replays (745 rounds again
 his pug fire with their scrim fire is the same class of error as comparing a shotgun magazine with a
 rifle's. **Every head-to-head claim must be restricted to shared rounds on the same side.**
 
-### Phase 5 — Accuracy (stretch, separate decode)  *(status: not started — PROMOTED, see Phase 4d)*
-- [ ] Decode HIT / health-tick TLVs on victims (antigravity report notes "health ticks"). Probe like the ammo
+### Phase 5 — Accuracy (stretch, separate decode)  *(status: DECODED 2026-12-11 — see NEXT items 5–7; not yet stored at import)*
+- [x] Decode HIT / health-tick TLVs on victims (antigravity report notes "health ticks"). Probe like the ammo
       TLVs. Then accuracy = hits / shots, damage dealt/taken, trade-by-damage.
 
 ---
@@ -964,3 +997,9 @@ source of coaching conclusions about the team.
   backfill, which would otherwise have written eighth-coverage numbers into every match. Retracted the
   shot-derived figures in the fire-discipline report; the dissect-derived ones (46% headshots, kills/round)
   stand. No application code changed yet.
+- 2026-12-11 (one long day): chain ported; one database (sides, match_type, roster join, metadata repair,
+  backfill 446 rounds); health found (`0xC9762625`) after a premature NOT FOUND; damage attributed to the
+  shooter via the late-stream clock (reversed the NNLS conclusion — his shots land least often); every gun
+  identified by its init fingerprint and NAMED from Elijah's shooting-range video (111/114). Server debriefs
+  found to be running 12-08 code (no FIRE DISCIPLINE section at all) — redeployed. Next: store
+  damage + weapons at import and surface them (Phase 7, NEXT list above).

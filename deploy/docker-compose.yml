@@ -87,6 +87,12 @@ services:
       TS_USERSPACE: "true"
       TS_ACCEPT_DNS: "false"
       TS_SERVE_CONFIG: /config/serve.json
+      # WSL sizes its eth0 to the SMALLEST adapter on the PC, and the Windows Tailscale client's adapter
+      # is 1280. Tailscale's default 1280 inner MTU wraps to ~1340-byte UDP packets, which that link
+      # drops -- small packets pass, so the Funnel accepts TCP and then the TLS handshake hangs on the
+      # full-size certificate packets (2026-12-11, twice). DERP-relayed paths ride TCP and dodge it,
+      # which is why it came and went. 1200 inner = <=1280 outer on IPv4 and IPv6.
+      TS_DEBUG_MTU: "1200"
     cpus: 1
     mem_limit: 512m
     pids_limit: 256
@@ -129,7 +135,11 @@ services:
 networks:
   backend:
     internal: true
-  egress: {}
+  egress:
+    # Match WSL's real eth0 MTU (1280 while the Windows Tailscale client is up -- see TS_DEBUG_MTU).
+    # At the default 1500 the container emits packets the WSL link silently drops.
+    driver_opts:
+      com.docker.network.driver.mtu: "1280"
 
 # Docker names these r6_data, r6_ollama_models and r6_ts_state (project "r6").
 volumes:
