@@ -87,12 +87,16 @@ services:
       TS_USERSPACE: "true"
       TS_ACCEPT_DNS: "false"
       TS_SERVE_CONFIG: /config/serve.json
-      # WSL sizes its eth0 to the SMALLEST adapter on the PC, and the Windows Tailscale client's adapter
-      # is 1280. Tailscale's default 1280 inner MTU wraps to ~1340-byte UDP packets, which that link
-      # drops -- small packets pass, so the Funnel accepts TCP and then the TLS handshake hangs on the
-      # full-size certificate packets (2026-12-11, twice). DERP-relayed paths ride TCP and dodge it,
-      # which is why it came and went. 1200 inner = <=1280 outer on IPv4 and IPv6.
-      TS_DEBUG_MTU: "1200"
+      # THE FUNNEL FIX (2026-12-12), two parts -- see deploy/README.md "Funnel stops answering":
+      # 1. Never set TS_DEBUG_MTU below 1280. The Funnel ingress nodes have IPv6 tailnet addresses
+      #    ONLY, and IPv6 refuses any link under 1280 (its minimum), so a 1200 setting made on
+      #    2026-12-11 stopped every ingress connection outright.
+      # 2. Relay (DERP) only. WSL sizes its eth0 to the smallest adapter on the PC -- the Windows
+      #    Tailscale client's 1280 -- so a DIRECT path's ~1340-byte WireGuard packets are dropped:
+      #    the TCP connection opens and the TLS handshake then hangs on the certificate. DERP carries
+      #    the same packets over TCP, where size doesn't matter. That is also why it came and went:
+      #    it worked while the ingress was relayed and broke when it upgraded to a direct path.
+      TS_DEBUG_ALWAYS_USE_DERP: "true"
     cpus: 1
     mem_limit: 512m
     pids_limit: 256

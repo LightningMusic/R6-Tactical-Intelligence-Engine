@@ -104,5 +104,19 @@ wsl -d R6Host -u root --exec tar -czf - -C /var/lib/docker/volumes/r6_data/_data
 - **`r6ctl` says Docker didn't come up**: `wsl --shutdown`, then `r6ctl status`.
 - **Funnel address not found**: `r6ctl logs tailscale`. Usually the sign-in link
   hasn't been approved, or HTTPS certificates are off in the second account.
+- **Funnel stops answering** (local health 200, public address times out; "TLS handshake error
+  … EOF" or "CreateEndpoint … timed out" in `r6ctl logs tailscale`). Fixed 2026-12-12; the
+  two settings in `docker-compose.yml` must stay:
+  - **Never set `TS_DEBUG_MTU` below 1280.** Funnel's ingress nodes reach this node over IPv6
+    only, and IPv6 refuses any link under 1280, so nothing can connect at all.
+  - **`TS_DEBUG_ALWAYS_USE_DERP: "true"`.** WSL sizes its network link to the smallest adapter on
+    the PC. The Windows Tailscale client's adapter is 1280, so a direct path's ~1340-byte
+    WireGuard packets get dropped: TCP opens, then TLS hangs on the certificate. The relay carries
+    them over TCP instead. It came and went because it worked while relayed and broke when
+    Tailscale upgraded the ingress to a direct path, which is why a recreate only fixed it for a
+    few hours.
+  - What did *not* matter: the Tailscale version (1.98–1.104), userspace vs kernel networking, the
+    certificate, Tailnet Lock, the egress firewall. The `Drop: … no rules matched` log lines are
+    noise (logged before the peer-API exemption applies).
 - **Analysis is slow or hogging the PC**: `r6ctl pause` while gaming, `r6ctl resume` after.
 - **Changed `.wslconfig`/`wsl.conf`**: `wsl --shutdown` applies it.

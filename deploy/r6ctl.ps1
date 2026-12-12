@@ -218,6 +218,11 @@ function Cmd-Heal {
     # A plain `docker restart tailscale` does NOT clear it -- confirmed on 2026-12-11. Only
     # recreating the container does, because containerboot re-registers the node and re-advertises
     # ingress from scratch ("Hostinfo.IngressEnabled changed to true").
+    #
+    # ROOT CAUSE found 2026-12-12 (deploy/README.md, "Funnel stops answering"): a recreate only
+    # helped until Tailscale upgraded the ingress to a direct path, whose packets don't fit the WSL
+    # link. docker-compose now forces the relay (TS_DEBUG_ALWAYS_USE_DERP), so this heal is a
+    # safety net, not the fix.
     Ensure-Docker
     $url = Get-FunnelUrl
     if (-not $url) { Say 'Tailscale is not logged in; nothing to heal. Run:  r6ctl login' 'Yellow'; return }
