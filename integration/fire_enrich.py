@@ -23,7 +23,8 @@ log = logging.getLogger(__name__)
 
 # Recorded on the round so a stored record says which decoder wrote it.
 # 2: shots counted without the reserve-pool readings (shots.without_reserve) + caught reloading.
-ENRICH_VERSION = 2
+# 3: shot direction -- toward an enemy or not (integration/shot_geometry.py).
+ENRICH_VERSION = 3
 
 
 def recorder_of(raw: dict) -> Optional[str]:
@@ -33,8 +34,13 @@ def recorder_of(raw: dict) -> Optional[str]:
                  if rp and str(p.get("profileID")) == rp), None)
 
 
-def round_fire(data: bytes, raw: dict, usernames: Optional[list[str]] = None) -> dict:
-    """The full fire record for one round: player_fire, then enrich(). {} if no shots decoded."""
+def round_fire(data: bytes, raw: dict, usernames: Optional[list[str]] = None,
+               positions: Optional[dict] = None) -> dict:
+    """The full fire record for one round: player_fire, then enrich(). {} if no shots decoded.
+
+    `positions`: the round's decoded movement (positions.decode_round, 4 Hz) if the caller already
+    has it -- the importer does. Without it the shot-direction step decodes its own.
+    """
     from integration import shot_owners
     users = usernames or [p.get("username") for p in (raw.get("players") or []) if p.get("username")]
     # teamIndex keeps the recorder's own-weapon recovery honest (see shot_owners.recorder_weapons)
@@ -44,18 +50,19 @@ def round_fire(data: bytes, raw: dict, usernames: Optional[list[str]] = None) ->
                                     sides=shot_owners.sides_from_raw(raw))
     if not shots.get("total_shots"):
         return {}
-    return enrich(shots, data, raw)
+    return enrich(shots, data, raw, positions=positions)
 
 
-def enrich(shots: dict, data: bytes, raw: dict) -> dict:
+def enrich(shots: dict, data: bytes, raw: dict, positions: Optional[dict] = None) -> dict:
     """Adds gun identity and damage to a player_fire record, in place, and returns it.
 
     Per player: "operator", "damage", "hits", "damage_shots" (the shot count the damage figure is
     measured over -- the attribution's own, so the ratio never mixes two counts) and
     "damage_per_shot". Per weapon row: "name", "slot", "magazine", "loaded", "reserve" and, where
     damage was attributed, "damage" / "hits" / "damage_shots". For a player the feed shows dying:
-    "died_at" and "caught_reloading" (integration/reload_timing.py). Round level: "damage" totals
-    and the self-check against the kill feed.
+    "died_at" and "caught_reloading" (integration/reload_timing.py). Where movement decodes:
+    "shots_toward_enemy" / "shots_away" per player and per weapon row (integration/shot_geometry.py).
+    Round level: "damage" totals and the self-check against the kill feed.
     """
     players = shots.get("players") or {}
     if not players:
@@ -107,6 +114,28 @@ def enrich(shots: dict, data: bytes, raw: dict) -> dict:
                 players[user].update(died_at=d["died_at"], caught_reloading=d["caught"])
     except Exception as e:                                       # noqa: BLE001 - enrichment only
         log.warning("reload timing failed: %s", e)
+
+    try:
+        from integration import positions as _positions
+        from integration.damage import _bursts
+        from integration.shot_geometry import aimed_shots
+        if positions is None:
+            positions = _positions.decode_round(data, raw, hz=4.0)
+        if positions and positions.get("players"):
+            teams = {p.get("username"): p.get("teamIndex") for p in (raw.get("players") or [])
+                     if p.get("username")}
+            geo = aimed_shots(_bursts(data, list(teams)), positions, teams)
+            for user, g in geo.items():
+                p = players.get(user)
+                if p is None or not (g["toward_enemy"] + g["away"]):
+                    continue
+                p.update(shots_toward_enemy=g["toward_enemy"], shots_away=g["away"])
+                for w in p.get("weapons") or []:
+                    wg = g["weapons"].get(w.get("eid"))
+                    if wg:
+                        w.update(shots_toward_enemy=wg["toward_enemy"], shots_away=wg["away"])
+    except Exception as e:                                       # noqa: BLE001 - enrichment only
+        log.warning("shot direction failed: %s", e)
 
     shots["enrich_version"] = ENRICH_VERSION
     return shots

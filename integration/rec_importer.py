@@ -325,7 +325,8 @@ class RecImporter:
             # player dealt (integration/fire_enrich.py -- shared with scripts/backfill_fire.py
             # so an import and a backfill write the same record). Recorder, teams and sides are
             # derived from the raw round there; see that module for why each is load-bearing.
-            shots = round_fire(data, raw, usernames=users)
+            shots = round_fire(data, raw, usernames=users,
+                               positions=getattr(round_obj, "positions", None))
             if shots.get("total_shots"):
                 round_obj.shots = shots
         except Exception as e:                                       # noqa: BLE001 - optional enrichment

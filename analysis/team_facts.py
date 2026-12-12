@@ -1578,7 +1578,8 @@ def _fire_blank(name: str) -> dict:
     return {"name": name, "rounds": [], "shots": 0, "reloads": 0, "reload_after": [],
             "weapons": [], "by_elimination": False,
             "damage": 0, "damage_shots": 0, "hits": 0, "guns": {},
-            "deaths_timed": 0, "caught_reloading": 0}
+            "deaths_timed": 0, "caught_reloading": 0,
+            "toward": 0, "away": 0, "damage_toward_rounds": 0}
 
 
 def _fire_add(acc: dict, rnd: int, p: dict) -> None:
@@ -1597,6 +1598,13 @@ def _fire_add(acc: dict, rnd: int, p: dict) -> None:
         acc["damage"] += p.get("damage") or 0
         acc["damage_shots"] += p["damage_shots"]
         acc["hits"] += p.get("hits") or 0
+    # Shot direction (integration/shot_geometry.py), only from rounds where movement decoded. The
+    # damage beside it is summed over the SAME rounds, so damage-per-aimed-shot never divides one
+    # round set's damage by another's shots.
+    if p.get("shots_toward_enemy") is not None and p.get("damage_shots"):
+        acc["toward"] += p["shots_toward_enemy"]
+        acc["away"] += p.get("shots_away") or 0
+        acc["damage_toward_rounds"] += p.get("damage") or 0
     if p.get("died_at") is not None:                   # a death we could time (fire_enrich)
         acc["deaths_timed"] += 1
         acc["caught_reloading"] += 1 if p.get("caught_reloading") else 0
@@ -1746,6 +1754,13 @@ def _fire_bits(p: dict) -> list[str]:
         bits.append(f"{p['shots'] / p['kills']:.1f} shots per kill")
     if (p.get("damage_shots") or 0) >= FIRE_MIN_DMG_SHOTS:
         bits.append(f"{p['damage'] / p['damage_shots']:.2f} damage per shot")
+    aimed = (p.get("toward") or 0) + (p.get("away") or 0)
+    if aimed >= FIRE_MIN_DMG_SHOTS:
+        share = p["toward"] / aimed
+        part = f"{share:.0%} of shots toward an enemy"
+        if p["toward"]:
+            part += f" ({p['damage_toward_rounds'] / p['toward']:.2f} damage per such shot)"
+        bits.append(part)
     if p.get("reloads"):
         bits.append(f"{p['reloads']} reloads")
     return bits
@@ -1818,6 +1833,11 @@ def fire_discipline_lines(fd: dict[str, Any], display: Optional[dict] = None) ->
                    "often shots land. Shooting drones, gadgets and walls lowers it without being a "
                    "miss, so compare a player with themselves on the same role before reading it "
                    "as aim.")
+    if any(((p.get("toward") or 0) + (p.get("away") or 0)) >= FIRE_MIN_DMG_SHOTS for p in rows[:5]):
+        out.append("- \"Toward an enemy\" means a living enemy was within 30° of where the player "
+                   "faced that second; the rest went at walls, drones, gadgets or pre-fire. Walls "
+                   "aren't modelled, so an enemy behind cover still counts — it's an upper bound. "
+                   "Damage per shot toward an enemy is the closer read on aim.")
     return out
 
 
