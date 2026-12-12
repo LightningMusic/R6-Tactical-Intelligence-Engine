@@ -67,6 +67,13 @@ def test_shot_times_builds_its_own_clock_by_default(monkeypatch):
     assert used, "late_clock must actually be the clock that timed the shot"
 
 
+def _stub_shots(monkeypatch, triples):
+    """Stub the burst reader with (second, shooter, shots) bursts; each shooter fires one gun,
+    whose entity id is derived from the name so per-gun damage can be checked too."""
+    monkeypatch.setattr(DM, "_bursts", lambda data, users, c=None: [
+        (t, who, n, hash(who) & 0xFFFF) for t, who, n in triples])
+
+
 def _world(victim_team=1, shooter_team=0):
     """A dissect-shaped dict with two players on opposing sides."""
     return {
@@ -83,7 +90,7 @@ def test_attribution_credits_the_enemy_who_fired_most_in_the_window(monkeypatch)
     most shots just before it, not to the victim's own team."""
     clock = lambda off: off                      # offsets already in seconds, for the test
     monkeypatch.setattr(DM, "late_clock", lambda data: (clock, 10))
-    monkeypatch.setattr(DM, "shot_times", lambda data, users, c=None: [
+    _stub_shots(monkeypatch, [
         (3, "Shooter", 6), (4, "Mate", 1), (4, "Victim", 9),
     ])
     monkeypatch.setattr(HL, "round_health", lambda data: {
@@ -99,7 +106,7 @@ def test_attribution_credits_the_enemy_who_fired_most_in_the_window(monkeypatch)
 def test_the_victims_own_side_is_excluded(monkeypatch):
     """A teammate of the victim who happened to be firing must not be credited."""
     monkeypatch.setattr(DM, "late_clock", lambda data: ((lambda o: o), 10))
-    monkeypatch.setattr(DM, "shot_times", lambda data, users, c=None: [
+    _stub_shots(monkeypatch, [
         (4, "Friendly", 50), (4, "Shooter", 2),
     ])
     monkeypatch.setattr(HL, "round_health", lambda data: {
@@ -115,7 +122,7 @@ def test_the_victims_own_side_is_excluded(monkeypatch):
 def test_damage_with_no_candidate_is_left_unattributed(monkeypatch):
     """Unattributed damage is reported, never silently dropped onto someone."""
     monkeypatch.setattr(DM, "late_clock", lambda data: ((lambda o: o), 10))
-    monkeypatch.setattr(DM, "shot_times", lambda data, users, c=None: [(90, "Shooter", 5)])
+    _stub_shots(monkeypatch, [(90, "Shooter", 5)])
     monkeypatch.setattr(HL, "round_health", lambda data: {
         0xF0A: {"start": 110, "points": [(0, 110), (5, 60)], "damage": 50, "hits": 1,
                 "zeros": 0, "died_at": None, "revives": 0}})
@@ -128,7 +135,7 @@ def test_damage_with_no_candidate_is_left_unattributed(monkeypatch):
 def test_overheal_decay_is_never_attributed(monkeypatch):
     """A 1-step drop is Doc's overheal decaying; crediting it would invent damage for a shooter."""
     monkeypatch.setattr(DM, "late_clock", lambda data: ((lambda o: o), 10))
-    monkeypatch.setattr(DM, "shot_times", lambda data, users, c=None: [(4, "Shooter", 5)])
+    _stub_shots(monkeypatch, [(4, "Shooter", 5)])
     monkeypatch.setattr(HL, "round_health", lambda data: {
         0xF0A: {"start": 125, "points": [(0, 145), (5, 144), (6, 143)], "damage": 0, "hits": 0,
                 "zeros": 0, "died_at": None, "revives": 0}})
@@ -140,7 +147,7 @@ def test_overheal_decay_is_never_attributed(monkeypatch):
 def test_shots_are_counted_even_when_no_damage_is_attributed(monkeypatch):
     """damage-per-shot needs the denominator whether or not anything landed."""
     monkeypatch.setattr(DM, "late_clock", lambda data: ((lambda o: o), 10))
-    monkeypatch.setattr(DM, "shot_times", lambda data, users, c=None: [(2, "Shooter", 30)])
+    _stub_shots(monkeypatch, [(2, "Shooter", 30)])
     monkeypatch.setattr(HL, "round_health", lambda data: {})
     out = DM.attribute(b"", _world())
     assert out["players"]["Shooter"]["shots"] == 30
@@ -150,7 +157,7 @@ def test_shots_are_counted_even_when_no_damage_is_attributed(monkeypatch):
 
 def test_damage_per_shot_is_none_when_a_player_never_fired(monkeypatch):
     monkeypatch.setattr(DM, "late_clock", lambda data: ((lambda o: o), 10))
-    monkeypatch.setattr(DM, "shot_times", lambda data, users, c=None: [])
+    _stub_shots(monkeypatch, [])
     monkeypatch.setattr(HL, "round_health", lambda data: {})
     out = DM.attribute(b"", _world())
     assert out["players"]["Shooter"]["damage_per_shot"] is None, "unmeasured, not zero"
@@ -159,7 +166,7 @@ def test_damage_per_shot_is_none_when_a_player_never_fired(monkeypatch):
 def test_the_self_check_counts_agreement_with_the_kill_feed(monkeypatch):
     """The module grades itself: does its rule pick the killer the feed names?"""
     monkeypatch.setattr(DM, "late_clock", lambda data: ((lambda o: o), 10))
-    monkeypatch.setattr(DM, "shot_times", lambda data, users, c=None: [(4, "Shooter", 7)])
+    _stub_shots(monkeypatch, [(4, "Shooter", 7)])
     monkeypatch.setattr(HL, "round_health", lambda data: {
         0xF0A: {"start": 110, "points": [(0, 110), (5, 0)], "damage": 110, "hits": 1,
                 "zeros": 1, "died_at": 5, "revives": 0}})

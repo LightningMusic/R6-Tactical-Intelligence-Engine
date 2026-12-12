@@ -75,6 +75,12 @@ def shot_times(data: bytes, usernames: Iterable[str],
     One entry per step down in a weapon's magazine, so a three-round burst inside one update is
     one entry of three shots.
     """
+    return [(t, who, n) for t, who, n, _eid in _bursts(data, usernames, clock)]
+
+
+def _bursts(data: bytes, usernames: Iterable[str],
+            clock: Optional[Callable[[int], int]] = None) -> list[tuple[int, str, int, int]]:
+    """shot_times plus the weapon entity that fired, so damage can be split per gun."""
     from integration import shot_owners
     if clock is None:
         clock, _n = late_clock(data)
@@ -84,14 +90,14 @@ def shot_times(data: bytes, usernames: Iterable[str],
     for off, eid, fields in _shots.ammo_events(data):
         if _shots.H_CURRENT_MAG in fields:
             series[eid].append((off, fields[_shots.H_CURRENT_MAG]))
-    out: list[tuple[int, str, int]] = []
+    out: list[tuple[int, str, int, int]] = []
     for eid, seq in series.items():
         who = owners.get(eid)
         if not who:
             continue
         for (off, a), (_off2, b) in zip(seq, seq[1:]):
             if 0 < a - b <= _shots.RESET_DROP:
-                out.append((clock(off), who, a - b))
+                out.append((clock(off), who, a - b, eid))
     out.sort()
     return out
 
@@ -121,7 +127,8 @@ def _victim_entities(data: bytes, dissect: dict, clock) -> dict[int, str]:
 def attribute(data: bytes, dissect: dict) -> dict:
     """Per-player damage dealt and damage per shot, plus how much could not be attributed.
 
-    {"players": {username: {"damage", "shots", "damage_per_shot", "hits"}},
+    {"players": {username: {"damage", "shots", "damage_per_shot", "hits",
+                            "weapons": {weapon eid: {"damage", "shots", "hits"}}}},
      "damage_total", "damage_attributed", "shots_total",
      "checked", "correct"}   -- the last two are the self-check against the kill feed's killers.
     """
@@ -129,14 +136,21 @@ def attribute(data: bytes, dissect: dict) -> dict:
     users = [p.get("username") for p in (dissect.get("players") or []) if p.get("username")]
     team = {p["username"]: p.get("teamIndex") for p in (dissect.get("players") or [])
             if p.get("username") and p.get("teamIndex") is not None}
-    bursts = shot_times(data, users, clock)
+    full = _bursts(data, users, clock)
+    bursts = [(t, who, n) for t, who, n, _e in full]
     times = [t for t, _w, _n in bursts]
     health = _health.round_health(data)
     victims = _victim_entities(data, dissect, clock)
 
-    per: dict[str, dict] = {u: {"damage": 0, "shots": 0, "hits": 0} for u in users}
-    for _t, who, n in bursts:
-        per.setdefault(who, {"damage": 0, "shots": 0, "hits": 0})["shots"] += n
+    def _blank() -> dict:
+        return {"damage": 0, "shots": 0, "hits": 0, "weapons": {}}
+
+    per: dict[str, dict] = {u: _blank() for u in users}
+    for _t, who, n, eid in full:
+        row = per.setdefault(who, _blank())
+        row["shots"] += n
+        w = row["weapons"].setdefault(eid, {"damage": 0, "shots": 0, "hits": 0})
+        w["shots"] += n
 
     damage_total = damage_attributed = 0
     for ref, s in health.items():
@@ -152,17 +166,24 @@ def attribute(data: bytes, dissect: dict) -> dict:
             lo = bisect.bisect_left(times, t - WINDOW_BEFORE)
             hi = bisect.bisect_right(times, t + WINDOW_AFTER)
             cand: collections.Counter = collections.Counter()
-            for _tt, who, n in bursts[lo:hi]:
+            guns: collections.Counter = collections.Counter()
+            for _tt, who, n, eid in full[lo:hi]:
                 if vteam is not None and team.get(who) == vteam:
                     continue                       # a victim's own side did not shoot them
                 if who == victim:
                     continue
                 cand[who] += n
+                guns[(who, eid)] += n
             if not cand:
                 continue
             who = cand.most_common(1)[0][0]
             per[who]["damage"] += drop
             per[who]["hits"] += 1
+            # the shooter's gun that fired most in the window takes the hit
+            eid = max((k for k in guns if k[0] == who), key=lambda k: guns[k])[1]
+            w = per[who]["weapons"][eid]
+            w["damage"] += drop
+            w["hits"] += 1
             damage_attributed += drop
 
     # self-check: does the rule pick the killer the feed names?

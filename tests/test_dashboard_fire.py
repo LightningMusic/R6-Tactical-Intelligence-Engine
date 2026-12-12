@@ -34,7 +34,7 @@ def test_shots_and_kills_come_from_the_same_rounds():
     events = {1: {3: {"kills": [{"killer": "LightningMusic6"}] * 3},
                   4: {"kills": [{"killer": "LightningMusic6"}] * 7}}}   # round 4 has no shot data
     out = _fire_totals(decided, shots, events, ALIASES)
-    assert out["elijah"] == {"shots": 60, "kills": 3, "rounds": 1}, "round 4's kills must not count"
+    assert out["elijah"] == {"shots": 60, "kills": 3, "rounds": 1, "damage": 0, "damage_shots": 0}, "round 4's kills must not count"
 
 
 def test_raw_usernames_map_through_aliases():
@@ -59,7 +59,7 @@ def test_totals_add_up_across_matches_and_rounds():
                   2: {"kills": [{"killer": "LightningMusic6"}]}},
               2: {1: {"kills": []}}}
     out = _fire_totals(decided, shots, events, ALIASES)
-    assert out["elijah"] == {"shots": 30, "kills": 2, "rounds": 3}
+    assert out["elijah"] == {"shots": 30, "kills": 2, "rounds": 3, "damage": 0, "damage_shots": 0}
 
 
 def test_no_shot_data_means_no_entry():
@@ -108,7 +108,7 @@ def test_only_the_measured_rounds_kills_count_even_from_the_stat_rows():
                                     _stat_round(2, {"Elijah": 9})]), "win", None)
     shots = {1: {1: {"players": {"LightningMusic6": {"shots": 40}}}}}
     out = _fire_totals([match], shots, {}, ALIASES)
-    assert out["elijah"] == {"shots": 40, "kills": 2, "rounds": 1}
+    assert out["elijah"] == {"shots": 40, "kills": 2, "rounds": 1, "damage": 0, "damage_shots": 0}
 
 
 def _m(mid, kind, roster_ids=()):

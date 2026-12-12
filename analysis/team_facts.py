@@ -1570,9 +1570,14 @@ FIRE_MIN_RELOADS = 8           # a reload HABIT claim needs this many magazines 
 FIRE_MIN_KILLS = 3             # shots-per-kill off one or two kills is a meaningless ratio, not a stat
 
 
+FIRE_MIN_DMG_SHOTS = 50       # damage per shot off fewer shots than this swings on one lucky headshot
+FIRE_MIN_GUN_SHOTS = 20       # a gun is named in the line only once it has carried this many shots
+
+
 def _fire_blank(name: str) -> dict:
     return {"name": name, "rounds": [], "shots": 0, "reloads": 0, "reload_after": [],
-            "weapons": [], "by_elimination": False}
+            "weapons": [], "by_elimination": False,
+            "damage": 0, "damage_shots": 0, "hits": 0, "guns": {}}
 
 
 def _fire_add(acc: dict, rnd: int, p: dict) -> None:
@@ -1584,6 +1589,21 @@ def _fire_add(acc: dict, rnd: int, p: dict) -> None:
     # a rifle's -- without this the habit line is wrong for shotguns and pistols
     acc["weapons"] += list(p.get("weapons") or ())
     acc["by_elimination"] = acc["by_elimination"] or bool(p.get("by_elimination"))
+    # Damage dealt, attributed to the shooter (integration/fire_enrich.py). Counted only over the
+    # rounds that carry it, against the attribution's OWN shot count, so the ratio never divides
+    # one decoder's damage by another's shots. Rounds stored before it simply add nothing.
+    if p.get("damage_shots"):
+        acc["damage"] += p.get("damage") or 0
+        acc["damage_shots"] += p["damage_shots"]
+        acc["hits"] += p.get("hits") or 0
+    for w in p.get("weapons") or ():
+        if not w.get("name") or not w.get("shots"):
+            continue
+        g = acc["guns"].setdefault(w["name"], {"shots": 0, "damage": 0, "damage_shots": 0})
+        g["shots"] += w["shots"]
+        if w.get("damage_shots"):
+            g["damage"] += w.get("damage") or 0
+            g["damage_shots"] += w["damage_shots"]
 
 
 def round_kills_from_match(match: Any, display: Optional[dict] = None) -> dict[int, dict[str, int]]:
@@ -1720,9 +1740,24 @@ def _fire_bits(p: dict) -> list[str]:
     bits = [f"{p['shots']} shots over {p['rounds']} round{'s' if p['rounds'] != 1 else ''}"]
     if (p.get("kills") or 0) >= FIRE_MIN_KILLS:
         bits.append(f"{p['shots'] / p['kills']:.1f} shots per kill")
+    if (p.get("damage_shots") or 0) >= FIRE_MIN_DMG_SHOTS:
+        bits.append(f"{p['damage'] / p['damage_shots']:.2f} damage per shot")
     if p.get("reloads"):
         bits.append(f"{p['reloads']} reloads")
     return bits
+
+
+def _gun_bits(p: dict, top: int = 3) -> str:
+    """ "417 120 shots at 2.10 dmg/shot, P9 31 shots" -- the guns that carried the player's fire."""
+    guns = sorted(((n, g) for n, g in (p.get("guns") or {}).items()
+                   if g["shots"] >= FIRE_MIN_GUN_SHOTS), key=lambda x: -x[1]["shots"])
+    parts = []
+    for name, g in guns[:top]:
+        part = f"{name} {g['shots']} shots"
+        if g["damage_shots"] >= FIRE_MIN_DMG_SHOTS:
+            part += f" at {g['damage'] / g['damage_shots']:.2f} dmg/shot"
+        parts.append(part)
+    return ", ".join(parts)
 
 
 def fire_discipline_lines(fd: dict[str, Any], display: Optional[dict] = None) -> list[str]:
@@ -1745,6 +1780,9 @@ def fire_discipline_lines(fd: dict[str, Any], display: Optional[dict] = None) ->
                 split.append(part)
         if len(split) > 1:                              # one side alone adds nothing to the total
             line += " (" + "; ".join(split) + ")."
+        guns = _gun_bits(p)
+        if guns:
+            line += f" Guns: {guns}."
         out.append(line)
     try:
         from integration.shot_owners import tops_off
@@ -1765,6 +1803,11 @@ def fire_discipline_lines(fd: dict[str, Any], display: Optional[dict] = None) ->
                    f"would split it per player.")
     if out and players:
         out.append("- A player not listed wasn't measured, which isn't the same as not shooting.")
+    if any((p.get("damage_shots") or 0) >= FIRE_MIN_DMG_SHOTS for p in rows[:5]):
+        out.append("- Damage per shot is damage dealt to players ÷ shots fired, so it measures how "
+                   "often shots land. Shooting drones, gadgets and walls lowers it without being a "
+                   "miss, so compare a player with themselves on the same role before reading it "
+                   "as aim.")
     return out
 
 

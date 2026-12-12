@@ -372,11 +372,25 @@ def _fire_totals(decided: list, shots_by_match: Optional[dict], events_by_match:
                 canon = alias.get(str(raw).strip().lower())
                 if not canon:
                     continue                       # an opponent or an unlinked player: not ours
-                acc = out.setdefault(canon, {"shots": 0, "kills": 0, "rounds": 0})
+                acc = out.setdefault(canon, {"shots": 0, "kills": 0, "rounds": 0,
+                                             "damage": 0, "damage_shots": 0})
                 acc["shots"] += (p or {}).get("shots") or 0
                 acc["rounds"] += 1
                 acc["kills"] += kills.get(canon, 0)
+                if (p or {}).get("damage_shots"):           # rounds stored before damage: skip
+                    acc["damage"] += p.get("damage") or 0
+                    acc["damage_shots"] += p["damage_shots"]
     return out
+
+
+DMG_MIN_SHOTS = 50     # damage per shot below this many shots is one headshot's worth of noise
+
+
+def damage_per_shot(damage: Optional[int], shots: Optional[int]) -> Optional[float]:
+    """Damage dealt per shot fired, or None when there are too few attributed shots to mean it."""
+    if not shots or shots < DMG_MIN_SHOTS:
+        return None
+    return (damage or 0) / shots
 
 
 def _players(decided: list, team_ids: set[int], roster: list[tuple[int, str]],
@@ -428,6 +442,7 @@ def _players(decided: list, team_ids: set[int], roster: list[tuple[int, str]],
             # measured -- see _fire_totals and shots_per_kill.
             "shots": f.get("shots"),
             "spk": shots_per_kill(f.get("shots"), f.get("kills")),
+            "dps": damage_per_shot(f.get("damage"), f.get("damage_shots")),
         })
     board.sort(key=lambda x: -x["tps"])
 

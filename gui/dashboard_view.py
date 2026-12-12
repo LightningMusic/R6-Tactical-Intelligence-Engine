@@ -506,7 +506,7 @@ class DashboardView(QWidget):
 
         # Leaderboard
         self._board = self._table(["Player", "Matches", "Kills", "Deaths", "Assists", "K/D", "KOST",
-                                   "Survival", "Shots/Kill", "Avg TPS"], stretch=0)
+                                   "Survival", "Shots/Kill", "Dmg/Shot", "Avg TPS"], stretch=0)
         lay.addLayout(self._panel("Player leaderboard  ·  linked teammates", self._board))
 
         # Player detail
@@ -980,15 +980,20 @@ class DashboardView(QWidget):
             kost = p.get("kost")
             t.setItem(i, 6, self._cell(_pct(kost), _rate_color(kost), kost))
             t.setItem(i, 7, self._cell(_pct(p["survival"]), MUTED, p["survival"]))
-            # Defence rounds only (the replay names weapons on that side), so a dash means
-            # "not measured", never "didn't shoot".
+            # Both sides since the loadout chain (2026-12-10); a dash means "not measured",
+            # never "didn't shoot".
             spk = p.get("spk")
-            tip = ("Shots fired per kill, from the replay's ammo stream. Defence rounds only — the "
-                   "replay ties a weapon to a player on that side, so attack rounds aren't counted. "
+            tip = ("Shots fired per kill, from the replay's ammo stream, attack and defence. "
                    "A dash means not measured, not that they didn't shoot."
                    + (f"\n{p['shots']} shots counted." if p.get("shots") else ""))
             t.setItem(i, 8, self._cell("—" if spk is None else f"{spk:.1f}", MUTED, spk, tip=tip))
-            t.setItem(i, 9, self._cell(f"{p['tps']:.3f}", PURPLE))
+            dps = p.get("dps")
+            tip = ("Damage dealt to players per shot fired, from the replay's health stream, each "
+                   "hit credited to the enemy who was firing. It measures how often shots land. "
+                   "Shots at drones, gadgets and walls count as shots with no damage, so compare "
+                   "players on similar roles. A dash means too few measured shots.")
+            t.setItem(i, 9, self._cell("—" if dps is None else f"{dps:.2f}", MUTED, dps, tip=tip))
+            t.setItem(i, 10, self._cell(f"{p['tps']:.3f}", PURPLE))
 
     def _render_ops(self, t: QTableWidget, rows: list[dict]) -> None:
         self._fit(t, len(rows))

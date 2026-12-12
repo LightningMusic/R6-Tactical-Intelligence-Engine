@@ -310,28 +310,22 @@ class RecImporter:
             self._log(f"  (gadget data unavailable for {rec_file.name}: {e})")
     def _attach_shots(self, rec_file: Path, raw: dict, round_obj: Round,
                       data: Optional[bytes] = None) -> None:
-        """Shots fired / reloads, per player where the replay allows it. Covers BOTH sides since the
+        """Shots fired / reloads / gun / damage dealt, per player. Covers BOTH sides since the
         slot-item chain landed (2026-12-10); it used to be defence-only, with attack fire available
         just as a team total under "other_side" (see integration/shot_owners.py). Stored as its own
         derived metric, not inside the positions blob -- the ammo stream decodes far more often than
         the movement stream does."""
         try:
-            from integration import shot_owners
+            from integration.fire_enrich import round_fire
             if data is None:
                 from integration.replay_utility import read_rec
                 data = read_rec(rec_file)
             users = [p.get("username") for p in round_obj.raw_player_stats if p.get("username")]
-            rp = str(raw.get("recordingProfileID") or "")
-            recorder = next((p.get("username") for p in (raw.get("players") or [])
-                             if rp and str(p.get("profileID")) == rp), None)
-            # teamIndex is what keeps the recorder's own-weapon recovery honest: without it an
-            # opponent defender's fire can be credited to him on rounds he attacked.
-            teams = {p.get("username"): p.get("teamIndex") for p in (raw.get("players") or [])
-                     if p.get("username") and p.get("teamIndex") is not None}
-            # Which side each player was on. Load-bearing now that both teams resolve: without it
-            # the debrief cannot tell a player's attack fire from their defence fire.
-            shots = shot_owners.player_fire(data, users, recorder=recorder, teams=teams,
-                                            sides=shot_owners.sides_from_raw(raw))
+            # Shots + reloads per player, then the gun behind each weapon and the damage each
+            # player dealt (integration/fire_enrich.py -- shared with scripts/backfill_fire.py
+            # so an import and a backfill write the same record). Recorder, teams and sides are
+            # derived from the raw round there; see that module for why each is load-bearing.
+            shots = round_fire(data, raw, usernames=users)
             if shots.get("total_shots"):
                 round_obj.shots = shots
         except Exception as e:                                       # noqa: BLE001 - optional enrichment

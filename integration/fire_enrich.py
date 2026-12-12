@@ -1,0 +1,100 @@
+"""
+One round's complete fire record -- shots, the gun behind every weapon row, and damage dealt --
+built the same way at import time and by the backfill.
+
+`shot_owners.player_fire` gives shots and reloads per player and per weapon entity. Two decodes that
+landed on 2026-12-11 add what that record could not say:
+
+  * WHICH GUN each weapon row is (`weapons.round_weapons`: the init-record fingerprint plus the
+    operator names it from the game's own loadouts; integration/weapon_catalog.py), and
+  * HOW MUCH DAMAGE each player dealt, attributed to the shooter by time and split per gun
+    (`damage.attribute`), which separates "shots that land" from "shots per kill".
+
+Everything here is enrichment: a step that fails leaves the record it was given exactly as it was,
+so a damage-decode problem can never cost a round its shot data. The record stays JSON-safe --
+per-gun damage is written onto the existing weapon rows rather than keyed by entity id.
+"""
+from __future__ import annotations
+
+import logging
+from typing import Optional
+
+log = logging.getLogger(__name__)
+
+# Recorded on the round so a stored record says which decoder wrote it.
+ENRICH_VERSION = 1
+
+
+def recorder_of(raw: dict) -> Optional[str]:
+    """The username whose client recorded the replay (dissect's recordingProfileID)."""
+    rp = str(raw.get("recordingProfileID") or "")
+    return next((p.get("username") for p in (raw.get("players") or [])
+                 if rp and str(p.get("profileID")) == rp), None)
+
+
+def round_fire(data: bytes, raw: dict, usernames: Optional[list[str]] = None) -> dict:
+    """The full fire record for one round: player_fire, then enrich(). {} if no shots decoded."""
+    from integration import shot_owners
+    users = usernames or [p.get("username") for p in (raw.get("players") or []) if p.get("username")]
+    # teamIndex keeps the recorder's own-weapon recovery honest (see shot_owners.recorder_weapons)
+    teams = {p.get("username"): p.get("teamIndex") for p in (raw.get("players") or [])
+             if p.get("username") and p.get("teamIndex") is not None}
+    shots = shot_owners.player_fire(data, users, recorder=recorder_of(raw), teams=teams,
+                                    sides=shot_owners.sides_from_raw(raw))
+    if not shots.get("total_shots"):
+        return {}
+    return enrich(shots, data, raw)
+
+
+def enrich(shots: dict, data: bytes, raw: dict) -> dict:
+    """Adds gun identity and damage to a player_fire record, in place, and returns it.
+
+    Per player: "operator", "damage", "hits", "damage_shots" (the shot count the damage figure is
+    measured over -- the attribution's own, so the ratio never mixes two counts) and
+    "damage_per_shot". Per weapon row: "name", "slot", "magazine", "loaded", "reserve" and, where
+    damage was attributed, "damage" / "hits" / "damage_shots". Round level: "damage" totals and the
+    self-check against the kill feed.
+    """
+    players = shots.get("players") or {}
+    if not players:
+        return shots
+
+    try:
+        from integration.weapons import round_weapons
+        owners = {w["eid"]: user for user, p in players.items() for w in (p.get("weapons") or [])
+                  if w.get("eid") is not None}
+        guns = round_weapons(data, raw, owners=owners)
+        for user, p in players.items():
+            for w in p.get("weapons") or []:
+                g = guns.get(w.get("eid"))
+                if not g or g.get("user") != user:
+                    continue
+                w.update(name=g["name"], slot=g["slot"], magazine=g["magazine"],
+                         loaded=g["loaded"], reserve=g["reserve"])
+                if g.get("operator"):
+                    p.setdefault("operator", g["operator"])
+    except Exception as e:                                       # noqa: BLE001 - enrichment only
+        log.warning("weapon identification failed: %s", e)
+
+    try:
+        from integration.damage import attribute
+        dmg = attribute(data, raw)
+        for user, row in (dmg.get("players") or {}).items():
+            p = players.get(user)
+            if p is None or not row.get("shots"):
+                continue
+            p.update(damage=row["damage"], hits=row["hits"], damage_shots=row["shots"],
+                     damage_per_shot=row.get("damage_per_shot"))
+            by_eid = row.get("weapons") or {}
+            for w in p.get("weapons") or []:
+                wd = by_eid.get(w.get("eid"))
+                if wd and wd.get("shots"):
+                    w.update(damage=wd["damage"], hits=wd["hits"], damage_shots=wd["shots"])
+        shots["damage"] = {k: dmg.get(k) for k in
+                           ("damage_total", "damage_attributed", "shots_total",
+                            "victims_identified", "checked", "correct")}
+    except Exception as e:                                       # noqa: BLE001 - enrichment only
+        log.warning("damage attribution failed: %s", e)
+
+    shots["enrich_version"] = ENRICH_VERSION
+    return shots
