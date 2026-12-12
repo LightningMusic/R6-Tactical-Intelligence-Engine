@@ -110,8 +110,21 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--db", required=True, type=Path)
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--server-db", type=Path,
+                    help="the server's server_matches.db: join a package to its match EXACTLY "
+                         "(server_packages -> server_parsed_matches) instead of by roster + time")
     ap.add_argument("sources", nargs="+", type=Path)
     args = ap.parse_args()
+
+    exact: dict[str, int] = {}
+    if args.server_db:
+        s = sqlite3.connect(f"file:{args.server_db}?mode=ro", uri=True)
+        for h, mid in s.execute("SELECT p.package_hash, m.match_id FROM server_packages p "
+                                "JOIN server_parsed_matches m ON m.session_id = p.session_id "
+                                "WHERE m.match_id IS NOT NULL"):
+            exact[f"{h}.r6session"] = int(mid)
+        s.close()
+        print(f"{len(exact)} packages with a recorded match")
 
     from analysis.match_builder import save_round_shots
     from analysis.match_identity import Index
@@ -144,7 +157,9 @@ def main() -> int:
         start = datetime.fromisoformat(min(stamps).rstrip("Z"))
         users = {p.get("username") for _p, r in raws for p in (r.get("players") or [])
                  if p.get("username")}
-        match_id = index.find(start, users)
+        # The server's own record of which package became which match beats any heuristic: a
+        # roster + time join missed 19 of 78 server scrims whose stored times are off.
+        match_id = exact.get(label) or index.find(start, users)
         if match_id is None:
             unjoined += 1
             continue

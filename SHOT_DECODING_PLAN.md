@@ -104,7 +104,14 @@ debrief and dashboard still show shots-per-kill only. **NEXT, in order:**
    as shots: 12.6% of all counted shots, 31% of Elijah's, 49% of the TCSG12's. Fixed
    (`shots.without_reserve`). **Every shot-derived figure from before fe519ef is invalid**,
    including the 2026-12-11 "lands least often" and "DMR costs more" findings — recompute with
-   `fire_report.py` after `backfill_fire.py` rewrites the database. Longest spray still open.
+   `fire_report.py` after `backfill_fire.py` rewrites the database. **Recomputed** (client db,
+   1,083 rounds): Elijah 3.23 dmg/shot, 4th of 6; his DMR/slug guns are his best.
+   **Longest spray: NOT MEASURABLE as specified.** The late-stream clock ticks once per second, so
+   a DMR tapped twice a second and a held trigger look the same. Needs a sub-second anchor first.
+3b. **Server side DONE 2026-12-12**: the server's matches.db had ZERO fire records (0 of 463
+   rounds). `backfill_fire.py` run in the container over the 90 packages, joined exactly via
+   server_packages → server_parsed_matches (the roster/time join missed 19 scrims): all 78
+   matches, 461 rounds. Debriefs regenerated newest-first by `regen_server_debriefs.py`.
 4. **Shot geometry** (structural vs aimed shots): facing a near surface with no enemy in the cone.
 5. Per-gun table operator labels: rescan with `round_weapons` instead of the jsonl's operator field.
 6. Unsettled: the `McLovin-85` vs `LightningMusic6` owner disagreement (Phase 4c).
