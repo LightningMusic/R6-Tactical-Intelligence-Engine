@@ -31,6 +31,74 @@ def _rate(won: int, total: int) -> Optional[float]:
     return won / total if total else None
 
 
+def load_events_by_match(repo, match_ids: list) -> dict:
+    """{match_id: {round_number: events}} for all matches in one query — feeds the KOST Trade component."""
+    import json
+    out: dict = {}
+    if not match_ids:
+        return out
+    try:
+        marks = ",".join("?" * len(match_ids))
+        with repo.db.get_connection() as conn:
+            rows = conn.execute(
+                f"SELECT match_id, metric_name, metric_text FROM derived_metrics "
+                f"WHERE match_id IN ({marks}) AND metric_name LIKE 'round_%_events' "
+                f"AND metric_text IS NOT NULL", list(match_ids)).fetchall()
+        for r in rows:
+            try:
+                rn = int(str(r["metric_name"]).split("_")[1])
+                out.setdefault(r["match_id"], {})[rn] = json.loads(r["metric_text"])
+            except (ValueError, IndexError, TypeError):
+                continue
+    except Exception:
+        pass
+    return out
+
+
+def load_shots_by_match(repo, match_ids: list) -> dict:
+    """{match_id: {round_number: shot payload}} for the Shots/Kill and Dmg/Shot columns.
+
+    Reads the round_<n>_shots metrics -- one small blob a round, decoded in one query for every
+    match on the board. Rounds that were never decoded are simply absent, which the columns render
+    as "not measured" rather than zero.
+    """
+    out: dict = {}
+    if not match_ids:
+        return out
+    try:
+        from integration.positions import decode_blob
+        marks = ",".join("?" * len(match_ids))
+        with repo.db.get_connection() as conn:
+            rows = conn.execute(
+                f"SELECT match_id, metric_name, metric_text FROM derived_metrics "
+                f"WHERE match_id IN ({marks}) AND metric_name LIKE 'round_%_shots' "
+                f"AND metric_text IS NOT NULL", list(match_ids)).fetchall()
+        for r in rows:
+            try:
+                shots = decode_blob(r["metric_text"]) or {}
+                if not shots:
+                    continue
+                rn = int(str(r["metric_name"]).split("_")[1])
+                out.setdefault(r["match_id"], {})[rn] = shots
+            except (ValueError, IndexError, TypeError):
+                continue
+    except Exception:
+        pass
+    return out
+
+
+def team_name_aliases(repo) -> dict:
+    """{canonical-name-lower: {raw-username-lower}} so KOST's trade component can match the kill feed's
+    usernames to a linked player's display name."""
+    out: dict = {}
+    try:
+        for p in repo.get_team_players_with_aliases():
+            out[str(p["name"]).strip().lower()] = {str(a).strip().lower() for a in (p.get("aliases") or [])}
+    except Exception:
+        pass
+    return out
+
+
 def shots_per_kill(shots: Optional[int], kills: Optional[int]) -> Optional[float]:
     """Shots per kill, or None when there is no sample to divide by.
 

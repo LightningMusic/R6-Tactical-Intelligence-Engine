@@ -94,14 +94,14 @@ def test_dashboard_counts_old_matches_without_a_stored_result(repo):
         conn.commit()
     m = repo.get_all_matches_full()[0]
     assert effective_result(m) == ("win", True)
-    vm = build_dashboard([m], set(), [])
+    vm = build_dashboard([m], set(), [], competitions_only=False)   # no roster: gate not under test
     assert (vm["decided"], vm["wins"]) == (1, 1)
 
 
 def test_operator_table_only_counts_your_teams_picks(repo):
     # We attack with Ash (and win), the enemy defends with Jäger.
     build_matches_from_import_results(repo, [_result("2026-09-24T16:44:12Z", [("attack", "win"), ("attack", "win")])])
-    vm = build_dashboard(repo.get_all_matches_full(), set(), [])
+    vm = build_dashboard(repo.get_all_matches_full(), set(), [], competitions_only=False)
     assert [o["operator"] for o in vm["operators"]["attack"]] == ["Ash"]
     assert vm["operators"]["defense"] == []
     assert vm["operators"]["attack"][0]["win_rate"] == 1.0

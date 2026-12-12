@@ -73,8 +73,7 @@ def test_dashboard_loader_reads_the_metric(tmp_path):
     import sqlite3 as s3
 
     import pytest
-    pytest.importorskip("PySide6", reason="GUI module; not installed in the test environment")
-    from gui.dashboard_view import _load_shots_by_match
+    from analysis.dashboard_stats import load_shots_by_match as _load_shots_by_match
     path = tmp_path / "m.db"
     db = _db(path)
     save_round_shots(db, 4, 1, SHOTS)

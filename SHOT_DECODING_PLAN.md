@@ -93,14 +93,18 @@ health and gun names run in `scripts/` and the archive reports only — `integra
 `health.py` and `weapons.py` are imported by nothing in `app/`, `analysis/` or `gui/`. So the
 debrief and dashboard still show shots-per-kill only. **NEXT, in order:**
 
-1. **Store at import** (Phase 7): `rec_importer` → per-round `damage` (dealt/taken/shots/hits per
-   player via `damage.attribute`) and `weapons` (`round_weapons`, names via the catalogue) metrics,
-   beside `round_N_shots`. Backfill the stored matches the way `scripts/backfill_shots.py` did.
-2. **Surface it**: debrief FIRE DISCIPLINE gets damage-per-shot and per-gun lines (our players by
-   NAME + operator + gun; enemies by OPERATOR); dashboard gets Dmg/Shot beside Shots/Kill.
-3. **Caught reloading** — Phase 3 called it NOT POSSIBLE (ammo has no timestamp). **Superseded:**
-   `damage.late_clock` times every ammo event, so a reload in the N s before a player's death is
-   now measurable. Same for **longest spray**.
+1. ~~Store at import~~ **DONE** (`5458251`): `integration/fire_enrich.round_fire` adds gun
+   name/slot per weapon row and damage/hits per player and per gun to the round_N_shots record;
+   the importer and `scripts/backfill_fire.py` both call it.
+2. ~~Surface it~~ **DONE** (`5458251`): debrief lines carry damage per shot + "Guns: …";
+   dashboard has a Dmg/Shot column. `scripts/fire_report.py` prints exactly what the app shows.
+3. ~~Caught reloading~~ **DONE** (`fe519ef`, `integration/reload_timing.py`): 6.3% of deaths over
+   6 matches. **Found on the way — PHANTOM SHOTS:** during a reload the current-mag field holds the
+   reserve pool (8 → 157 → 127 → 30) and on any magazine ≤ 20 the 157 → 127 step passed RESET_DROP
+   as shots: 12.6% of all counted shots, 31% of Elijah's, 49% of the TCSG12's. Fixed
+   (`shots.without_reserve`). **Every shot-derived figure from before fe519ef is invalid**,
+   including the 2026-12-11 "lands least often" and "DMR costs more" findings — recompute with
+   `fire_report.py` after `backfill_fire.py` rewrites the database. Longest spray still open.
 4. **Shot geometry** (structural vs aimed shots): facing a near surface with no enemy in the cone.
 5. Per-gun table operator labels: rescan with `round_weapons` instead of the jsonl's operator field.
 6. Unsettled: the `McLovin-85` vs `LightningMusic6` owner disagreement (Phase 4c).
