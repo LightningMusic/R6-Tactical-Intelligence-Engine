@@ -65,7 +65,11 @@ def main() -> int:
         guns = sorted(((g, v) for g, v in p["guns"].items() if v["damage_shots"] >= 50),
                       key=lambda x: -x[1]["shots"])
         line = ", ".join(f"{g} {v['damage'] / v['damage_shots']:.2f} ({v['shots']})" for g, v in guns[:8])
-        print(f"  {name:10} caught reloading {caught}/{died} deaths | {line}")
+        aimed = p.get("toward", 0) + p.get("away", 0)
+        direction = (f"{p['toward'] / aimed:.0%} toward an enemy, "
+                     f"{p['damage_toward_rounds'] / p['toward']:.2f} dmg per such shot"
+                     if aimed >= 50 and p.get("toward") else "direction not measured")
+        print(f"  {name:10} caught reloading {caught}/{died} deaths | {direction} | {line}")
     return 0
 
 
