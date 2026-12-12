@@ -86,10 +86,16 @@ def _bursts(data: bytes, usernames: Iterable[str],
         clock, _n = late_clock(data)
     fire = _shots.weapon_fire(data)
     owners = shot_owners.chain_owners(data, list(usernames), set(fire))
+    events = _shots.ammo_events(data)
+    caps = _shots.capacities(data, events)
     series: dict[int, list[tuple[int, int]]] = collections.defaultdict(list)
-    for off, eid, fields in _shots.ammo_events(data):
+    for off, eid, fields in events:
         if _shots.H_CURRENT_MAG in fields:
-            series[eid].append((off, fields[_shots.H_CURRENT_MAG]))
+            v = fields[_shots.H_CURRENT_MAG]
+            cap = caps.get(eid)
+            if cap and cap >= 2 and v > cap:
+                continue                  # reserve-pool reading mid-reload: see shots.without_reserve
+            series[eid].append((off, v))
     out: list[tuple[int, str, int, int]] = []
     for eid, seq in series.items():
         who = owners.get(eid)

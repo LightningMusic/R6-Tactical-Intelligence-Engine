@@ -22,7 +22,8 @@ from typing import Optional
 log = logging.getLogger(__name__)
 
 # Recorded on the round so a stored record says which decoder wrote it.
-ENRICH_VERSION = 1
+# 2: shots counted without the reserve-pool readings (shots.without_reserve) + caught reloading.
+ENRICH_VERSION = 2
 
 
 def recorder_of(raw: dict) -> Optional[str]:
@@ -52,8 +53,9 @@ def enrich(shots: dict, data: bytes, raw: dict) -> dict:
     Per player: "operator", "damage", "hits", "damage_shots" (the shot count the damage figure is
     measured over -- the attribution's own, so the ratio never mixes two counts) and
     "damage_per_shot". Per weapon row: "name", "slot", "magazine", "loaded", "reserve" and, where
-    damage was attributed, "damage" / "hits" / "damage_shots". Round level: "damage" totals and the
-    self-check against the kill feed.
+    damage was attributed, "damage" / "hits" / "damage_shots". For a player the feed shows dying:
+    "died_at" and "caught_reloading" (integration/reload_timing.py). Round level: "damage" totals
+    and the self-check against the kill feed.
     """
     players = shots.get("players") or {}
     if not players:
@@ -95,6 +97,16 @@ def enrich(shots: dict, data: bytes, raw: dict) -> dict:
                             "victims_identified", "checked", "correct")}
     except Exception as e:                                       # noqa: BLE001 - enrichment only
         log.warning("damage attribution failed: %s", e)
+
+    try:
+        from integration.reload_timing import caught_reloading
+        owners = {w["eid"]: user for user, p in players.items() for w in (p.get("weapons") or [])
+                  if w.get("eid") is not None}
+        for user, d in caught_reloading(data, raw, owners).items():
+            if user in players:
+                players[user].update(died_at=d["died_at"], caught_reloading=d["caught"])
+    except Exception as e:                                       # noqa: BLE001 - enrichment only
+        log.warning("reload timing failed: %s", e)
 
     shots["enrich_version"] = ENRICH_VERSION
     return shots

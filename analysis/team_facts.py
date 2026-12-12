@@ -1577,7 +1577,8 @@ FIRE_MIN_GUN_SHOTS = 20       # a gun is named in the line only once it has carr
 def _fire_blank(name: str) -> dict:
     return {"name": name, "rounds": [], "shots": 0, "reloads": 0, "reload_after": [],
             "weapons": [], "by_elimination": False,
-            "damage": 0, "damage_shots": 0, "hits": 0, "guns": {}}
+            "damage": 0, "damage_shots": 0, "hits": 0, "guns": {},
+            "deaths_timed": 0, "caught_reloading": 0}
 
 
 def _fire_add(acc: dict, rnd: int, p: dict) -> None:
@@ -1596,6 +1597,9 @@ def _fire_add(acc: dict, rnd: int, p: dict) -> None:
         acc["damage"] += p.get("damage") or 0
         acc["damage_shots"] += p["damage_shots"]
         acc["hits"] += p.get("hits") or 0
+    if p.get("died_at") is not None:                   # a death we could time (fire_enrich)
+        acc["deaths_timed"] += 1
+        acc["caught_reloading"] += 1 if p.get("caught_reloading") else 0
     for w in p.get("weapons") or ():
         if not w.get("name") or not w.get("shots"):
             continue
@@ -1795,6 +1799,12 @@ def fire_discipline_lines(fd: dict[str, Any], display: Optional[dict] = None) ->
                            f"topping up after every peek instead of fighting with what's in the gun.")
     except Exception:                                   # a nicety: never a reason to lose the debrief
         pass
+    caught = [(display.get(norm(p["name"]), p["name"]), p["caught_reloading"], p["deaths_timed"])
+              for p in rows if p.get("caught_reloading")]
+    if caught:
+        who = "; ".join(f"{nm} {c} of {d} deaths" for nm, c, d in caught)
+        out.append(f"- Caught reloading (died mid-reload): {who}. Each is a fight taken with an empty "
+                   f"gun — reload behind cover, or swap to the secondary when someone's close.")
     atk = fd.get("attack") or {}
     if atk.get("rounds"):
         out.append(f"- On attack we fired {atk['shots']} shots across {atk['rounds']} rounds "

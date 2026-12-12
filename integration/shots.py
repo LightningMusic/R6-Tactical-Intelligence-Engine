@@ -91,6 +91,49 @@ def ammo_events(data: bytes) -> list[tuple[int, int, dict[int, int]]]:
     return out
 
 
+def capacities(data: bytes, events: Optional[list] = None) -> dict[int, int]:
+    """{weapon entity: the most rounds its magazine can hold, as the `loaded` value}.
+
+    From the weapon's INIT record where there is one (integration/weapons.init_fingerprints -- the
+    canonical starting value), else the largest `loaded` the round's ammo events report. No
+    capacity is ever guessed from the current-mag values themselves: those are exactly what carries
+    the reserve-pool readings this exists to remove.
+    """
+    caps: dict[int, int] = {}
+    try:
+        from integration.weapons import init_fingerprints        # local: weapons imports shots
+        caps = {e: fp["loaded"] for e, fp in init_fingerprints(data).items() if fp.get("loaded")}
+    except Exception:                                            # noqa: BLE001 - fall back below
+        caps = {}
+    fallback: dict[int, int] = {}
+    for _off, eid, fields in (events if events is not None else ammo_events(data)):
+        v = fields.get(H_LOADED)
+        if v and eid not in caps:
+            fallback[eid] = max(fallback.get(eid, 0), v)
+    caps.update(fallback)
+    return caps
+
+
+def without_reserve(values: list[int], cap: Optional[int]) -> list[int]:
+    """The current-mag values with the reserve-pool readings removed.
+
+    During a reload the current-mag field briefly holds the RESERVE pool, then the reserve after the
+    new magazine is taken from it, and only then the new magazine:  8 -> 157 -> 127 -> 30.
+    Counted as-is, the 157 -> 127 step is a "drop" of 30, which RESET_DROP (20) happens to reject
+    for a 31-round rifle -- but on any magazine of 20 or fewer the step is <= 20 and was counted
+    as SHOTS: a TCSG12 reload (113 -> 103) added 10 phantom shots, a 417 reload up to 20.
+    Measured 2026-12-11 over 6 matches: 12.6% of all counted shots were these phantoms, 31% of
+    Elijah's (his guns are small-magazine), 49% of the TCSG12's. A magazine can never hold more
+    than its capacity, so any reading above it is the reserve and is dropped.
+
+    With no capacity known (or a capacity of 0/1, which is a gadget counter, not a magazine) the
+    series is returned unchanged.
+    """
+    if not cap or cap < 2:
+        return list(values)
+    return [v for v in values if v <= cap]
+
+
 def mag_series(events: list[tuple[int, int, dict[int, int]]]) -> dict[int, list[int]]:
     """{weapon_entity_id: [current-mag values in stream order]}."""
     by_eid: dict[int, list[int]] = collections.defaultdict(list)
@@ -177,8 +220,11 @@ def weapon_fire(data: bytes, reset_drop: int = RESET_DROP) -> dict[int, dict]:
     for _off, eid, fields in events:
         if H_LOADED in fields:
             loaded_max[eid] = max(loaded_max[eid], fields[H_LOADED])
+    caps = capacities(data, events)
     out: dict[int, dict] = {}
-    for eid, seq in series.items():
+    for eid, raw_seq in series.items():
+        # reserve-pool readings out first, or every small-magazine reload counts as shots
+        seq = without_reserve(raw_seq, caps.get(eid)) or raw_seq
         shots, reloads, resets = _count(seq, reset_drop)
         size = loaded_max.get(eid) or max(seq)
         out[eid] = {"shots": shots, "reloads": reloads, "resets": resets, "updates": len(seq),
