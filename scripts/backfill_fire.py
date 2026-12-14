@@ -159,7 +159,7 @@ def main() -> int:
                  if p.get("username")}
         # The server's own record of which package became which match beats any heuristic: a
         # roster + time join missed 19 of 78 server scrims whose stored times are off.
-        match_id = exact.get(label) or index.find(start, users)
+        match_id = exact.get(label) or index.find(start, users, n_rounds=len(raws))
         if match_id is None:
             unjoined += 1
             continue

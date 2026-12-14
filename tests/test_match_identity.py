@@ -120,3 +120,13 @@ def test_round_count_is_independent_confirmation(tmp_path):
 def test_no_match_at_all(tmp_path):
     conn = _db(tmp_path, {})
     assert Index(conn).find(WHEN, TEAM + ENEMY_A) is None
+
+
+def test_same_opponents_twice_in_a_night_is_settled_by_start_time_and_round_count(tmp_path):
+    later = WHEN + timedelta(minutes=41)
+    db = _db(tmp_path, {42: (WHEN, TEAM + ENEMY_A, 8), 43: (later, TEAM + ENEMY_A, 10)})
+    ix = Index(db)
+    assert ix.find(WHEN, TEAM + ENEMY_A) is None, "roster alone must still refuse to guess"
+    assert ix.find(WHEN + timedelta(seconds=5), TEAM + ENEMY_A, n_rounds=8) == 42
+    assert ix.find(later, TEAM + ENEMY_A, n_rounds=10) == 43
+    assert ix.find(WHEN, TEAM + ENEMY_A, n_rounds=10) is None, "time and rounds must agree"

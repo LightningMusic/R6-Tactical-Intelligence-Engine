@@ -89,6 +89,7 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("src", type=Path)
     ap.add_argument("--player", default="LightningMusic6")
+    ap.add_argument("--db", required=True, help="matches.db, for its map id -> name table")
     ap.add_argument("--out", required=True, type=Path)
     args = ap.parse_args()
     from analysis import places
@@ -96,6 +97,13 @@ def main() -> int:
 
     packs = [pickle.loads(p.read_bytes()) for p in sorted(args.src.glob("*.pkl"))]
     packs = [p for p in packs if p["result"].rounds]
+    # name a map by its game id: the parser only knows maps older than itself ("Map(436375283234)")
+    import sqlite3
+    by_id = dict(sqlite3.connect(f"file:{args.db}?mode=ro", uri=True).execute(
+        "SELECT g.game_id, m.name FROM map_game_ids g JOIN maps m ON m.map_id = g.map_id"))
+    for p in packs:
+        gid = (p["header"].get("map") or {}).get("id")
+        p["result"].map_name = by_id.get(gid) or p["result"].map_name
     # site positions come from where defenders set up, pooled over every match on a map
     by_map = collections.defaultdict(list)
     for p in packs:

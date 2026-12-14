@@ -30,6 +30,8 @@ from datetime import datetime
 from typing import Iterable, Optional
 
 WINDOW = 6 * 3600        # a replay and its stored match can be hours apart -- see the module note
+EXACT_SECONDS = 180       # a stored start this close, with the same round count, is the match itself
+EXACT_OVERLAP = 4         # ...even when hidden names leave the rosters overlapping less than MIN_OVERLAP
 MIN_OVERLAP = 8          # of ten players; our five plus most of theirs
 
 
@@ -94,16 +96,26 @@ class Index:
         return found
 
     def find(self, when: datetime, users: Iterable[str], window: int = WINDOW,
-             min_overlap: int = MIN_OVERLAP) -> Optional[int]:
+             min_overlap: int = MIN_OVERLAP, n_rounds: Optional[int] = None) -> Optional[int]:
         """The one stored match this replay belongs to, or None.
 
         None when nothing qualifies AND when more than one does: an ambiguous join would write one
         game's data onto another, which is worse than leaving the row empty.
+
+        Pass `n_rounds` (the replay's round count) to settle the common ambiguity: two games against
+        the same opponents on one scrim night, which roster alone can never separate and which hid 19
+        team scrims until 2026-12-14. A stored start within EXACT_SECONDS AND the same round count
+        picks between them -- still only when exactly one match fits.
         """
         found = self.candidates(when, users, window, min_overlap)
-        if len(found) != 1:
+        if len(found) == 1:
+            return found[0][0]
+        if n_rounds is None:
             return None
-        return found[0][0]
+        exact = [mid for mid, _ov, _gap in self.candidates(when, users, EXACT_SECONDS,
+                                                           min(min_overlap, EXACT_OVERLAP))
+                 if self.rounds.get(mid) == n_rounds]
+        return exact[0] if len(exact) == 1 else None
 
     def same_rounds(self, match_id: int, n: int) -> bool:
         """Independent confirmation, for callers that log it: does the stored match hold exactly as
