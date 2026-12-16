@@ -13,7 +13,7 @@ Agreed 2026-12-15, from that day's check of the main code against the December 1
 
 ---
 
-## [~] Step 1. Fix the wrong numbers
+## [x] Step 1. Fix the wrong numbers (2026-12-15, 3ce53f4)
 
 Covers:
 - [x] Man-advantage conversion: shows about 5%, really about 71% (average per match).
