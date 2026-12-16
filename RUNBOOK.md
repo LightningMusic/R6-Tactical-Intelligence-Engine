@@ -161,6 +161,13 @@ Foundation_V5 §14 runs through ~Oct 14 (fast transcription, `/solo`). Since the
 - **2026-12-16, Sensitivity tab:** `integration/sensitivity.py` (reads Siege's settings, tags matches, opens SensBridge),
   `analysis/sens_results.py`, `gui/sensitivity_view.py`. SensBridge itself is private and git-ignored: a build only
   includes it when `third_party/sensbridge/SensBridge/sensbridge.py` is present.
+- **2026-12-16 (later), Aim & Settings:** the Sensitivity tab moved to Analysis > Aim & Settings.
+  - `integration/aim.py` reads the sensitivity a player was on from the replay itself, for old matches too. It is saved
+    per round as `round_<n>_sens`; `scripts/reread_replays.py` fills it in for stored matches.
+  - `integration/pc_setup.py` notes each PC's mouse, DPI, monitor and settings whenever the app opens
+    (`data/pc_setups.json` on the stick). Razer mice are asked for their DPI, others are measured with a sheet of paper.
+    It writes to Siege's settings file only when "Set this PC up" is pressed, with Siege closed and a copy kept for Undo.
+  - `analysis/aim_advice.py` turns one mouse distance (cm per full turn) into the right sensitivity for each PC.
 
 ## 9. References
 

@@ -4,7 +4,6 @@ from app.app_controller import AppController
 from gui.match_view import MatchView
 from gui.recording_view import RecordingView
 from gui.analysis_view import AnalysisView
-from gui.sensitivity_view import SensitivityView
 from gui.settings_view import SettingsView
 from models.import_result import ImportResult
 from gui.export_view import ExportView
@@ -30,6 +29,22 @@ class MainWindow(QMainWindow):
         self.controller = AppController()
         self.init_ui()
         self._fit_to_screen()
+        self._remember_this_pc()
+
+    @staticmethod
+    def _remember_this_pc() -> None:
+        """Notes this PC's mouse and Siege settings every time the app opens, so the stick can compare the PCs it has
+        been in (Analysis > Aim & Settings). In the background, and never worth an error."""
+        import threading
+
+        def work():
+            try:
+                from integration.pc_setup import snapshot
+                snapshot()
+            except Exception as e:                                       # noqa: BLE001
+                print(f"[MainWindow] this PC's settings were not read: {e}")
+
+        threading.Thread(target=work, name="pc-setup", daemon=True).start()
 
     def _fit_to_screen(self) -> None:
         """Size and place the window so it never opens larger than the
@@ -68,14 +83,12 @@ class MainWindow(QMainWindow):
         self.recording_view = RecordingView(controller=self.controller)
         self.match_view     = MatchView()
         self.analysis_view  = AnalysisView(parent=self, controller=self.controller)
-        self.sensitivity_view = SensitivityView()
         self.settings_view  = SettingsView()
         self.export_view    = ExportView(parent=self, controller=self.controller)
 
         self.tabs.addTab(self.recording_view, "🎙 Recording")
         self.tabs.addTab(self.match_view,     "📋 Match Input")
         self.tabs.addTab(self.analysis_view,  "📊 Analysis")
-        self.tabs.addTab(self.sensitivity_view, "🎯 Sensitivity")
         self.tabs.addTab(self.settings_view,  "⚙ Settings")
         self.tabs.addTab(self.export_view,    "📦 Export")
 

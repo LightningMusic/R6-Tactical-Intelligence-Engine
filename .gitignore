@@ -82,3 +82,6 @@ data/ollama_models/
 third_party/
 # SensBridge's own saved profiles, kept on the stick.
 data/sensbridge.json
+# The PCs the stick has been in, and the settings "Set this PC up" replaced.
+data/pc_setups.json
+data/siege_settings_backup_*.json

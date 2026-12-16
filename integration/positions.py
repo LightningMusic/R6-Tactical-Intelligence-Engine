@@ -162,7 +162,8 @@ def _feed_deaths(dissect: dict) -> list[tuple[float, Optional[str], str]]:
 
 def decode_round(data: bytes, dissect: dict, hz: float = 2.0) -> Optional[dict[str, Any]]:
     """Every player's path through one round: {"v", "hz", "def_team", "linked", "died": {name: t},
-    "players": {name: {"team": i, "pts": [[t, x, y, z, yaw or None], ...]}}} with t in seconds since prep began.
+    "players": {name: {"team": i, "pts": [[t, x, y, z, yaw or None], ...]}}, "sens": {name: sensitivity}} with t in
+    seconds since prep began.
     None when the replay has no readable movement or doesn't say which side defends."""
     return decode_round_timed(data, dissect, hz)[0]
 
@@ -248,6 +249,7 @@ def decode_round_timed(data: bytes, dissect: dict,
         return t0 + (t1 - t0) * (o - o0) / max(o1 - o0, 1)
 
     out_players: dict[str, dict] = {}
+    full: dict[str, list] = {}
     died: dict[str, float] = {}
     step = 1.0 / hz
     for r, pts in bodies.items():
@@ -255,6 +257,7 @@ def decode_round_timed(data: bytes, dissect: dict,
         if not n:
             continue
         cut = deaths.get(r)
+        full[n] = [(t_at(o), x, y, z, yaw) for o, x, y, z, yaw in pts if cut is None or o <= cut]
         thin, last_t = [], -1e9
         for o, x, y, z, yaw in pts:
             if cut is not None and o > cut:
@@ -267,6 +270,8 @@ def decode_round_timed(data: bytes, dissect: dict,
             died[n] = round(t_at(cut), 2)
         out_players[n] = {"team": team_of(n), "pts": thin}
     out = {"v": FORMAT_VERSION, "hz": hz, "def_team": def_team, "linked": linked, "died": died, "players": out_players}
+    from integration import aim                                # needs the full-precision facing, which is not stored
+    out["sens"] = aim.measure(full)
     return out, t_at
 
 

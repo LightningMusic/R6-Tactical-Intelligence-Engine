@@ -27,7 +27,7 @@ STAMP_WITHIN = timedelta(hours=24)       # an older match may have been played o
 FIRST_PORT = 8765
 KEEP = ("MouseYawSensitivity", "MousePitchSensitivity", "MouseSensitivityMultiplierUnit", "AimDownSightsMouse",
         "ADSMouseUseSpecific", "ADSMouseMultiplierUnit", "XFactorAiming", "RawInputMouseKeyboard", "DefaultFOV",
-        "ResolutionWidth", "ResolutionHeight", "ADSMouseSensitivityGlobal", "ADSMouseSensitivity1x",
+        "ResolutionWidth", "ResolutionHeight", "RefreshRate", "WindowMode", "VSync", "FPSLimit", "AspectRatio", "ADSMouseSensitivityGlobal", "ADSMouseSensitivity1x",
         "ADSMouseSensitivity1xHalf", "ADSMouseSensitivity2x", "ADSMouseSensitivity2xHalf", "ADSMouseSensitivity3x",
         "ADSMouseSensitivity4x", "ADSMouseSensitivity5x", "ADSMouseSensitivity8x", "ADSMouseSensitivity12x")
 

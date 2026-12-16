@@ -219,12 +219,37 @@ def build_matches_from_import_results(
 def save_round_positions(db, match_id: int, round_number: int, positions: dict) -> None:
     """One round's player paths, compressed, as derived metric round_<n>_positions (about 25 KB a round)."""
     from integration.positions import encode
+    positions = dict(positions)
+    sens = positions.pop("sens", None)                         # its own small row: read for whole seasons at a time
+    if sens is not None:
+        save_round_sens(db, match_id, round_number, sens)
     name = f"round_{int(round_number)}_positions"
     with db.get_connection() as conn:
         conn.execute("DELETE FROM derived_metrics WHERE match_id = ? AND metric_name = ?", (match_id, name))
         conn.execute("INSERT INTO derived_metrics (match_id, metric_name, metric_value, is_ai_generated, metric_text) "
                      "VALUES (?, ?, 0, 0, ?)", (match_id, name, encode(positions)))
         conn.commit()
+
+
+def save_round_sens(db, match_id: int, round_number: int, sens: dict) -> None:
+    """{player: sensitivity} in one round (integration/aim.py), as derived metric round_<n>_sens."""
+    name = f"round_{int(round_number)}_sens"
+    with db.get_connection() as conn:
+        conn.execute("DELETE FROM derived_metrics WHERE match_id = ? AND metric_name = ?", (match_id, name))
+        conn.execute("INSERT INTO derived_metrics (match_id, metric_name, metric_value, is_ai_generated, metric_text) "
+                     "VALUES (?, ?, 0, 0, ?)", (match_id, name, json.dumps(sens, separators=(",", ":"))))
+        conn.commit()
+
+
+def load_sens(db) -> dict[int, dict[int, dict]]:
+    """{match id: {round number: {player: sensitivity}}} for every match that has it."""
+    out: dict[int, dict[int, dict]] = {}
+    with db.get_connection() as conn:
+        rows = conn.execute("SELECT match_id, metric_name, metric_text FROM derived_metrics "
+                            "WHERE metric_name LIKE 'round_%_sens' AND metric_text IS NOT NULL").fetchall()
+    for mid, name, text in rows:
+        out.setdefault(int(mid), {})[int(str(name).split("_")[1])] = json.loads(text)
+    return out
 
 
 def load_round_positions(db, match_id: int) -> dict[int, dict]:

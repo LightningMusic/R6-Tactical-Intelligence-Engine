@@ -151,6 +151,11 @@ class AnalysisView(QWidget):
         # Tab 5: Film Room — jump into the game VOD at each round / death
         self._tabs.addTab(self._build_film_room_tab(), "🎬 Film Room")
 
+        # Tab 6: the host's sensitivity and settings on each PC
+        from gui.sensitivity_view import SensitivityView
+        self.sensitivity_view = SensitivityView()
+        self._tabs.addTab(self.sensitivity_view, "🎯 Aim && Settings")
+
         layout.addWidget(self._tabs)
 
         scroll.setWidget(content)
@@ -778,6 +783,7 @@ class AnalysisView(QWidget):
                 self._load_rounds_tab(matches[target_index].match_id)
                 self._refresh_inspector()
                 self._load_film_room(matches[target_index].match_id)
+                self.sensitivity_view.set_match(matches[target_index].match_id)
 
         except Exception as e:
             QMessageBox.critical(self, "Error", str(e))
@@ -789,6 +795,7 @@ class AnalysisView(QWidget):
             self._update_summary_bar(match_id)
             self._refresh_inspector()
             self._load_film_room(match_id)
+            self.sensitivity_view.set_match(match_id)
 
     # =====================================================
     # RUN ANALYSIS

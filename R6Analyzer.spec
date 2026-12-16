@@ -123,7 +123,7 @@ sensbridge = PROJECT_ROOT / "third_party" / "sensbridge" / "SensBridge" / "sensb
 if sensbridge.exists():
     datas.append((str(sensbridge), "third_party/sensbridge"))
 else:
-    print("[spec] WARNING: SensBridge not found -- the Sensitivity tab can't convert or open it")
+    print("[spec] WARNING: SensBridge not found -- Aim & Settings can't convert or open it")
 
 # Add icons if they exist
 icons_dir = PROJECT_ROOT / "resources" / "icons"
