@@ -87,6 +87,22 @@ def load_shots_by_match(repo, match_ids: list) -> dict:
     return out
 
 
+def load_sides_by_match(repo, match_ids: list) -> dict:
+    """{match_id: {round_number: {"def_team", "players": {name: {"team"}}}}}: the part of the position records
+    that says who was on which team, which is what the rating needs. The movement itself is dropped."""
+    from analysis.match_builder import load_round_positions
+    out: dict = {}
+    for mid in match_ids:
+        try:
+            rounds = load_round_positions(repo.db, mid)
+        except Exception:
+            continue
+        out[mid] = {rn: {"def_team": p.get("def_team"),
+                         "players": {n: {"team": v.get("team")} for n, v in (p.get("players") or {}).items()}}
+                    for rn, p in rounds.items()}
+    return out
+
+
 def team_name_aliases(repo) -> dict:
     """{canonical-name-lower: {raw-username-lower}} so KOST's trade component can match the kill feed's
     usernames to a linked player's display name."""
@@ -165,7 +181,8 @@ def competition_matches(matches: list, team_ids: Optional[set] = None) -> list:
 def build_dashboard(matches: list, team_ids: set[int], roster: list[tuple[int, str]],
                     events_by_match: Optional[dict] = None, name_aliases: Optional[dict] = None,
                     shots_by_match: Optional[dict] = None,
-                    competitions_only: bool = True) -> dict:
+                    competitions_only: bool = True,
+                    positions_by_match: Optional[dict] = None) -> dict:
     if competitions_only:
         matches = competition_matches(matches, team_ids)
     decided = []
@@ -193,7 +210,8 @@ def build_dashboard(matches: list, team_ids: set[int], roster: list[tuple[int, s
         else:
             break
 
-    players_data = _players(decided, team_ids, roster, events_by_match, name_aliases, shots_by_match)
+    players_data = _players(decided, team_ids, roster, events_by_match, name_aliases, shots_by_match,
+                            positions_by_match)
     result = {
         "matches": len(matches),
         "decided": len(decided),
@@ -463,22 +481,25 @@ def damage_per_shot(damage: Optional[int], shots: Optional[int]) -> Optional[flo
 
 def _players(decided: list, team_ids: set[int], roster: list[tuple[int, str]],
              events_by_match: Optional[dict] = None, name_aliases: Optional[dict] = None,
-             shots_by_match: Optional[dict] = None) -> dict:
+             shots_by_match: Optional[dict] = None, positions_by_match: Optional[dict] = None) -> dict:
+    from analysis.rating import MIN_ROUNDS, PARTS, SCALE, score
     totals: dict[int, dict] = {}
     series: dict[int, list[dict]] = {}
     for m, res, _ in decided:
         if not m.rounds:
             continue
         ev = (events_by_match or {}).get(m.match_id)
-        engine = MetricsEngine(m, events=ev, aliases=name_aliases)
+        engine = MetricsEngine(m, events=ev, positions=(positions_by_match or {}).get(m.match_id), aliases=name_aliases)
         summary = engine.player_summary(ev, name_aliases)
-        tps = engine.tactical_performance_score()
+        ratings = engine.ratings()
+        tps = engine.tactical_performance_score()         # old formula: only for coaching notes written on it
         for pid, d in summary.items():
             if pid not in team_ids:
                 continue
             t = totals.setdefault(pid, {
                 "name": d["player"].name, "matches": 0, "kills": 0, "deaths": 0, "assists": 0,
-                "rounds": 0, "survived": 0, "kost_rounds": 0, "tps": [],
+                "rounds": 0, "survived": 0, "kost_rounds": 0,
+                "points": 0.0, "rated_rounds": 0, "parts": dict.fromkeys(PARTS, 0.0),
             })
             t["matches"] += 1
             t["kills"] += d["kills"]
@@ -487,11 +508,18 @@ def _players(decided: list, team_ids: set[int], roster: list[tuple[int, str]],
             t["rounds"] += d["rounds_played"]
             t["survived"] += d["rounds_survived"]
             t["kost_rounds"] += d.get("kost_rounds", 0)
-            t["tps"].append(tps.get(pid, 0.0))
+            got = ratings.get(pid)
+            if got:
+                t["points"] += got.points
+                t["rated_rounds"] += got.rounds
+                for k, v in got.parts.items():
+                    t["parts"][k] += v
             series.setdefault(pid, []).append({
                 "date": m.datetime_played, "map": m.map or "Unknown", "result": res,
                 "k": d["kills"], "d": d["deaths"], "a": d["assists"],
                 "kd": d["kd_ratio"], "survival": d["survival_rate"], "kost": d.get("kost"),
+                "rating": score(got.points, got.rounds, MIN_ROUNDS) if got else None,
+                "points": got.points if got else 0.0, "rated_rounds": got.rounds if got else 0,
                 "tps": tps.get(pid, 0.0),
             })
 
@@ -505,26 +533,34 @@ def _players(decided: list, team_ids: set[int], roster: list[tuple[int, str]],
             "kd": t["kills"] / t["deaths"] if t["deaths"] else float(t["kills"]),
             "kost": _rate(t["kost_rounds"], t["rounds"]),
             "survival": _rate(t["survived"], t["rounds"]),
-            "tps": sum(t["tps"]) / len(t["tps"]),
+            # Every round counts the same, so a three-round match can't swing it like a nine-round one.
+            "rating": score(t["points"], t["rated_rounds"]), "rated_rounds": t["rated_rounds"],
+            "rating_parts": ({k: SCALE * v / t["rated_rounds"] for k, v in t["parts"].items()}
+                             if t["rated_rounds"] else {}),
             # Both sides since the slot-item chain; None rather than 0 when it can't be
             # measured -- see _fire_totals and shots_per_kill.
             "shots": f.get("shots"),
             "spk": shots_per_kill(f.get("shots"), f.get("kills")),
             "dps": damage_per_shot(f.get("damage"), f.get("damage_shots")),
         })
-    board.sort(key=lambda x: -x["tps"])
+    board.sort(key=lambda x: (x["rating"] is None, -(x["rating"] or 0.0), x["name"]))
 
     detail = {}
     for pid, _name in roster:
         rows = series.get(pid, [])
-        vals = [r["tps"] for r in rows]
+        rated = [r for r in rows if r["rating"] is not None]
+        vals = [r["rating"] for r in rated]
+
+        def pooled(some: list[dict]) -> Optional[float]:
+            return score(sum(r["points"] for r in some), sum(r["rated_rounds"] for r in some))
+
         trend = None
-        if len(vals) >= 4:
-            split = max(1, len(vals) // 3)
-            trend = sum(vals[-split:]) / split - sum(vals[:-split]) / (len(vals) - split)
+        if len(rated) >= 4:
+            split = max(1, len(rated) // 3)
+            trend = pooled(rated[-split:]) - pooled(rated[:-split])
         detail[pid] = {
             "rows": rows,
-            "avg_tps": sum(vals) / len(vals) if vals else None,
+            "rating": pooled(rows), "rated_matches": len(rated),
             "trend": trend,
             "consistency": statistics.stdev(vals) if len(vals) > 1 else None,
         }

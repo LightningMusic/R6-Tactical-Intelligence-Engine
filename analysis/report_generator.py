@@ -11,6 +11,16 @@ def _pct(v: Optional[float]) -> str:
     return "not measured" if v is None else f"{v:.0%}"
 
 
+RATING_NOTE = ("Rating: how much a player moved the team's chance of winning its rounds. 1.00 is average. It cannot see "
+               "droning, callouts or support work.")
+
+
+def _rating(r) -> str:
+    from analysis.rating import match_score
+    v = match_score(r)
+    return "not rated" if v is None else f"{v:.2f}"
+
+
 class ReportGenerator:
     """
     Generates match reports in CSV, HTML, and TXT formats.
@@ -40,7 +50,7 @@ class ReportGenerator:
 
         engine  = MetricsEngine.for_stored_match(repo, match)
         summary = engine.player_summary()
-        tps     = engine.tactical_performance_score()
+        ratings = engine.ratings()
 
         metrics = {
             "win_rate":                 engine.win_rate(),
@@ -55,9 +65,9 @@ class ReportGenerator:
 
         stem = f"match_{match_id}_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
 
-        html_path = self._write_html(match, metrics, summary, tps, stem)
-        self._write_csv(match, summary, tps, stem)
-        self._write_txt(match, metrics, summary, tps, stem)
+        html_path = self._write_html(match, metrics, summary, ratings, stem)
+        self._write_csv(match, summary, ratings, stem)
+        self._write_txt(match, metrics, summary, ratings, stem)
 
         return str(html_path)
 
@@ -65,7 +75,7 @@ class ReportGenerator:
     # HTML REPORT
     # =====================================================
 
-    def _write_html(self, match, metrics: dict, summary: dict, tps: dict, stem: str) -> Path:
+    def _write_html(self, match, metrics: dict, summary: dict, ratings: dict, stem: str) -> Path:
         wins   = sum(1 for r in match.rounds if r.outcome == "win")
         losses = sum(1 for r in match.rounds if r.outcome == "loss")
         result = (match.result or "In Progress").upper()
@@ -73,7 +83,7 @@ class ReportGenerator:
         player_rows = ""
         for pid, data in summary.items():
             name = data["player"].name
-            score = tps.get(pid, 0.0)
+            score = _rating(ratings.get(pid))
             player_rows += f"""
             <tr>
                 <td>{name}</td>
@@ -85,7 +95,7 @@ class ReportGenerator:
                 <td>{data['survival_rate']:.0%}</td>
                 <td>{data['utility_efficiency']:.0%}</td>
                 <td>{data['plant_success_rate']:.0%}</td>
-                <td><strong>{score:.3f}</strong></td>
+                <td><strong>{score}</strong></td>
             </tr>"""
 
         round_rows = ""
@@ -151,10 +161,11 @@ class ReportGenerator:
   <tr>
     <th>Player</th><th>K</th><th>D</th><th>A</th>
     <th>K/D</th><th>Eng Win%</th><th>Survival%</th>
-    <th>Utility%</th><th>Plant%</th><th>TPS</th>
+    <th>Utility%</th><th>Plant%</th><th>Rating</th>
   </tr>
   {player_rows}
 </table>
+<p style="color:#888; font-size:12px;">{RATING_NOTE}</p>
 
 <h2>Round Breakdown</h2>
 <table>
@@ -178,7 +189,7 @@ class ReportGenerator:
     # CSV REPORT
     # =====================================================
 
-    def _write_csv(self, match, summary: dict, tps: dict, stem: str) -> Path:
+    def _write_csv(self, match, summary: dict, ratings: dict, stem: str) -> Path:
         path = REPORTS_DIR / f"{stem}.csv"
 
         with open(path, "w", newline="", encoding="utf-8") as f:
@@ -188,7 +199,7 @@ class ReportGenerator:
                 "Player", "Kills", "Deaths", "Assists",
                 "K/D", "Eng Win%", "Survival%",
                 "Ability Eff%", "Gadget Eff%", "Utility%",
-                "Plant Success%", "Rounds Played", "TPS"
+                "Plant Success%", "Rounds Played", "Rating"
             ])
 
             for pid, data in summary.items():
@@ -205,7 +216,7 @@ class ReportGenerator:
                     f"{data['utility_efficiency']:.0%}",
                     f"{data['plant_success_rate']:.0%}",
                     data["rounds_played"],
-                    tps.get(pid, 0.0),
+                    _rating(ratings.get(pid)),
                 ])
 
         print(f"[Report] CSV  → {path}")
@@ -215,7 +226,7 @@ class ReportGenerator:
     # TXT REPORT
     # =====================================================
 
-    def _write_txt(self, match, metrics: dict, summary: dict, tps: dict, stem: str) -> Path:
+    def _write_txt(self, match, metrics: dict, summary: dict, ratings: dict, stem: str) -> Path:
         path = REPORTS_DIR / f"{stem}.txt"
         wins   = sum(1 for r in match.rounds if r.outcome == "win")
         losses = sum(1 for r in match.rounds if r.outcome == "loss")
@@ -243,7 +254,7 @@ class ReportGenerator:
 
         for pid, data in summary.items():
             name  = data["player"].name
-            score = tps.get(pid, 0.0)
+            score = _rating(ratings.get(pid))
             lines += [
                 f"  {name}",
                 f"    K/D/A:      {data['kills']} / {data['deaths']} / {data['assists']}  "
@@ -251,10 +262,11 @@ class ReportGenerator:
                 f"    Eng Win%:   {data['engagement_win_rate']:.0%}   "
                 f"Survival: {data['survival_rate']:.0%}",
                 f"    Utility%:   {data['utility_efficiency']:.0%}   "
-                f"TPS: {score:.3f}",
+                f"Rating: {score}",
                 "",
             ]
 
+        lines += [f"  {RATING_NOTE}", ""]
         lines += [
             "── ROUNDS " + "─" * 50,
         ]

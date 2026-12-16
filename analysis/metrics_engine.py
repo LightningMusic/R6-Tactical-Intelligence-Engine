@@ -87,12 +87,14 @@ class MetricsEngine:
     def player_summary(self, events: Optional[dict] = None,
                        name_aliases: Optional[dict] = None) -> Dict[int, dict]:
         """`events` {round_number: events_dict} adds the KOST Trade component (a traded death still counts):
-        player_derived[username]["traded"] from the kill feed. `name_aliases` {canonical_lower: {raw_lower}}
+        worked out from the round's kills (analysis/trades.py). `name_aliases` {canonical_lower: {raw_lower}}
         bridges a linked player's display name to the raw usernames the feed uses. Without events, KOST is
         the reliable K/O/S core."""
         events = events or self.events
         name_aliases = name_aliases or self.aliases
+        from analysis.trades import avenged_players
         plants = {rn: plants_by_player(e) for rn, e in events.items()}
+        avenged = {rn: avenged_players((e or {}).get("kills")) for rn, e in events.items()}
         summary: Dict[int, dict] = {}
 
         for round_obj, stats in self._all_player_stats():
@@ -140,12 +142,9 @@ class MetricsEngine:
                 data["rounds_survived"] += 1
 
             # KOST: did this player contribute to the round — a Kill, the Objective (plant), Survived, or a
-            # Traded death (teammate avenged them). K/O/S come from the stats; T comes from the kill feed's
-            # player_derived (by username) when `events` is supplied.
-            traded = False
-            if events and stats.deaths > 0:
-                pd = (events.get(round_obj.round_number, {}) or {}).get("player_derived") or {}
-                traded = any(bool((pd.get(k) or {}).get("traded")) for k in keys)
+            # Traded death (teammate avenged them). K/O/S come from the stats; T comes from the kill feed
+            # when `events` is supplied.
+            traded = stats.deaths > 0 and bool(keys & avenged.get(round_obj.round_number, set()))
             if stats.kills > 0 or planted or stats.deaths == 0 or traded:
                 data["kost_rounds"] += 1
 
@@ -251,7 +250,14 @@ class MetricsEngine:
     # COMPOSITE SCORE (UPDATED)
     # ============================================================
 
+    def ratings(self) -> Dict[int, "Rating"]:
+        """{player id: Rating} for everyone with a round that can be rated (analysis/rating.py)."""
+        from analysis.rating import rate_match
+        return rate_match(self.match, self.events, self.ours, self.positions, self.aliases)
+
     def tactical_performance_score(self) -> Dict[int, float]:
+        """The OLD formula, replaced by `ratings` on 2026-12-16. It is nearly a copy of K/D. Kept only so a
+        coaching note written against it can still be measured; anything that shows it must say "old formula"."""
         summary = self.player_summary()
         scores: Dict[int, float] = {}
 

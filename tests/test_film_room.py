@@ -32,9 +32,10 @@ def _positions():
 
 def _events():
     return {1: {"kill_order": True, "kills": [
-        {"victim": "Lo", "killer": "Baddie", "trade": False},
-        {"victim": "Me", "killer": "Baddie", "headshot": True, "opening": True, "trade": True},
-        {"victim": "Hi", "killer": "Baddie"}]}}                                  # no trade key -> unknown
+        {"t": 5.0, "victim": "Lo", "killer": "Other"},
+        {"victim": "Me", "killer": "Baddie", "headshot": True, "opening": True, "t": 10.0},
+                       {"victim": "Baddie", "killer": "Hi", "t": 12.0},
+        {"victim": "Hi", "killer": "Baddie"}]}}                                  # no time -> unknown
 
 
 OURS = {"me", "lo", "hi", "safe"}

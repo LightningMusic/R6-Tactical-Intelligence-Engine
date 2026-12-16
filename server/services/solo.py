@@ -28,6 +28,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, BinaryIO, Iterable, Optional
 
+from analysis.trades import avenged_players, find_trades
 from server.config import server_settings
 from server.database import server_db
 
@@ -384,6 +385,8 @@ def player_report(result, me: str) -> Optional[dict]:
         # player several times a round. The first death still drives the per-round facts below.
         row["deaths_n"] = max(len(my_deaths), int(mine.get("deaths") or 0))
         death = my_deaths[0] if my_deaths else None
+        avenged = {(kills[i].victim or "").lower()
+                   for i in find_trades([(k.time_sec, k.killer, k.victim) for k in kills]).avenged}
         if death is None and int(mine.get("deaths") or 0):
             row["death"] = {"killer": None, "clock": "", "into_action": None, "opening": False, "traded": False,
                             "spawn_peek": False}
@@ -393,7 +396,7 @@ def player_report(result, me: str) -> Optional[dict]:
             if into is not None and into < 0:
                 into = 0.0                      # died during prep (run-out / early peek): 0 s in, never negative
             row["death"] = {"killer": death.killer, "clock": _clock(death.time_str, death.time_sec), "into_action": into,
-                            "opening": bool(death.is_opening), "traded": bool(death.is_trade), "spawn_peek": spawn_peek}
+                            "opening": bool(death.is_opening), "traded": me_l in avenged, "spawn_peek": spawn_peek}
         _position_facts(row, r.positions or {}, my_name, mates, side)
         all_mates.update(mates)
         out.append(row)
@@ -853,7 +856,7 @@ def _team_rows(conn, mid: int, username: str) -> list[dict]:
             if into is not None and into < 0:
                 into = 0.0
             row["death"] = {"killer": d.get("killer"), "clock": d.get("time") or "", "into_action": into,
-                            "opening": bool(d.get("opening")), "traded": bool(d.get("trade")), "spawn_peek": spawn_peek}
+                            "opening": bool(d.get("opening")), "traded": me_l in avenged_players(kills), "spawn_peek": spawn_peek}
         pos = decode_blob(blobs[rn]) if rn in blobs else None
         if pos:
             players = pos.get("players") or {}

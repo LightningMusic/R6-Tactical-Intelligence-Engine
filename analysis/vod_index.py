@@ -29,6 +29,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from analysis.timeline_aligner import TimelineAligner
+from analysis.trades import stored_trades
 
 # Fallback round-length model (only used when exact round_times are missing), in seconds.
 _PREP_SEC = 45.0            # both teams' prep phase before action
@@ -208,7 +209,8 @@ def build_vod_index(match: Any, round_times: Optional[dict], recordings_dir: Pat
         add("round", 0.0, f"Round {rn} start", approx)
 
         ev = events.get(rn, {})
-        for k in (ev.get("kills") or []):
+        revenge = stored_trades(ev.get("kills")).revenge
+        for i, k in enumerate(ev.get("kills") or []):
             killer, victim = k.get("killer"), k.get("victim")
             t = k.get("t")
             k_is_ours = norm_ours is None or (str(killer).strip().lower() in norm_ours)
@@ -218,7 +220,7 @@ def build_vod_index(match: Any, round_times: Optional[dict], recordings_dir: Pat
                 tags.append("opening")
             if k.get("headshot"):
                 tags.append("HS")
-            if k.get("trade"):
+            if i in revenge:
                 tags.append("trade")
             suffix = (" · " + ", ".join(tags)) if tags else ""
             if all_kills:

@@ -15,6 +15,8 @@ import math
 import statistics
 from typing import Any, Optional
 
+from analysis.trades import avenged_players
+
 FLOOR_STEP = 2.0           # a height gap larger than this is another floor (matches team_facts positioning)
 PATH_WINDOW = 12.0         # seconds of movement before the death to keep as the approach path
 PATH_MAX_PTS = 24          # thin the path to at most this many points
@@ -106,6 +108,7 @@ def death_film(match: Any, ours: Optional[set[str]], positions: dict[int, dict],
         mine = [n for n in players if ours is None or _norm(n) in ours]
         died = {n: t for n, t in (pos.get("died") or {}).items() if n in mine}
         meta = round_meta.get(int(rn), {})
+        avenged = avenged_players((events.get(int(rn), {}) or {}).get("kills"))
         for n, t in sorted(died.items(), key=lambda kv: kv[1]):
             nn = _norm(n)
             if want and nn != want:
@@ -138,7 +141,7 @@ def death_film(match: Any, ours: Optional[set[str]], positions: dict[int, dict],
                 "floor": label(me[3]),
                 "x": round(me[1], 2), "y": round(me[2], 2), "z": round(me[3], 2),
                 "killer": killer, "hs": bool(k.get("headshot")), "opening": bool(k.get("opening")),
-                "traded": (bool(k.get("trade")) if "trade" in k else None),
+                "traded": (nn in avenged if k.get("t") is not None else None),
                 "mates_alive": len(alive),
                 "near_mate": near,
                 "killer_xy": ([round(kpos[1], 2), round(kpos[2], 2), round(kpos[3], 2)] if kpos else None),

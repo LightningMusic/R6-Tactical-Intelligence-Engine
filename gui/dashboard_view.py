@@ -21,6 +21,8 @@ from PySide6.QtWidgets import (
     QVBoxLayout, QWidget,
 )
 
+from analysis.rating import PART_LABEL
+
 BG = "#0f1115"
 PANEL = "#171a21"
 PANEL_ALT = "#1b1f27"
@@ -36,6 +38,11 @@ ORANGE = "#f28b4b"
 PURPLE = "#a47cf2"
 
 _RATE_ROLE = Qt.ItemDataRole.UserRole + 1
+
+RATING_TIP = ("How much this player moved the team's chance of winning each round: entries, trades, clutches, "
+              "other fights, plants and utility.\n1.00 is the average player. A kill that turns a 2v2 into a 2v1 "
+              "counts for a lot; one in a 5v1 counts for almost nothing.\nIt cannot see droning, callouts or "
+              "support work, so it will underrate players who do a lot of that.")
 
 
 def _pct(v: Optional[float]) -> str:
@@ -122,7 +129,7 @@ class _FormStrip(QWidget):
 
 
 class _Sparkline(QWidget):
-    """TPS per match, dots coloured by the match result."""
+    """Rating per match, dots coloured by the match result."""
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
@@ -131,7 +138,7 @@ class _Sparkline(QWidget):
         self.setStyleSheet(f"background: {PANEL}; border: 1px solid {BORDER}; border-radius: 10px;")
 
     def set_rows(self, rows: list[dict]) -> None:
-        self._rows = rows
+        self._rows = [r for r in rows if r.get("rating") is not None]
         self.update()
 
     def paintEvent(self, _event) -> None:  # type: ignore[override]
@@ -140,7 +147,7 @@ class _Sparkline(QWidget):
         p.setPen(QPen(QColor(BORDER), 1))
         p.setBrush(QColor(PANEL))
         p.drawRoundedRect(QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5), 10, 10)
-        vals = [r["tps"] for r in self._rows]
+        vals = [r["rating"] for r in self._rows]
         if len(vals) < 2:
             p.setPen(QColor(FAINT))
             p.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, "Trend appears after 2+ matches")
@@ -171,7 +178,7 @@ class _Sparkline(QWidget):
         p.setPen(Qt.PenStyle.NoPen)
         for i, r in enumerate(self._rows):
             p.setBrush(QColor(GREEN if r["result"] == "win" else RED))
-            p.drawEllipse(pt(i, r["tps"]), 3.5, 3.5)
+            p.drawEllipse(pt(i, r["rating"]), 3.5, 3.5)
 
 
 class _RateBarDelegate(QStyledItemDelegate):
@@ -207,6 +214,7 @@ class _Signals(QObject):
 from analysis.dashboard_stats import (  # noqa: E402
     load_events_by_match as _load_events_by_match,
     load_shots_by_match as _load_shots_by_match,
+    load_sides_by_match as _load_sides_by_match,
     team_name_aliases as _team_name_aliases,
 )
 
@@ -226,7 +234,7 @@ def _load_dashboard(force: bool, last_signature) -> dict:
     name_aliases = _team_name_aliases(repo)
     shots_by_match = _load_shots_by_match(repo, match_ids)
     vm = build_dashboard(matches, {pid for pid, _ in roster}, roster, events_by_match, name_aliases,
-                         shots_by_match)
+                         shots_by_match, positions_by_match=_load_sides_by_match(repo, match_ids))
     vm["roster"] = roster
     vm["unlinked"] = repo.get_frequent_unlinked_players()
     vm["signature"] = sig
@@ -447,7 +455,7 @@ class DashboardView(QWidget):
 
         # Leaderboard
         self._board = self._table(["Player", "Matches", "Kills", "Deaths", "Assists", "K/D", "KOST",
-                                   "Survival", "Shots/Kill", "Dmg/Shot", "Avg TPS"], stretch=0)
+                                   "Survival", "Shots/Kill", "Dmg/Shot", "Rating"], stretch=0)
         lay.addLayout(self._panel("Player leaderboard  ·  linked teammates", self._board))
 
         # Player detail
@@ -468,18 +476,19 @@ class DashboardView(QWidget):
         pcards = QGridLayout()
         pcards.setSpacing(12)
         self._p_matches = _Card("Matches", GREEN)
-        self._p_tps = _Card("Avg TPS", PURPLE)
+        self._p_rating = _Card("Rating", PURPLE)
+        self._p_rating.setToolTip(RATING_TIP)
         self._p_trend = _Card("Recent trend", BLUE)
         self._p_consistency = _Card("Consistency", ORANGE)
         self._p_consistency.setToolTip(
-            "Spread of this player's TPS across matches — lower means steadier performance."
+            "Spread of this player's rating across matches — lower means steadier performance."
         )
-        for i, c in enumerate((self._p_matches, self._p_tps, self._p_trend, self._p_consistency)):
+        for i, c in enumerate((self._p_matches, self._p_rating, self._p_trend, self._p_consistency)):
             pcards.addWidget(c, 0, i)
         lay.addLayout(pcards)
         self._spark = _Sparkline()
         lay.addWidget(self._spark)
-        self._p_table = self._table(["Date", "Map", "Result", "K–D–A", "K/D", "Survival", "TPS"], stretch=1)
+        self._p_table = self._table(["Date", "Map", "Result", "K–D–A", "K/D", "Survival", "Rating"], stretch=1)
         lay.addWidget(self._p_table)
         self._p_more = QLabel("")
         self._p_more.setStyleSheet(f"color: {FAINT}; font-size: 11px;")
@@ -927,14 +936,18 @@ class DashboardView(QWidget):
             tip = ("Shots fired per kill, from the replay's ammo stream, attack and defence. "
                    "A dash means not measured, not that they didn't shoot."
                    + (f"\n{p['shots']} shots counted." if p.get("shots") else ""))
-            t.setItem(i, 8, self._cell("—" if spk is None else f"{spk:.1f}", MUTED, spk, tip=tip))
+            t.setItem(i, 8, self._cell("—" if spk is None else f"{spk:.1f}", MUTED, tip=tip))
             dps = p.get("dps")
             tip = ("Damage dealt to players per shot fired, from the replay's health stream, each "
                    "hit credited to the enemy who was firing. It measures how often shots land. "
                    "Shots at drones, gadgets and walls count as shots with no damage, so compare "
                    "players on similar roles. A dash means too few measured shots.")
-            t.setItem(i, 9, self._cell("—" if dps is None else f"{dps:.2f}", MUTED, dps, tip=tip))
-            t.setItem(i, 10, self._cell(f"{p['tps']:.3f}", PURPLE))
+            t.setItem(i, 9, self._cell("—" if dps is None else f"{dps:.2f}", MUTED, tip=tip))
+            rating = p.get("rating")
+            split = "\n".join(f"{PART_LABEL[k]}: {v:+.2f}" for k, v in (p.get("rating_parts") or {}).items())
+            tip = RATING_TIP + (f"\n\nWhat moved it from 1.00:\n{split}\nFrom {p['rated_rounds']} rounds."
+                                if rating is not None else "\n\nNo rounds that can be rated yet.")
+            t.setItem(i, 10, self._cell("—" if rating is None else f"{rating:.2f}", PURPLE, tip=tip))
 
     def _render_ops(self, t: QTableWidget, rows: list[dict]) -> None:
         self._fit(t, len(rows))
@@ -981,28 +994,33 @@ class DashboardView(QWidget):
             t.setItem(i, 3, self._cell(f"{r['k']}–{r['d']}–{r['a']}"))
             t.setItem(i, 4, self._cell(f"{r['kd']:.2f}", GREEN if r["kd"] >= 1 else RED))
             t.setItem(i, 5, self._cell(_pct(r["survival"]), MUTED, r["survival"]))
-            t.setItem(i, 6, self._cell(f"{r['tps']:.3f}", PURPLE))
+            rating = r["rating"]
+            tip = (f"From {r['rated_rounds']} rounds." if rating is not None else
+                   "Not rated: fewer than 3 of this match's rounds have kills that can be followed in order.")
+            t.setItem(i, 6, self._cell("—" if rating is None else f"{rating:.2f}", PURPLE, tip=tip))
 
         if not rows:
-            for c in (self._p_matches, self._p_tps, self._p_trend, self._p_consistency):
+            for c in (self._p_matches, self._p_rating, self._p_trend, self._p_consistency):
                 c.set("—", "")
             if pid is not None:
                 self._p_matches.set("0", "no linked stats yet")
             return
         wins = sum(1 for r in rows if r["result"] == "win")
         self._p_matches.set(str(len(rows)), f"{wins}–{len(rows) - wins} in those matches")
-        self._p_tps.set(f"{info['avg_tps']:.3f}", "tactical performance score", PURPLE)
+        rating = info["rating"]
+        self._p_rating.set("—" if rating is None else f"{rating:.2f}",
+                           "1.00 is average" if rating is not None else "no rounds to rate yet", PURPLE)
         tr = info["trend"]
         if tr is None:
-            self._p_trend.set("—", "needs 4+ matches", MUTED)
-        elif abs(tr) < 0.01:
+            self._p_trend.set("—", "needs 4+ rated matches", MUTED)
+        elif abs(tr) < 0.05:
             self._p_trend.set("Flat", "recent third vs earlier", MUTED)
         else:
-            self._p_trend.set(f"{'▲' if tr > 0 else '▼'} {abs(tr):.3f}", "recent third vs earlier",
+            self._p_trend.set(f"{'▲' if tr > 0 else '▼'} {abs(tr):.2f}", "recent third vs earlier",
                               GREEN if tr > 0 else RED)
         cs = info["consistency"]
         if cs is None:
-            self._p_consistency.set("—", "needs 2+ matches", MUTED)
+            self._p_consistency.set("—", "needs 2+ rated matches", MUTED)
         else:
-            self._p_consistency.set(f"{cs:.3f}", "lower is steadier",
-                                    GREEN if cs < 0.05 else AMBER if cs < 0.12 else RED)
+            self._p_consistency.set(f"{cs:.2f}", "lower is steadier",
+                                    GREEN if cs < 0.25 else AMBER if cs < 0.35 else RED)

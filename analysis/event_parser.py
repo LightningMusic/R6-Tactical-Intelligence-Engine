@@ -19,7 +19,7 @@ from models.round_events import (
 
 
 # A kill within this many seconds of the killer dying is a trade
-TRADE_WINDOW_SEC = 4.0
+from analysis.trades import TRADE_WINDOW_SEC, find_trades
 
 # A defuse completing sooner than this after the plant is not a real defuse
 MIN_DEFUSE_GAP_SEC = 5.0
@@ -359,7 +359,8 @@ class EventParser:
                 }
             return stats[username]
 
-        for kill in events.kills:
+        trades = find_trades([(k.time_sec, k.killer, k.victim) for k in events.kills])
+        for i, kill in enumerate(events.kills):
             if kill.killer:
                 kd = _get(kill.killer)
                 kd["kills"] += 1
@@ -367,7 +368,7 @@ class EventParser:
                     kd["headshots"] += 1
                 if kill.is_opening:
                     kd["first_blood_kill"] = True
-                if kill.is_trade:
+                if i in trades.revenge:
                     kd["trades"] += 1
 
             if kill.victim:
@@ -375,7 +376,7 @@ class EventParser:
                 vd["deaths"] += 1
                 if kill.is_opening:
                     vd["first_blood_death"] = True
-                if kill.is_trade:
+                if i in trades.avenged:
                     vd["traded"] += 1
 
         # Compute headshot rates

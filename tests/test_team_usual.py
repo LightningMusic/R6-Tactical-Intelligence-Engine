@@ -80,7 +80,9 @@ def test_match_record_counts_traded_deaths_plants_and_sites_from_the_replay():
     m, ev = big_night()
     for r in m.rounds:
         r.site = "B Wine Cellar"
-    ev[1]["kills"] = [{"victim": "Hector", "trade": True}, {"victim": "Enemy", "trade": True}, {"victim": "Elijah"}]
+    ev[1]["kills"] = [{"t": 10, "killer": "Enemy", "victim": "Hector", "trade": True},
+                      {"t": 12, "killer": "Elijah", "victim": "Enemy", "trade": True},
+                      {"t": 40, "killer": "Enemy2", "victim": "Elijah"}]
     ev[2]["bomb_planted"] = True
     rec = tf.match_record(m, OURS, ev)
     assert (rec["deaths"], rec["traded"]) == (2, 1)

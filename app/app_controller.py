@@ -118,6 +118,7 @@ class AppController:
 
     def fetch_match_intel(self, match_id: int) -> dict:
         from analysis.metrics_engine import MetricsEngine
+        from analysis.rating import match_score
 
         match = self.repo.get_match_full(match_id)
         if match is None:
@@ -140,7 +141,7 @@ class AppController:
         }
 
         summary     = engine.player_summary()
-        tps         = engine.tactical_performance_score()
+        ratings     = engine.ratings()
         consistency = engine.player_consistency_index()
 
         player_metrics: dict = {}
@@ -157,7 +158,7 @@ class AppController:
                 "gadget_efficiency":   round(data["gadget_efficiency"], 2),
                 "utility_efficiency":  round(data["utility_efficiency"], 2),
                 "plant_success_rate":  round(data["plant_success_rate"], 2),
-                "tps":                 tps.get(pid, 0.0),
+                "rating":              measured(match_score(ratings.get(pid))),
                 "consistency_stdev":   round(consistency.get(pid, 0.0), 3),
             }
 

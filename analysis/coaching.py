@@ -7,7 +7,7 @@ cue names a player, a metric, and the date it was given; the lift is that player
 the matches AFTER the cue minus the matches BEFORE, with the sample sizes so a thin before/after is obvious.
 
 Cues live in data/coaching_cues.json (gitignored user data, like settings). The metrics are the ones already
-on each match in the dashboard's per-player series: kd, survival, kost, tps. Pure + file-backed; no DB.
+on each match in the dashboard's per-player series: kd, survival, kost, rating. Pure + file-backed; no DB.
 """
 from __future__ import annotations
 
@@ -17,8 +17,9 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Optional
 
-METRICS = ("kd", "survival", "kost", "tps")
-METRIC_LABEL = {"kd": "K/D", "survival": "Survival", "kost": "KOST", "tps": "TPS"}
+METRICS = ("kd", "survival", "kost", "rating")          # what a new note can target
+# "tps" is the formula the rating replaced: notes already written against it still measure, and say so.
+METRIC_LABEL = {"kd": "K/D", "survival": "Survival", "kost": "KOST", "rating": "Rating", "tps": "TPS (old formula)"}
 
 
 def _cues_path() -> Path:
@@ -87,7 +88,8 @@ def lift(series: list[dict], metric: str, cue_date: str) -> dict:
     b, a = mean(before), mean(after)
     delta = (a - b) if (a is not None and b is not None) else None
     # "meaningful" is a conservative gate for the UI: a real before/after and a non-trivial move.
-    meaningful = bool(delta is not None and len(before) >= 3 and len(after) >= 3 and abs(delta) >= 0.03)
+    least = 0.10 if metric == "rating" else 0.03         # one match's rating is about 0.30 either way
+    meaningful = bool(delta is not None and len(before) >= 3 and len(after) >= 3 and abs(delta) >= least)
     return {"before": b, "after": a, "delta": delta,
             "n_before": len(before), "n_after": len(after), "meaningful": meaningful}
 

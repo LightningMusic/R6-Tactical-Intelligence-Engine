@@ -29,11 +29,20 @@ def norm(s: Any) -> str:
     return str(s or "").strip().lower()
 
 
+class Kill(NamedTuple):
+    t: float
+    killer: str
+    victim: str
+    victim_ours: bool
+
+
 class ReadableRound(NamedTuple):
     round: Any
     ours: int                       # players we started with
     theirs: int
     deaths: list[bool]              # in time order: True when the death was ours
+    kills: list[Kill]               # the same deaths, with who did it
+    names: set[str]                 # everyone in the round
 
 
 def _victim(kill: dict) -> str:
@@ -138,6 +147,7 @@ def readable_rounds(match: Any, events: Optional[dict], ours: Optional[set] = No
         if min(size.values()) < MIN_SIDE or max(size.values()) > FULL_SIDE or sum(size.values()) < MIN_PLAYERS:
             continue
         deaths, seen, ok = [], set(), True
+        followed: list[Kill] = []
         for k in sorted(kills, key=lambda k: k["t"]):
             v = _victim(k)
             if v in seen:
@@ -149,5 +159,6 @@ def readable_rounds(match: Any, events: Optional[dict], ours: Optional[set] = No
                 ok = False
                 break
             deaths.append(mine)
+            followed.append(Kill(k["t"], norm(k.get("killer")), v, mine))
         if ok:
-            yield ReadableRound(r, size[True], size[False], deaths)
+            yield ReadableRound(r, size[True], size[False], deaths, followed, present[id(r)])

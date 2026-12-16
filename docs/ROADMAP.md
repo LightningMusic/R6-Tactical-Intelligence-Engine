@@ -69,7 +69,7 @@ Notes:
 - The player report from 2026-12-14 (damage and hits per gun) was built on the old damage numbers, so re-run it
   after the re-read.
 
-## [ ] Step 3. Replace TPS with a real rating
+## [x] Step 3. Replace TPS with a real rating (2026-12-16)
 
 Covers: a rating that counts entries, trades, clutches, plants and utility. Old scores are marked as the old
 formula.
@@ -79,7 +79,25 @@ shown is labelled as the old formula.
 
 Notes:
 - 2026-12-15: TPS is nearly a copy of K/D (correlation 0.965 over 401 player-matches).
-
+- 2026-12-16: built in `analysis/rating.py` on branch `roadmap/step-3-rating`. Each kill, death, trade, clutch and
+  plant is worth how much it moved the team's chance of winning the round, by how many players were alive on each
+  side. The chances are counted from over 700 real rounds in the December 12 client backup; the server backup gives
+  nearly the same ones. 1.00 is the average player on that side; a typical match is 0.70 to 1.30.
+  - Fixed values per kind of kill were tried first. They rebuild K/D, because an opening kill is worth barely more
+    than any other kill on average (17 points of win chance against 16). The situation is what matters.
+  - Correlation with K/D over 1,294 player-matches: 0.72. TPS on the same ones: 0.98.
+  - Three numbers are choices, not measurements: an assist is a quarter of a kill, an avenged death costs half, and
+    utility counts at about half of what the rounds suggest (players who live longer get to use more).
+  - It cannot see droning, callouts, angles or what a gadget achieved, so it underrates support play. The app says so.
+    Nobody loses points for not trading a teammate.
+- It shows on the leaderboard, player detail, exported reports, debrief text and new coaching notes. A coaching note
+  already written on TPS, or a saved debrief that quotes one, now says "TPS (old formula)".
+- Also fixed: trades were counted twice. The saved flag marks both kills of a trade, so 12.4% of deaths looked
+  traded when 6.5% were. KOST, the debrief's trade lines, the film room and the solo page now count them once.
+- "Not rated" means fewer than 3 of the match's rounds can be followed kill by kill. In the client database 124
+  team rounds have no kill times; re-reading their replays should fix those.
+- "Engagement win rate" (see step 1) is still shown as it was; it no longer feeds any score.
+- Still to do before this is live: rebuild the stick and the server.
 ## [ ] Step 4. One stats page with filters
 
 Covers: filters for map, site, side, operator, date, and scrim or solo, plus entry kills, trades, clutches,

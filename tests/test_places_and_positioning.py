@@ -239,9 +239,10 @@ def _tg_pos(z=0.0):
 
 
 def _tg_events():
-    return {"kill_order": True, "kills": [{"victim": "Third", "trade": False},
-                                          {"victim": "Me", "trade": True},
-                                          {"victim": "Mate", "trade": False}]}
+    return {"kill_order": True, "kills": [{"t": 10, "killer": "E1", "victim": "Third"},
+                                          {"t": 20, "killer": "E2", "victim": "Me"},
+                                          {"t": 22, "killer": "Four", "victim": "E2"},
+                                          {"t": 30, "killer": "E1", "victim": "Mate"}]}
 
 
 OURS_TG = {"me", "mate", "third", "four"}

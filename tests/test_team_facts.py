@@ -177,5 +177,5 @@ def test_utility_is_hidden_when_no_ability_use_was_ever_recorded():
     pdata = {"kills": 3, "deaths": 2, "assists": 1, "rounds_played": 8, "kd_ratio": 1.5, "engagement_win_rate": 0.5,
              "survival_rate": 0.4, "ability_total": 40, "ability_used": 0, "gadget_total": 0, "gadget_used": 0,
              "utility_efficiency": 0.0}
-    prompt = _engine()._build_player_prompt(NS(player=NS(name="X")), pdata, 0.5, None)
+    prompt = _engine()._build_player_prompt(NS(player=NS(name="X")), pdata, None, None)
     assert "Utility Efficiency" not in prompt

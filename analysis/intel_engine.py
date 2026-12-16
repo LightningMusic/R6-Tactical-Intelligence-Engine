@@ -7,6 +7,9 @@ import subprocess
 from pathlib import Path
 from typing import Any, Optional, Callable
 
+from analysis.rating import MIN_ROUNDS, describe, match_score
+from analysis.trades import stored_trades
+
 _AI_FAILURE_MARKERS = ("[AI unavailable]", "[AI] Generation failed")
 
 
@@ -682,9 +685,9 @@ class IntelEngine:
         if facts:
             facts["comms_counts"] = self._comms_counts(repo, match_id)
 
-        engine  = MetricsEngine(match)
+        engine  = MetricsEngine.for_stored_match(repo, match, ours)
         summary = engine.player_summary()
-        tps     = engine.tactical_performance_score()
+        ratings = engine.ratings()
         metrics: dict[str, float] = {
             "win_rate":            engine.win_rate(),
             "attack_win_rate":     engine.attack_win_rate(),
@@ -693,7 +696,7 @@ class IntelEngine:
         }
 
         transcript = self._get_transcript_summary(match_id)
-        prompt     = self._build_match_prompt(match, metrics, summary, tps, transcript, facts=facts, display=display)
+        prompt     = self._build_match_prompt(match, metrics, summary, ratings, transcript, facts=facts, display=display)
 
         if progress_callback:
             progress_callback(0, 1, "Generating match summary...")
@@ -730,9 +733,9 @@ class IntelEngine:
                 ours = kept
         display = {str(k).lower(): v for k, v in (display_names or {}).items()}
 
-        engine  = MetricsEngine(match)
+        engine  = MetricsEngine.for_stored_match(repo, match, ours)
         summary = engine.player_summary()
-        tps     = engine.tactical_performance_score()
+        ratings = engine.ratings()
 
         named = team_facts.ours_set(report_players)      # the saved team list: only these get a write-up
         seen: dict[int, Any] = {}
@@ -788,6 +791,9 @@ class IntelEngine:
                 drill = (team_facts.drill_for(weakness) if weakness
                          else "Keep the current routine; nothing needs fixing tonight.")
                 lines = [f"STRENGTH: {strength or none}", f"FOCUS: {weakness or none}", f"DRILL: {drill}"]
+                rated = ratings.get(pid)
+                if rated and rated.rounds >= MIN_ROUNDS:
+                    lines.append(f"RATING: {describe(rated)}. 1.00 is average.")
                 if context["measured"]:
                     lines.append("UTILITY: " + (
                         f"gadget used in {pu['used_rounds']} of {pu['rounds']} rounds that had one; "
@@ -812,7 +818,7 @@ class IntelEngine:
                 results[name] = "\n".join(lines)
                 continue
             comms_lines = self._get_player_transcript_lines(match_id, name)
-            prompt = self._build_player_prompt(stat, pdata, float(tps.get(pid, 0.0)), comms_lines)
+            prompt = self._build_player_prompt(stat, pdata, ratings.get(pid), comms_lines)
             results[name] = self.generate(prompt, max_tokens=400)
         return results
 
@@ -909,13 +915,14 @@ class IntelEngine:
             kills = ev.get("kills", [])
             if kills:
                 kf_parts = []
-                for k in kills:
+                revenge = stored_trades(kills).revenge
+                for i, k in enumerate(kills):
                     kl = label(k.get("killer", ""))
                     vi = label(k.get("victim", ""))
                     tags = []
                     if k.get("headshot"):
                         tags.append("HS")
-                    if k.get("trade"):
+                    if i in revenge:
                         tags.append("trade")
                     tag_str = f"[{','.join(tags)}]" if tags else ""
                     t = k.get("time", "")
@@ -942,6 +949,7 @@ class IntelEngine:
 
             # Per-player notable stats (headshot rate, trades) — only our players
             pd = ev.get("player_derived", {})
+            trade_kills = [str((kills[i].get("killer")) or "") for i in stored_trades(kills).revenge]
             for username, data in sorted(pd.items()):
                 if username not in our_player_names:
                     continue
@@ -950,8 +958,8 @@ class IntelEngine:
                 kills_n = data.get("kills", 0)
                 if kills_n >= 2 and hs_rate >= 0.5:
                     notes.append(f"{hs_rate:.0%} HS rate")
-                if data.get("trades", 0) >= 1:
-                    notes.append(f"{data['trades']} trade(s)")
+                if username in trade_kills:
+                    notes.append(f"{trade_kills.count(username)} trade(s)")
                 if notes:
                     lines.append(f"    {username}: {', '.join(notes)}")
 
@@ -1013,7 +1021,7 @@ class IntelEngine:
         return section
     # ── Prompt builders ───────────────────────────────────────
 
-    def _build_match_prompt(self, match, metrics, summary, tps, transcript, facts=None, display=None) -> str:
+    def _build_match_prompt(self, match, metrics, summary, ratings, transcript, facts=None, display=None) -> str:
         display = display or {}
         opponent = match.opponent_name if match.opponent_name not in ("", None, "Imported") else "the opposing team"
         wins   = sum(1 for r in match.rounds if r.outcome == "win")
@@ -1074,11 +1082,11 @@ class IntelEngine:
         player_lines = []
         sorted_players = sorted(
             players_with_stats.items(),
-            key=lambda x: float(tps.get(x[0], 0.0)),
+            key=lambda x: match_score(ratings.get(x[0])) or 0.0,
             reverse=True,
         )
         for pid, data in sorted_players:
-            score = float(tps.get(pid, 0.0))
+            score = match_score(ratings.get(pid))
             kd    = float(data.get("kd_ratio", 0.0))
             ew    = float(data.get("engagement_win_rate", 0.0))
             sr    = float(data.get("survival_rate", 0.0))
@@ -1092,7 +1100,7 @@ class IntelEngine:
                 f"  {name:<16} "
                 f"K/D/A: {k}/{d_}/{a}  "
                 f"(KD {kd:.2f}  EWR {ew:.0%}  Survival {sr:.0%}  "
-                f"TPS {score:.2f})  "
+                f"{'not rated' if score is None else f'Rating {score:.2f}'})  "
                 f"{rp} rounds"
                 + (f"  roles: {roles_text(played.get(str(data['player'].name).lower(), []))}"
                    if roles_text(played.get(str(data["player"].name).lower(), [])) else "")
@@ -1187,7 +1195,7 @@ ROUND BY ROUND:
 PLAYER STATS (only players with recorded data shown):
 {chr(10).join(player_lines) if player_lines else "  No player stats recorded — manual entry incomplete."}
 
-  Columns: K=Kills D=Deaths A=Assists  EWR=Engagement Win Rate  Survival=rounds alive at end  TPS=composite score
+  Columns: K=Kills D=Deaths A=Assists  EWR=Engagement Win Rate  Survival=rounds alive at end  Rating=how much they moved the team's chance of winning rounds (1.00 is average; it cannot see droning, callouts or support work)
 
 COMMS DATA:
 {comms_section}
@@ -1214,7 +1222,7 @@ Summarise comms data if present. When talk share and flagged moments are listed,
         self,
         stat: Any,
         pdata: dict[str, Any],
-        tps_score: float,
+        rating: Any = None,
         comms_lines: Optional[list[str]] = None,
     ) -> str:
         k  = int(pdata.get("kills", 0))
@@ -1263,7 +1271,8 @@ Summarise comms data if present. When talk share and flagged moments are listed,
             f"Survival Rate       : {float(pdata.get('survival_rate', 0)):.0%}  "
             f"(rounds survived)\n"
             f"{utility_line}"
-            f"TPS Score          : {tps_score:.3f}  (composite performance)\n"
+            f"Rating              : {describe(rating) if match_score(rating) is not None else 'not rated'}  "
+            "(1.00 is average; it cannot see droning, callouts or support work)\n"
             f"{comms_section}\n"
             "Respond in EXACTLY this format, citing only the stats (and comms, if given) above:\n"
             "STRENGTH: [one specific strength — cite the stat or comms line that shows it]\n"

@@ -12,6 +12,7 @@ Kept separate from server_matches.db (server/database.py's ServerDatabase),
 which only tracks upload/job bookkeeping (sessions, packages, jobs) and
 knows nothing about operators, rounds, or player stats.
 """
+from analysis.rating import label_old_score
 from database.db_manager import DatabaseManager
 from database.migrations import run_migrations
 from database.repositories import Repository
@@ -77,7 +78,7 @@ def get_match_analysis(match_id: int) -> dict:
 
     for row in rows:
         name = row["metric_name"]
-        text = row["metric_text"]
+        text = label_old_score(row["metric_text"])
         if not text:
             continue
         if name == "ai_match_summary":

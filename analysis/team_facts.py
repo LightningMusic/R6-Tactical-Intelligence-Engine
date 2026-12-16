@@ -14,6 +14,8 @@ import re
 import statistics
 from typing import Any, Iterable, Optional
 
+from analysis.trades import stored_trades, timed
+
 MIN_BASELINE_MATCHES = 3
 MIN_DUELS_FOR_RATE = 6
 
@@ -236,10 +238,13 @@ def match_record(match: Any, ours: Optional[set[str]], events: dict[int, dict],
     op = opening_summary(match, events)
     deaths = traded = 0
     for e in ordered(events).values():
-        for k in e.get("kills") or []:
+        if not timed(e.get("kills")):
+            continue                                     # trades unknown, so it can't count as "none"
+        avenged = stored_trades(e.get("kills")).avenged
+        for i, k in enumerate(e.get("kills") or []):
             if ours is not None and norm(k.get("victim")) in ours:
                 deaths += 1
-                traded += bool(k.get("trade"))           # its killer was killed within a few seconds
+                traded += i in avenged                   # its killer was killed within a few seconds
     atk = [r for r in match.rounds if r.side == "attack"]
     planted = [r for r in atk if events.get(int(r.round_number), {}).get("bomb_planted")]
     sites: dict[str, list[int]] = {}
@@ -441,13 +446,14 @@ def trade_geometry(match: Any, ours: Optional[set[str]], positions: dict[int, di
     feed is in true order carry a trustworthy trade flag, so only those deaths are counted."""
     from integration.positions import at
     side_of = {int(r.round_number): getattr(r, "side", None) for r in match.rounds}
-    graded = ordered(events)                       # rounds with a reliable trade flag
+    graded = {rn: e for rn, e in ordered(events).items() if timed(e.get("kills"))}       # trades are known
     traded_flag: dict[tuple[int, str], bool] = {}
     for rn, e in graded.items():
-        for k in e.get("kills") or []:
+        avenged_at = stored_trades(e.get("kills")).avenged
+        for i, k in enumerate(e.get("kills") or []):
             v = norm(k.get("victim"))
             if ours is None or v in ours:
-                traded_flag[(int(rn), v)] = bool(k.get("trade"))
+                traded_flag[(int(rn), v)] = i in avenged_at
     sides = {"attack": _tg_zero(), "defense": _tg_zero()}
     for rn, pos in sorted(positions.items()):
         if int(rn) not in graded:
@@ -493,7 +499,8 @@ def trade_geometry_lines(tg: dict[str, dict[str, int]]) -> list[str]:
                 f"so a trade was impossible")
         if s["in_range"]:
             line += (f"; of the {s['in_range']} where a teammate was close enough, "
-                     f"{s['in_range_traded']} got traded.")
+                     f"{s['in_range_traded']} got traded. Being close is not the same as being able to: the replay "
+                     f"doesn't say who had the angle or who was on a drone or camera.")
         else:
             line += "."
         out.append(line)
