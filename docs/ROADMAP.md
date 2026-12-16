@@ -105,6 +105,10 @@ Notes:
 - The same re-read brought back positions. A game update changed the bytes that link an attacker to their body, so
   whole attacking teams were missing (120 rounds before, 3 now). Replays from before September 2026 use an older
   layout that still leaves some names guessed.
+- 2026-12-16 (stick rebuilt): the app on the stick now has steps 1 to 3 and the position fix. The server does not yet.
+- Correction: the leaderboard and player detail are in `gui/dashboard_view.py`, and that tab was removed from the app
+  on 2026-10-26 at Elijah's request, so no screen shows them. In the app the rating is in exported reports and, as raw
+  text, in Analysis > Metrics. The stats page in step 4 is where it should get a proper home.
 ## [ ] Step 4. One stats page with filters
 
 Covers: filters for map, site, side, operator, date, and scrim or solo, plus entry kills, trades, clutches,
