@@ -12,7 +12,8 @@ A body standing still sends no positions (only aim packets) until it moves or di
 the movement stream at all (the round clock and kill feed come later in the file, in a separate stream).
 So:
   * who is who: the snapshot at the start lists each player's 8-byte id followed by their body's id, as
-    `<id> 39 ... <body>` (defenders) or `<id> 21 04 FF <body>` / `<id> 01 04 <body>` (attackers);
+    `<id> 39 ... <body>` (defenders) or `<id> 21 04 FF <body>` / `<id> 01 04 <body>` (attackers; the 04
+    became 01 in a game update, seen 2026-12-15);
     r6-dissect reports some ids wrong (top half zero), filled in by elimination, then by death order;
   * a death is the first ragdoll packet after the body's last live movement (Iana's body sends ragdoll-family
     packets while she steers her hologram, which is an unlinked body appearing mid-round: dropped);
@@ -42,6 +43,7 @@ BODY = (0xB0, 0xB8)
 RAGDOLL = {0x90, 0x98, 0x10, 0x18, 0xD0}
 PREP_SEC = 45.0
 SPAWN_WINDOW = 0.02              # share of the stream within which a side's bodies all appear
+ATTACKER_LINK = (b"\x21\x04\xff", b"\x01\x04", b"\x21\x01\xff", b"\x01\x01")     # what sits between an attacker's id and body
 MIN_SAMPLES = 200                # fewer packets than this is not a player's body
 FORMAT_VERSION = 1
 
@@ -122,7 +124,7 @@ def link_bodies(data: bytes, players: list[dict], bodies) -> dict[int, str]:
                 ref = body_bytes.get(win[j:j + 4])
                 if ref is None:
                     continue
-                if win[0] == 0x39 or win[:j] in (b"\x21\x04\xff", b"\x01\x04"):
+                if win[0] == 0x39 or win[:j] in ATTACKER_LINK:
                     votes[ref][user] += 1
                 break
     out, taken = {}, set()
@@ -184,7 +186,10 @@ def decode_round_timed(data: bytes, dissect: dict,
     window = SPAWN_WINDOW * len(data)
     att_starts = sorted(bodies[r][0][0] for r, n in names.items() if team_of(n) != def_team)
     if not att_starts:
-        att_starts = sorted(p[0][0] for p in bodies.values() if p[0][0] - first >= window)
+        # No attacker could be linked. They all spawn together, so take the first late moment that two or more
+        # unlinked bodies share. (A linked defender who stood still through prep also appears late: not them.)
+        late = sorted(p[0][0] for r, p in bodies.items() if r not in names and p[0][0] - first >= window)
+        att_starts = [o for o, nxt in zip(late, late[1:]) if nxt - o < window][:1] or late
     action_start = att_starts[0] if att_starts else None
     sides: dict[bool, list[int]] = {True: [], False: []}
     for r in list(bodies):

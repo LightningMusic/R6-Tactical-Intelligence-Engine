@@ -7,11 +7,13 @@ player's 8-byte id to their body.
 import math
 import struct
 
+import pytest
+
 from integration import positions as POS
 
 FC = bytes([0x60, 0x73, 0x85, 0xFE])
 D_ID, A_ID, H_ID = 0x1122334455667788, 0x99AABBCCDDEEFF01, 0x0102030405060708
-D_BODY, A_BODY, HOLO = 0xF0010001, 0xF0010002, 0xF0010099
+D_BODY, A_BODY, HOLO, A2_BODY = 0xF0010001, 0xF0010002, 0xF0010099, 0xF0010003
 
 
 def packet(body, flags, xyz=None, yaw_raw=None):
@@ -25,13 +27,13 @@ def packet(body, flags, xyz=None, yaw_raw=None):
     return out.ljust(64, b"\x00")
 
 
-def stream(*, defender_still_until=0, hologram=False, wrong_attacker_id=False):
+def stream(*, defender_still_until=0, hologram=False, wrong_attacker_id=False, link=b"\x21\x04\xff", second=False):
     """Defender from step 0, attacker from step 45 (the action phase); one step = one second of round time.
     The attacker kills the defender at step 100; the round runs to step 250."""
     snap = b"\xAA" * 64
     snap += struct.pack("<Q", D_ID) + b"\x39\x04\x00\x00\x01" + struct.pack("<I", D_BODY) + b"\x00" * 8
     if not wrong_attacker_id:
-        snap += struct.pack("<Q", A_ID) + b"\x21\x04\xff" + struct.pack("<I", A_BODY) + b"\x00" * 8
+        snap += struct.pack("<Q", A_ID) + link + struct.pack("<I", A_BODY) + b"\x00" * 8
     snap = snap.ljust(4096, b"\x00")
     body = bytearray()
     for step in range(251):
@@ -51,6 +53,8 @@ def stream(*, defender_still_until=0, hologram=False, wrong_attacker_id=False):
                 body += packet(A_BODY, 0x03B8, (40.0 - 0.1 * (step - 45), 5.0, 3.0), yaw_raw=180.0 - 90.0 - 180.0)
             else:
                 body += b"\x00" * 64
+            if second and step >= 45:
+                body += packet(A2_BODY, 0x01B8, (60.0 - 0.1 * (step - 45), 8.0, 3.0))
             if hologram and 120 <= step < 200:
                 body += packet(HOLO, 0x01B0, (30.0, 9.0, 3.0))
     return snap + bytes(body)
@@ -95,6 +99,21 @@ def test_an_unowned_body_appearing_mid_round_is_a_gadget_not_a_player():
 def test_a_player_whose_id_the_parser_got_wrong_is_found_by_elimination():
     d = POS.decode_round(stream(wrong_attacker_id=True), dissect(wrong_attacker_id=True))
     assert set(d["players"]) == {"Def_Player", "Att_Player"} and d["linked"] == 1
+
+
+@pytest.mark.parametrize("link", [b"\x21\x04\xff", b"\x01\x04", b"\x21\x01\xff", b"\x01\x01"])
+def test_attackers_are_linked_in_the_old_and_the_new_layout(link):
+    d = POS.decode_round(stream(link=link), dissect())
+    assert d["linked"] == 2 and set(d["players"]) == {"Def_Player", "Att_Player"}
+
+
+def test_a_defender_who_stands_still_is_not_mistaken_for_the_attackers_spawn():
+    """2026-12-15: in 7 of 11 rounds the whole attacking team was thrown away as gadgets because of this."""
+    ds = dissect(wrong_attacker_id=True)
+    ds["players"].append({"username": "Att_Two", "teamIndex": 0, "id": str(0x5859B42300000000)})
+    d = POS.decode_round(stream(wrong_attacker_id=True, second=True, defender_still_until=20), ds)
+    assert set(d["players"]) == {"Def_Player", "Att_Player", "Att_Two"}
+    assert abs(d["players"]["Att_Player"]["pts"][0][0] - 45) < 1
 
 
 def test_stored_form_round_trips_and_stays_small():
