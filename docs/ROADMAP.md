@@ -98,6 +98,13 @@ Notes:
   team rounds have no kill times; re-reading their replays should fix those.
 - "Engagement win rate" (see step 1) is still shown as it was; it no longer feeds any score.
 - Still to do before this is live: rebuild the stick and the server.
+- 2026-12-16 (later): merged to main. The stick's database was re-read from the archived replays
+  (`scripts/reread_replays.py`): 1,203 rounds, and 1,183 kill feeds now have times (926 before). That also covers the
+  damage re-read step 2 asked for on the stick; the server's copy has not been re-read. The old database is kept as
+  `matches.db.bak-reread-20261216` next to it and in `D:\R6_Archive\reread_2026-12-16`.
+- The same re-read brought back positions. A game update changed the bytes that link an attacker to their body, so
+  whole attacking teams were missing (120 rounds before, 3 now). Replays from before September 2026 use an older
+  layout that still leaves some names guessed.
 ## [ ] Step 4. One stats page with filters
 
 Covers: filters for map, site, side, operator, date, and scrim or solo, plus entry kills, trades, clutches,
