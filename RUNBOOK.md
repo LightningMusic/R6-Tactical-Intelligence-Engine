@@ -158,6 +158,10 @@ Foundation_V5 §14 runs through ~Oct 14 (fast transcription, `/solo`). Since the
     stick 2026-12-07; unverified in a real practice session yet (first Start Session on the practice
     PC is the test — look for "OBS connected").
 
+- **2026-12-16, Sensitivity tab:** `integration/sensitivity.py` (reads Siege's settings, tags matches, opens SensBridge),
+  `analysis/sens_results.py`, `gui/sensitivity_view.py`. SensBridge itself is private and git-ignored: a build only
+  includes it when `third_party/sensbridge/SensBridge/sensbridge.py` is present.
+
 ## 9. References
 
 - **Deep as-built:** `Foundation_V5.md` (§3 server runtime, §6 API, §7 credentials, §8 comms pipeline,

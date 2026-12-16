@@ -109,6 +109,10 @@ Notes:
 - Correction: the leaderboard and player detail are in `gui/dashboard_view.py`, and that tab was removed from the app
   on 2026-10-26 at Elijah's request, so no screen shows them. In the app the rating is in exported reports and, as raw
   text, in Analysis > Metrics. The stats page in step 4 is where it should get a proper home.
+- 2026-12-16 (server updated): the server now has steps 1 to 3 and the position fix, and 455 of its 463 rounds were
+  re-read. Its positions and kill times were already complete, so the gain there is the corrected damage and hits.
+  Debriefs already saved on the server keep their old text until they are regenerated.
+
 ## [ ] Step 4. One stats page with filters
 
 Covers: filters for map, site, side, operator, date, and scrim or solo, plus entry kills, trades, clutches,
