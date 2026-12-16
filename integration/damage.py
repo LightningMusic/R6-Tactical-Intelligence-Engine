@@ -17,18 +17,31 @@ The clock: `positions.CLOCK` readings run `44…0` (the 45-second prep), then `1
 the Nth reading is simply second N — `elapsed = reading index - 1`, which reproduces the kill
 feed's `elapsedSeconds` exactly on the rounds checked.
 
-Attribution rule: a health drop on a victim is credited to whichever ENEMY fired the most shots in
-the window just before it. Measured against the kill feed's named killer over 15 kills: **13
-correct, 1 wrong, 1 with no candidate (93%)**, and the single wrong one was a true tie — two
-enemies had each fired 5 shots in the window.
+Who a health entity belongs to: each player keeps the SAME health entity for the whole match, so a
+player the kill feed names once is known in every round (`name_slots`). Reading each round alone left
+every survivor unnamed, which let their own teammates be credited with shooting them.
 
-Known limits, which the output reports rather than hides:
-  * A victim is identified only through the kill feed, so a player who never dies cannot be named
-    and their team cannot be used to exclude their own teammates from the candidates.
-  * Winner-take-all: a drop caused by two shooters at once goes wholly to one of them. Over many
-    rounds that averages out, but a single round's split is not reliable.
-  * The health write lands about one second after the feed's timestamp, hence the asymmetric
-    window.
+Attribution rule, in order:
+  1. The drop that takes a victim to 0 as the kill feed reports the death belongs to the feed's killer.
+     When the replay never writes that last drop (about 1 death in 4), the health the victim had left
+     is credited the same way.
+  2. Any other drop goes to the enemy who fired the most shots in the second before it.
+  3. Nobody fired: unattributed, and reported as such.
+A killer who fired nothing around the kill used an explosive, a gadget or a knife. That is kept apart as
+`other_damage`, so damage per shot stays a measure of shooting.
+
+Checked 2026-12-15 against what the stats.cc overlay saved for 2 real matches (11 rounds, 20 players):
+all 20 entities named correctly, and damage credited to the wrong player fell from 26% to about 10%.
+The window was chosen on 8 OTHER matches, using the kill feed's killer as the answer: 1 s before the drop
+names the killer 87% of the time, 3 s (the old value) 82%. The overlay counts 20 more per kill than this
+does, because it includes the 20 health a player has while downed.
+
+Known limits:
+  * Winner-take-all: a drop caused by two shooters at once goes wholly to one of them. Match totals are
+    far steadier than a single round's split.
+  * Damage from a gadget that did not kill (a Frost mat, a Claymore that only hurt) has no shot behind it,
+    so it is unattributed, or goes to an enemy who happened to be firing.
+  * The health write can land about a second after the feed's timestamp, hence WINDOW_AFTER.
 """
 from __future__ import annotations
 
@@ -41,7 +54,8 @@ from integration import health as _health
 from integration import positions as _positions
 from integration import shots as _shots
 
-WINDOW_BEFORE = 3.0        # seconds before a drop in which the shot that caused it should sit
+WINDOW_BEFORE = 1.0        # seconds before a drop in which the shot that caused it should sit
+KILLER_WINDOW = 3.0        # the feed names the killer: how far back to look for the gun they used
 WINDOW_AFTER = 1.0         # the health write lags the kill feed by about a second
 KILL_MATCH_TOLERANCE = 2   # seconds, matching a health zero to a kill-feed entry
 
@@ -108,117 +122,142 @@ def _bursts(data: bytes, usernames: Iterable[str],
     return out
 
 
-def _victim_entities(data: bytes, dissect: dict, clock) -> dict[int, str]:
-    """{health entity: victim username}, matched to the kill feed BY TIME rather than by rank.
-
-    Matching by rank fails: Siege's downed state writes a 0 too, so a round can hold more zeros
-    than kills and the two lists shift out of step.
-    """
-    feed = [(m.get("target"), m.get("elapsedSeconds"))
+def _feed(dissect: dict) -> list[tuple[int, str, str]]:
+    """[(elapsed second, killer, victim)] from the kill feed."""
+    return [(m["elapsedSeconds"], str(m.get("username")), str(m["target"]))
             for m in (dissect.get("matchFeedback") or [])
-            if ((m.get("type") or {}) or {}).get("name") == "Kill"]
-    health = _health.round_health(data)
-    zeros = [(clock(o), ref) for ref, s in health.items() for o, v in s["points"] if v == 0]
+            if ((m.get("type") or {}) or {}).get("name") == "Kill"
+            and m.get("target") is not None and m.get("elapsedSeconds") is not None]
+
+
+def round_evidence(data: bytes, dissect: dict) -> dict:
+    """What attribution needs from one round, small enough to keep until the whole match is read."""
+    clock, ticks = late_clock(data)
+    players = dissect.get("players") or []
+    users = [p["username"] for p in players if p.get("username")]
+    return {"users": users,
+            "team": {p["username"]: p["teamIndex"] for p in players
+                     if p.get("username") and p.get("teamIndex") is not None},
+            "feed": _feed(dissect),
+            "bursts": _bursts(data, users, clock),
+            "health": {ref: [(clock(o), v) for o, v in s["points"]]
+                       for ref, s in _health.round_health(data).items()},
+            "clock_ticks": ticks}
+
+
+def name_slots(evidence: Iterable[dict]) -> dict[int, str]:
+    """{health entity: username} for a whole match (or one round).
+
+    Each kill votes for the entities that reached 0 as it happened, split when several did; the strongest
+    pairs win, one entity to one player. Matched by TIME, never by death order: the downed state writes a
+    0 too, so a round can hold more zeros than kills.
+    """
+    votes: collections.Counter = collections.Counter()
+    for ev in evidence:
+        for when, _killer, victim in ev["feed"]:
+            near = {ref: min(abs(t - when) for t, v in pts if v == 0)
+                    for ref, pts in ev["health"].items() if any(v == 0 for _t, v in pts)}
+            near = {ref: gap for ref, gap in near.items() if gap <= KILL_MATCH_TOLERANCE}
+            for ref, gap in near.items():
+                # the closest zero is worth a little more, so a lone round still resolves a near tie
+                votes[(ref, victim)] += (1 + 0.1 * (KILL_MATCH_TOLERANCE - gap)) / len(near)
     out: dict[int, str] = {}
-    for victim, when in feed:
-        if victim is None or when is None:
-            continue
-        near = sorted((abs(t - when), t, ref) for t, ref in zeros
-                      if ref not in out and abs(t - when) <= KILL_MATCH_TOLERANCE)
-        if near:
-            out[near[0][2]] = str(victim)
+    used: set[str] = set()
+    for (ref, victim), _n in votes.most_common():
+        if ref not in out and victim not in used:
+            out[ref] = victim
+            used.add(victim)
     return out
 
 
-def attribute(data: bytes, dissect: dict) -> dict:
-    """Per-player damage dealt and damage per shot, plus how much could not be attributed.
+def _drops(points: list[tuple[int, int]], died: Optional[int]) -> list[tuple[int, int, int]]:
+    """[(second, health lost, health left)], plus the last hit when the replay never wrote it."""
+    out = [(t, a - b, b) for (_t, a), (t, b) in zip(points, points[1:]) if a - b >= _health.MIN_DAMAGE]
+    if died is not None and points and points[-1][1] > 0 and points[-1][0] <= died + KILL_MATCH_TOLERANCE \
+            and not any(v == 0 and abs(t - died) <= KILL_MATCH_TOLERANCE for t, v in points):
+        out.append((died, points[-1][1], 0))
+    return out
 
-    {"players": {username: {"damage", "shots", "damage_per_shot", "hits",
-                            "weapons": {weapon eid: {"damage", "shots", "hits"}}}},
-     "damage_total", "damage_attributed", "shots_total",
-     "checked", "correct"}   -- the last two are the self-check against the kill feed's killers.
-    """
-    clock, ticks = late_clock(data)
-    users = [p.get("username") for p in (dissect.get("players") or []) if p.get("username")]
-    team = {p["username"]: p.get("teamIndex") for p in (dissect.get("players") or [])
-            if p.get("username") and p.get("teamIndex") is not None}
-    full = _bursts(data, users, clock)
-    bursts = [(t, who, n) for t, who, n, _e in full]
-    times = [t for t, _w, _n in bursts]
-    health = _health.round_health(data)
-    victims = _victim_entities(data, dissect, clock)
+
+def attribute_evidence(ev: dict, slots: Optional[dict[int, str]] = None) -> dict:
+    """attribute() on a round_evidence record. `slots`: the match's name_slots; without it, this round's own."""
+    if slots is None:
+        slots = name_slots([ev])
+    team, full = ev["team"], ev["bursts"]
+    times = [b[0] for b in full]
+    death = {victim: (when, killer) for when, killer, victim in ev["feed"]}
 
     def _blank() -> dict:
-        return {"damage": 0, "shots": 0, "hits": 0, "weapons": {}}
+        return {"damage": 0, "other_damage": 0, "shots": 0, "hits": 0, "weapons": {}}
 
-    per: dict[str, dict] = {u: _blank() for u in users}
+    per: dict[str, dict] = {u: _blank() for u in ev["users"]}
     for _t, who, n, eid in full:
         row = per.setdefault(who, _blank())
         row["shots"] += n
         w = row["weapons"].setdefault(eid, {"damage": 0, "shots": 0, "hits": 0})
         w["shots"] += n
 
-    damage_total = damage_attributed = 0
-    for ref, s in health.items():
-        victim = victims.get(ref)
-        vteam = team.get(victim) if victim else None
-        pts = s["points"]
-        for (_oa, a), (ob, b) in zip(pts, pts[1:]):
-            if b >= a or a - b < _health.MIN_DAMAGE:
-                continue
-            drop = a - b
-            damage_total += drop
-            t = clock(ob)
+    def _enemy(who: str, victim: Optional[str]) -> bool:
+        return who != victim and (team.get(victim) is None or team.get(who) != team.get(victim))
+
+    total = attributed = checked = correct = 0
+    for ref, pts in ev["health"].items():
+        victim = slots.get(ref)
+        died, killer = death.get(victim, (None, None)) if victim else (None, None)
+        for t, drop, left in _drops(pts, died):
+            total += drop
             lo = bisect.bisect_left(times, t - WINDOW_BEFORE)
             hi = bisect.bisect_right(times, t + WINDOW_AFTER)
             cand: collections.Counter = collections.Counter()
             guns: collections.Counter = collections.Counter()
             for _tt, who, n, eid in full[lo:hi]:
-                if vteam is not None and team.get(who) == vteam:
-                    continue                       # a victim's own side did not shoot them
-                if who == victim:
-                    continue
-                cand[who] += n
-                guns[(who, eid)] += n
-            if not cand:
+                if _enemy(who, victim):
+                    cand[who] += n
+                    guns[(who, eid)] += n
+            voted = cand.most_common(1)[0][0] if cand else None
+            fatal = died is not None and left == 0 and abs(t - died) <= KILL_MATCH_TOLERANCE
+            if fatal and voted is not None:
+                checked += 1
+                correct += voted == killer
+            if fatal:
+                who = killer if _enemy(killer, victim) else None     # a team kill or a fall is nobody's
+            else:
+                who = voted
+            if who is None:
                 continue
-            who = cand.most_common(1)[0][0]
-            per[who]["damage"] += drop
-            per[who]["hits"] += 1
+            row = per.setdefault(who, _blank())
+            attributed += drop
+            own = [k for k in guns if k[0] == who]
+            if fatal and not own:
+                for _tt, shooter, n, eid in full[bisect.bisect_left(times, t - KILLER_WINDOW):lo]:
+                    if shooter == who:
+                        guns[(who, eid)] += n
+                own = [k for k in guns if k[0] == who]
+            if not own:
+                row["other_damage"] += drop
+                continue
+            row["damage"] += drop
+            row["hits"] += 1
             # the shooter's gun that fired most in the window takes the hit
-            eid = max((k for k in guns if k[0] == who), key=lambda k: guns[k])[1]
-            w = per[who]["weapons"][eid]
+            w = row["weapons"][max(own, key=lambda k: guns[k])[1]]
             w["damage"] += drop
             w["hits"] += 1
-            damage_attributed += drop
-
-    # self-check: does the rule pick the killer the feed names?
-    checked = correct = 0
-    feed = {str(m.get("target")): str(m.get("username"))
-            for m in (dissect.get("matchFeedback") or [])
-            if ((m.get("type") or {}) or {}).get("name") == "Kill"}
-    for ref, victim in victims.items():
-        s = health.get(ref)
-        if not s or s["died_at"] is None or victim not in feed:
-            continue
-        t = clock(s["died_at"])
-        lo = bisect.bisect_left(times, t - WINDOW_BEFORE)
-        hi = bisect.bisect_right(times, t + WINDOW_AFTER)
-        vteam = team.get(victim)
-        cand: collections.Counter = collections.Counter()
-        for _tt, who, n in bursts[lo:hi]:
-            if vteam is not None and team.get(who) == vteam:
-                continue
-            cand[who] += n
-        if cand:
-            checked += 1
-            if cand.most_common(1)[0][0] == feed[victim]:
-                correct += 1
 
     for row in per.values():
         row["damage_per_shot"] = round(row["damage"] / row["shots"], 2) if row["shots"] else None
-    return {"players": per, "damage_total": damage_total,
-            "damage_attributed": damage_attributed,
+    return {"players": per, "damage_total": total, "damage_attributed": attributed,
             "shots_total": sum(r["shots"] for r in per.values()),
-            "clock_ticks": ticks, "victims_identified": len(victims),
+            "clock_ticks": ev["clock_ticks"],
+            "victims_identified": sum(1 for _w, _k, v in ev["feed"] if v in set(slots.values())),
             "checked": checked, "correct": correct}
+
+
+def attribute(data: bytes, dissect: dict, slots: Optional[dict[int, str]] = None) -> dict:
+    """Per-player damage dealt and damage per shot, plus how much could not be attributed.
+
+    {"players": {username: {"damage", "other_damage", "shots", "damage_per_shot", "hits",
+                            "weapons": {weapon eid: {"damage", "shots", "hits"}}}},
+     "damage_total", "damage_attributed", "shots_total",
+     "checked", "correct"}   -- the last two grade rule 2 against the kill feed's killers.
+    """
+    return attribute_evidence(round_evidence(data, dissect), slots)

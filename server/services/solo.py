@@ -328,17 +328,20 @@ def _operator_names(game_ids: set) -> dict:
 
 
 def _op(p: dict, catalog: dict) -> str:
-    """The operator this player had: the team catalog's name for the replay's operator ID, else r6-dissect's
-    name. roleName comes last: on 2026-10-13's replays it named the wrong operator for Hector in 4 of 16 rounds
-    (Sens / Rauora / Brava / Nomad for Lion, Lion, Lion and Nøkk)."""
+    """The operator this player locked in: the replay's roleName, else the catalog's name for the operator ID,
+    else r6-dissect's name. The ID and r6-dissect's name are the pick BEFORE an attacker's swap in prep. This
+    used to trust them over roleName, so swapped rounds showed the wrong operator (checked 2026-12-15 against
+    the stats.cc overlay: roleName right 106 of 106 times, and the guns carried agree on older replays)."""
+    from database.game_catalog import fold
+    from integration.weapons import operator_of
+    role = operator_of({"roleName": p.get("role_name") or ""})
+    if role:
+        return next((n for n in catalog.values() if fold(n) == fold(role)), role)   # "Nøkk", not "Nokk"
     gid = p.get("operator_game_id")
     if gid in catalog:
         return catalog[gid]
     name = p.get("operator") or ""
-    if name and not name.startswith("Operator("):
-        return _display(name)
-    role = (p.get("role_name") or "").strip()
-    return " ".join(w.capitalize() for w in role.split()) if role else ""
+    return _display(name) if name and not name.startswith("Operator(") else ""
 
 
 def _at(pts: list, t: float):

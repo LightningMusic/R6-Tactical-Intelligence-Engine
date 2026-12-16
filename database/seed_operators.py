@@ -472,7 +472,7 @@ MAP_GAME_IDS: dict[int, str] = {
     199824623654: "Theme Park", 430788891316: "Theme Park",
     53627213396: "Tower",
     88107330328: "Villa", 409325881472: "Villa",
-    1767965020: "Yacht",
+    1767965020: "Yacht", 408127340483: "Yacht",   # second: 2026-12-15, named by the stats.cc overlay
 }
 
 MAPS = [

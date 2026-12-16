@@ -15,6 +15,10 @@ from models.round import Round
 # Suppress CMD windows on Windows
 _CREATE_NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
 
+# Mode IDs r6-dissect has no name for yet. 400321939999: quick match on Yacht, 2026-12-15; the stats.cc
+# overlay saved that match as Hostage.
+GAME_MODES = {"GameMode(400321939999)": "Hostage"}
+
 MAX_RETRIES     = 5
 RETRY_DELAY     = 2.0
 DISSECT_TIMEOUT = 90
@@ -70,6 +74,7 @@ class RecImporter:
 
         round_timestamps: list[str] = []
         timeline_rounds: list[dict] = []
+        fire_rounds: list[tuple[dict, dict]] = []      # (fire record, damage evidence), for the whole-match pass
 
         # r6-dissect is a separate process per file, so the files are parsed
         # in parallel; results are still handled in round order below.
@@ -96,6 +101,12 @@ class RecImporter:
                 # Separate from positions on purpose: the ammo stream reads on rounds whose movement
                 # stream doesn't, so a failed positions decode must not cost us the shot data too.
                 self._attach_shots(rec_file, raw, round_obj, body)
+                if body is not None and getattr(round_obj, "shots", None):
+                    try:
+                        from integration.damage import round_evidence
+                        fire_rounds.append((round_obj.shots, round_evidence(body, raw)))
+                    except Exception as dmg_err:                     # noqa: BLE001 - optional enrichment
+                        self._log(f"  (damage evidence unavailable for {rec_file.name}: {dmg_err})")
                 try:
                     timeline_rounds.append(self.timeline_round(raw, round_obj.round_number))
                 except Exception as tl_err:
@@ -177,6 +188,12 @@ class RecImporter:
                 import traceback
                 self._log(f"    {traceback.format_exc()}")
                 failed_files.append(rec_file.name)
+
+        try:
+            from integration.fire_enrich import refine_match
+            refine_match(fire_rounds)
+        except Exception as dmg_err:                                 # noqa: BLE001 - keeps the per-round numbers
+            self._log(f"  (match-wide damage pass failed: {dmg_err})")
 
         if not parsed_rounds:
             msg = (
@@ -695,11 +712,19 @@ class RecImporter:
     @staticmethod
     def _extract_operator_name(player: dict) -> str:
         """
-        r6-dissect's name for the operator -- "Operator(<id>)" when its
-        built-in table doesn't know it yet. That placeholder is fine here:
-        database/game_catalog.py resolves operators by game ID (and by the
-        game's own roleName), not by this string.
+        The operator the player locked in. The replay's roleName says so; r6-dissect's
+        own `operator` field is the pick BEFORE an attacker's swap in prep (checked
+        2026-12-15 against the stats.cc overlay: roleName right 106 of 106 times, the
+        other field 100). The gadget, wall and plant readers name things by this string.
+
+        Without a roleName it is r6-dissect's name -- "Operator(<id>)" when its built-in
+        table doesn't know it yet, which database/game_catalog.py resolves by game ID.
         """
+        if str(player.get("roleName") or "").strip():
+            from integration.weapons import operator_of
+            locked = operator_of(player)
+            if locked:
+                return locked
         op_data = player.get("operator")
         if isinstance(op_data, dict):
             name = op_data.get("name") or op_data.get("operatorName") or ""
@@ -875,6 +900,7 @@ class RecImporter:
         except Exception as ev_err:
             print(f"[RecImporter] Event parse warning: {ev_err}")
 
+        mode = str((data.get("gamemode") or {}).get("name") or "").strip()
         map_data = data.get("map", {}) or {}
         try:
             map_game_id: Optional[int] = int(map_data.get("id") or 0) or None
@@ -904,7 +930,7 @@ class RecImporter:
             "map_name":         dissect_map_name,
             "map_game_id":      map_game_id,
             "dissect_map_name": dissect_map_name,
-            "game_mode":        str((data.get("gamemode") or {}).get("name") or "").strip() or None,
+            "game_mode":        GAME_MODES.get(mode, mode) or None,
             "match_type":       data.get("matchType") if isinstance(data.get("matchType"), dict) else None,
             "score_us":         score_us,
             "score_them":       score_them,

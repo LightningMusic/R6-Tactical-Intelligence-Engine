@@ -128,7 +128,8 @@ def main() -> int:
 
     from analysis.match_builder import save_round_shots
     from analysis.match_identity import Index
-    from integration.fire_enrich import round_fire
+    from integration.damage import round_evidence
+    from integration.fire_enrich import refine_match, round_fire
     from integration.replay_utility import read_rec
 
     be_polite()
@@ -165,6 +166,7 @@ def main() -> int:
             continue
         joined += 1
         here = 0
+        fire: list[tuple[int, dict, dict]] = []
         for rec, raw in raws:
             rounds_seen += 1
             rn = raw.get("roundNumber")
@@ -176,13 +178,17 @@ def main() -> int:
                 no_round += 1
                 continue
             try:
-                shots = round_fire(read_rec(rec), raw)
+                data = read_rec(rec)
+                shots = round_fire(data, raw)
+                evidence = round_evidence(data, raw) if shots.get("total_shots") else None
             except Exception as e:                                     # noqa: BLE001
                 failed += 1
                 print(f"  {rec.name}: decode failed: {type(e).__name__}: {e}")
                 continue
-            if not shots.get("total_shots"):
-                continue
+            if evidence is not None:
+                fire.append((stored, shots, evidence))
+        refine_match([(shots, evidence) for _n, shots, evidence in fire])
+        for stored, shots, _evidence in fire:
             if not args.dry_run:
                 save_round_shots(db, match_id, stored, shots)
             written += 1

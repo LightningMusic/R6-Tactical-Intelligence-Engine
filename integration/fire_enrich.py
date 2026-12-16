@@ -24,7 +24,9 @@ log = logging.getLogger(__name__)
 # Recorded on the round so a stored record says which decoder wrote it.
 # 2: shots counted without the reserve-pool readings (shots.without_reserve) + caught reloading.
 # 3: shot direction -- toward an enemy or not (integration/shot_geometry.py).
-ENRICH_VERSION = 3
+# 4: damage credited with the whole match's health entities named, the feed's killer for the last hit, and
+#    damage with no shot behind it kept apart as other_damage (integration/damage.py).
+ENRICH_VERSION = 4
 
 
 def recorder_of(raw: dict) -> Optional[str]:
@@ -53,12 +55,49 @@ def round_fire(data: bytes, raw: dict, usernames: Optional[list[str]] = None,
     return enrich(shots, data, raw, positions=positions)
 
 
+def apply_damage(shots: dict, dmg: dict) -> None:
+    """Writes one round's damage.attribute result onto its fire record, replacing any earlier one."""
+    players = shots.get("players") or {}
+    for user, row in (dmg.get("players") or {}).items():
+        p = players.get(user)
+        if p is None:
+            continue
+        if row.get("other_damage"):
+            p["other_damage"] = row["other_damage"]
+        else:
+            p.pop("other_damage", None)
+        if not row.get("shots"):
+            continue
+        p.update(damage=row["damage"], hits=row["hits"], damage_shots=row["shots"],
+                 damage_per_shot=row.get("damage_per_shot"))
+        by_eid = row.get("weapons") or {}
+        for w in p.get("weapons") or []:
+            wd = by_eid.get(w.get("eid"))
+            if wd and wd.get("shots"):
+                w.update(damage=wd["damage"], hits=wd["hits"], damage_shots=wd["shots"])
+    shots["damage"] = {k: dmg.get(k) for k in
+                       ("damage_total", "damage_attributed", "shots_total",
+                        "victims_identified", "checked", "correct")}
+
+
+def refine_match(rounds: list[tuple[dict, dict]]) -> None:
+    """Re-credits a match's damage once every round is read: [(fire record, damage.round_evidence)].
+
+    A player keeps one health entity all match, so a death in any round names them in all of them. One
+    round read alone (what enrich does) cannot name anybody who survived it."""
+    from integration.damage import attribute_evidence, name_slots
+    slots = name_slots([ev for _s, ev in rounds])
+    for shots, ev in rounds:
+        if shots.get("players"):
+            apply_damage(shots, attribute_evidence(ev, slots))
+
+
 def enrich(shots: dict, data: bytes, raw: dict, positions: Optional[dict] = None) -> dict:
     """Adds gun identity and damage to a player_fire record, in place, and returns it.
 
     Per player: "operator", "damage", "hits", "damage_shots" (the shot count the damage figure is
     measured over -- the attribution's own, so the ratio never mixes two counts) and
-    "damage_per_shot". Per weapon row: "name", "slot", "magazine", "loaded", "reserve" and, where
+    "damage_per_shot"; "other_damage" for damage with no shot behind it. Per weapon row: "name", "slot", "magazine", "loaded", "reserve" and, where
     damage was attributed, "damage" / "hits" / "damage_shots". For a player the feed shows dying:
     "died_at" and "caught_reloading" (integration/reload_timing.py). Where movement decodes:
     "shots_toward_enemy" / "shots_away" per player and per weapon row (integration/shot_geometry.py).
@@ -87,21 +126,7 @@ def enrich(shots: dict, data: bytes, raw: dict, positions: Optional[dict] = None
 
     try:
         from integration.damage import attribute
-        dmg = attribute(data, raw)
-        for user, row in (dmg.get("players") or {}).items():
-            p = players.get(user)
-            if p is None or not row.get("shots"):
-                continue
-            p.update(damage=row["damage"], hits=row["hits"], damage_shots=row["shots"],
-                     damage_per_shot=row.get("damage_per_shot"))
-            by_eid = row.get("weapons") or {}
-            for w in p.get("weapons") or []:
-                wd = by_eid.get(w.get("eid"))
-                if wd and wd.get("shots"):
-                    w.update(damage=wd["damage"], hits=wd["hits"], damage_shots=wd["shots"])
-        shots["damage"] = {k: dmg.get(k) for k in
-                           ("damage_total", "damage_attributed", "shots_total",
-                            "victims_identified", "checked", "correct")}
+        apply_damage(shots, attribute(data, raw))
     except Exception as e:                                       # noqa: BLE001 - enrichment only
         log.warning("damage attribution failed: %s", e)
 

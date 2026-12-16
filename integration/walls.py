@@ -258,8 +258,12 @@ SKEW_S = 3.0                         # the event stream's and the movement strea
 
 
 def _operator(p: dict) -> Optional[str]:
+    """Who they were playing, after any swap in prep (weapons.operator_of)."""
     op = p.get("operator")
-    return op.get("name") if isinstance(op, dict) else op
+    if op is not None and not isinstance(op, dict) and not p.get("roleName"):
+        return op
+    from integration.weapons import operator_of
+    return operator_of(p)
 
 
 def placed_charges(data: bytes, dissect: dict, tk: list[int]) -> list[dict[str, Any]]:

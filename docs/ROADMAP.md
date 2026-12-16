@@ -38,7 +38,7 @@ Notes:
 - Still to do before this is live: merge to main, then rebuild the stick and the server. Saved debriefs keep
   their old text until they are regenerated.
 
-## [ ] Step 2. Verify against the stats.cc overlay
+## [~] Step 2. Verify against the stats.cc overlay
 
 Covers: kills, damage and who killed who, compared with what the stats.cc overlay saved, on 3 or 4 of
 Elijah's matches.
@@ -50,6 +50,24 @@ Notes:
 - 2026-12-15: needs Elijah to play real matches with the overlay on and keep the replays. The overlay's saved
   file holds one match so far, against AI, with no replay. Only read the file stats.cc saves
   (`%APPDATA%\stats.cc\siege.db`); never copy how it hooks into the game (ban risk).
+- 2026-12-15 (later): 2 real matches compared, Yacht (quick match, hostage, 5 rounds) and Villa (ranked, 6
+  rounds). 1 or 2 more to go. Copies are in `D:\R6_Archive\replays\2026-12-15_statscc_check`. The overlay also
+  saves one file per match in `%APPDATA%\stats.cc\matches`, and that holds more than siege.db, which missed the
+  quick match.
+  - Who killed who: 78 of 78 kills agree on killer, victim and time.
+  - Kill totals: 2 of those 78 are credited to a different player on the overlay's scoreboard. It counts the kill
+    for whoever downed the player, the replay's feed for whoever finished them. Explained, not changed.
+  - Headshots: 76 of 78 kills agree; the overlay marks 2 more as headshots. Not explained yet.
+  - Operators: the replay's roleName agrees 106 of 106 times. The other field, the pick before a swap in prep,
+    agrees 100 times. Main stats already used roleName; gadget, wall and plant labels and the solo page did
+    not. Fixed.
+  - Damage: 26% was credited to the wrong player or missed; now about 10%. Fixed in `integration/damage.py`.
+    Single rounds can still be off when two people shoot the same target. Stored matches keep the old numbers
+    until they are re-read (`scripts/backfill_fire.py`).
+  - The overlay counts 20 more damage a kill than we do, because it includes the health a downed player has.
+  - Yacht's new map ID and the quick match hostage mode were unknown to us. Added.
+- The player report from 2026-12-14 (damage and hits per gun) was built on the old damage numbers, so re-run it
+  after the re-read.
 
 ## [ ] Step 3. Replace TPS with a real rating
 
@@ -89,6 +107,8 @@ Covers: first check whether replays record bans and map veto. If they do, add th
 scouting.
 
 Notes:
+- 2026-12-15: the stats.cc overlay saves operator bans by round, so its files can check whatever we find in the
+  replays.
 
 ## [ ] Step 7. Build on what only we have
 
