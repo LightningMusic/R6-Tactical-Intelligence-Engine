@@ -74,6 +74,7 @@ class RecImporter:
 
         round_timestamps: list[str] = []
         timeline_rounds: list[dict] = []
+        recorder: dict = {}
         fire_rounds: list[tuple[dict, dict]] = []      # (fire record, damage evidence), for the whole-match pass
 
         # r6-dissect is a separate process per file, so the files are parsed
@@ -93,6 +94,7 @@ class RecImporter:
             try:
                 round_obj, meta = self._parse_round(raw)
                 parsed_rounds.append(round_obj)
+                recorder = recorder or self.find_recorder(raw) or {}
                 # Decompress the replay body ONCE and share it: gadgets/plants and positions/walls/drones
                 # all read the same zstd stream, so without this a single round is decompressed twice.
                 body = self._read_rec_body(rec_file)
@@ -232,6 +234,8 @@ class RecImporter:
             rounds=parsed_rounds,
             error_message=msg,
             played_at=played_at,
+            recorder_profile=recorder.get("profileID"),
+            recorder_name=recorder.get("username"),
             round_timestamps=round_timestamps,
             timeline_rounds=timeline_rounds,
         )

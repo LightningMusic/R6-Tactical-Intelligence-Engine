@@ -76,3 +76,9 @@ debriefs/
 # interrupted attempt abandoned a tmp_obj_* in .git/objects/. 658 of them
 # accumulated on 10-11 Dec and took C: to 1.57 GB free.
 data/ollama_models/
+
+# Hector's SensBridge (2026-12-16). It is his unpublished, all-rights-reserved code and this repo is public: the copy
+# lives here and in D:\R6_Archive\sensbridge_2026-12-16, and is never committed. See integration/sensitivity.py.
+third_party/
+# SensBridge's own saved profiles, kept on the stick.
+data/sensbridge.json

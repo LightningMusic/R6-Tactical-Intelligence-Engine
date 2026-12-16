@@ -118,6 +118,13 @@ datas = [
     (str(PROJECT_ROOT / "integration" / "bin" / "r6-dissect.exe"), "integration/bin"),
 ] + certifi_datas + whisper_datas + resemblyzer_datas
 
+# Hector's SensBridge: not in git, so only bundled when this checkout has it (integration/sensitivity.py).
+sensbridge = PROJECT_ROOT / "third_party" / "sensbridge" / "SensBridge" / "sensbridge.py"
+if sensbridge.exists():
+    datas.append((str(sensbridge), "third_party/sensbridge"))
+else:
+    print("[spec] WARNING: SensBridge not found -- the Sensitivity tab can't convert or open it")
+
 # Add icons if they exist
 icons_dir = PROJECT_ROOT / "resources" / "icons"
 if icons_dir.exists():
@@ -129,6 +136,8 @@ hiddenimports = [
     "PySide6.QtGui",
     "PySide6.QtWidgets",
     "sqlite3",
+    # Loaded by SensBridge, which ships as a plain file PyInstaller can't see into.
+    "http.server", "hmac", "ipaddress", "secrets", "ssl", "webbrowser", "winreg",
     "psutil",
     "obswebsocket",
     "obswebsocket.requests",

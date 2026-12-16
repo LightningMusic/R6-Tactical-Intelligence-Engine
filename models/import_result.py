@@ -40,6 +40,10 @@ class ImportResult:
     # When the match was actually played (UTC ISO string from the replay
     # header), rather than when it happened to be imported.
     played_at: Optional[str] = None
+    # Whose replay it is: Ubisoft account id and name. Siege keeps that account's settings under the same id
+    # (integration/sensitivity.py).
+    recorder_profile: Optional[str] = None
+    recorder_name: Optional[str] = None
     # Every parsed round's replay timestamp, so the audio clip window can be
     # worked out without running r6-dissect over the files a second time.
     round_timestamps: list[str] = field(default_factory=list)

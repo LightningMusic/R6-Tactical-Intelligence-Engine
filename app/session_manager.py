@@ -818,6 +818,11 @@ class SessionManager:
             recording_path=str(self.recording_path) if self.recording_path else None,
             log=log,
         )
+        try:
+            from integration.sensitivity import stamp_matches
+            stamp_matches(repo.db, results, log)
+        except Exception as e:                                       # noqa: BLE001 - never costs the import
+            log(f"  (sensitivity not saved: {e})")
 
     def _save_raw_player_stats(
         self,
