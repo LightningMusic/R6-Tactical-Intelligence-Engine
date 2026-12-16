@@ -15,7 +15,7 @@ def _round(number, outcome, kills, our_n=5, their_n=5):
 
 def _k(t, victim_ours):
     return {"t": t, "victim_ours": victim_ours, "killer_ours": not victim_ours,
-            "victim": "v", "killer": "k"}
+            "victim": f"v{t}", "killer": "k"}      # nobody dies twice in a round
 
 
 def test_man_advantage_tracks_states_and_conversion():
@@ -39,18 +39,18 @@ def test_man_advantage_recovery_counts_down_rounds():
     assert (4, 5) in {(m["our"], m["their"]) for m in ma["matchups"]}
 
 
-def test_man_advantage_skips_solo_and_unattributed():
-    # solo/unlinked game: only 1 "ours" -> not a real 5v5, skip
+def test_man_advantage_counts_rounds_whoever_is_linked():
+    # only one linked player, but the replay says whose death it was: still a real 5v5
     solo = NS(rounds=[_round(1, "loss", None, our_n=1, their_n=9)])
-    events = {1: {"kills": [_k(10, False)]}}
-    assert man_advantage(solo, events)["analyzed_rounds"] == 0
+    assert man_advantage(solo, {1: {"kills": [_k(10, False)]}})["man_up"]["rounds"] == 1
 
-    # kills with no attribution (older import, no victim_ours and no ours set) -> skip the round
+
+def test_man_advantage_skips_unattributed():
+    # kills nobody can place on a side (older import, no stamps, no positions, no known teammate)
     kills = [{"t": 1, "victim_ours": None, "victim": "x", "killer": "y"},
-             {"t": 2, "victim_ours": None, "victim": "x", "killer": "y"}]
+             {"t": 2, "victim_ours": None, "victim": "y", "killer": "z"}]
     unattr = NS(rounds=[_round(1, "win", None)])
     assert man_advantage(unattr, {1: {"kills": kills}})["analyzed_rounds"] == 0
-
 
 def test_man_advantage_lines_render_or_stay_empty():
     assert man_advantage_lines({"analyzed_rounds": 1}) == []   # too few rounds

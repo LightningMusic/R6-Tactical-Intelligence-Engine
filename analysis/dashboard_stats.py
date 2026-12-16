@@ -469,8 +469,8 @@ def _players(decided: list, team_ids: set[int], roster: list[tuple[int, str]],
     for m, res, _ in decided:
         if not m.rounds:
             continue
-        engine = MetricsEngine(m)
         ev = (events_by_match or {}).get(m.match_id)
+        engine = MetricsEngine(m, events=ev, aliases=name_aliases)
         summary = engine.player_summary(ev, name_aliases)
         tps = engine.tactical_performance_score()
         for pid, d in summary.items():

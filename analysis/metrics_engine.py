@@ -4,9 +4,37 @@ import statistics
 from models.match import Match
 
 
+def plants_by_player(events: Optional[dict]) -> Dict[str, bool]:
+    """{player (lowercase, as the replay spells it): finished the plant?} for everyone who tried to plant in
+    this round, from the replay's own plant countdowns."""
+    out: Dict[str, bool] = {}
+    for a in (events or {}).get("objective_attempts") or []:
+        who = str(a.get("username") or "").strip().lower()
+        if a.get("kind") == "plant" and who:
+            out[who] = out.get(who, False) or bool(a.get("completed"))
+    return out
+
+
 class MetricsEngine:
-    def __init__(self, match: Match):
+    def __init__(self, match: Match, events: Optional[dict] = None, positions: Optional[dict] = None,
+                 ours: Optional[set] = None, aliases: Optional[dict] = None):
+        """`events` {round number: stored round events} and `positions` {round number: positions record} are
+        what the replay decoded; `ours` is who is known to be on our team; `aliases` {shown name: {replay
+        names}}. Without them, the metrics that need them return None instead of a guess."""
         self.match = match
+        self.events = events or {}
+        self.positions = positions or {}
+        self.ours = ours
+        self.aliases = aliases or {}
+
+    @classmethod
+    def for_stored_match(cls, repo, match: Match, ours: Optional[set] = None) -> "MetricsEngine":
+        """The engine with everything the database holds for this match."""
+        from analysis.dashboard_stats import load_events_by_match, team_name_aliases
+        from analysis.match_builder import load_round_positions
+        mid = match.match_id
+        return cls(match, load_events_by_match(repo, [mid]).get(mid), load_round_positions(repo.db, mid),
+                   ours, team_name_aliases(repo))
 
     # ============================================================
     # INTERNAL HELPERS (SCALABILITY CORE)
@@ -62,7 +90,9 @@ class MetricsEngine:
         player_derived[username]["traded"] from the kill feed. `name_aliases` {canonical_lower: {raw_lower}}
         bridges a linked player's display name to the raw usernames the feed uses. Without events, KOST is
         the reliable K/O/S core."""
-        name_aliases = name_aliases or {}
+        events = events or self.events
+        name_aliases = name_aliases or self.aliases
+        plants = {rn: plants_by_player(e) for rn, e in events.items()}
         summary: Dict[int, dict] = {}
 
         for round_obj, stats in self._all_player_stats():
@@ -96,8 +126,13 @@ class MetricsEngine:
             data["assists"] += stats.assists
             data["engagements_taken"] += stats.engagements_taken
             data["engagements_won"] += stats.engagements_won
-            data["plants_attempted"] += int(stats.plant_attempted)
-            data["plants_successful"] += int(stats.plant_successful)
+            nm = str(stats.player.name).strip().lower()
+            keys = {nm} | set(name_aliases.get(nm) or ())   # the replay uses raw usernames, not the display name
+            # Matches imported before 2026-12-15 saved every plant as "no"; the round's events know better.
+            tries = [plants.get(round_obj.round_number, {}).get(k) for k in keys]
+            planted = bool(stats.plant_successful) or any(x is True for x in tries)
+            data["plants_attempted"] += int(planted or bool(stats.plant_attempted) or any(x is not None for x in tries))
+            data["plants_successful"] += int(planted)
             data["rounds_played"] += 1
 
             # NEW
@@ -110,10 +145,8 @@ class MetricsEngine:
             traded = False
             if events and stats.deaths > 0:
                 pd = (events.get(round_obj.round_number, {}) or {}).get("player_derived") or {}
-                nm = str(stats.player.name).strip().lower()
-                keys = {nm} | set(name_aliases.get(nm) or ())   # feed uses raw usernames, not the display name
                 traded = any(bool((pd.get(k) or {}).get("traded")) for k in keys)
-            if stats.kills > 0 or stats.plant_successful or stats.deaths == 0 or traded:
+            if stats.kills > 0 or planted or stats.deaths == 0 or traded:
                 data["kost_rounds"] += 1
 
             data["ability_used"] += stats.ability_used
@@ -159,105 +192,45 @@ class MetricsEngine:
 
     # ============================================================
     # TEAM RESOURCE METRICS
+    # None means "not measured", never "none used".
     # ============================================================
 
-    def drone_efficiency(self) -> float:
-        rounds = [
-            r for r in self.match.rounds
-            if r.side == "attack" and r.resources is not None
-        ]
-        if not rounds:
-            return 0.0
+    def _usage(self, rows: list) -> Optional[float]:
+        from analysis.team_usage import total
+        return total(rows)
 
-        total_start = 0
-        total_lost  = 0
-        has_data    = False
+    def drone_use_rate(self) -> Optional[float]:
+        """Share of our drones sent out on attack (analysis/team_usage.py)."""
+        from analysis.team_usage import drones_used
+        return self._usage([drones_used(r, self.positions.get(r.round_number), self.aliases)
+                            for r in self.match.rounds])
 
-        for r in rounds:
-            res = r.resources
-            if res:
-                total_start += res.team_drones_start
-                total_lost  += res.team_drones_lost
-                if res.team_drones_lost > 0:
-                    has_data = True
-
-        # If no drone loss was ever recorded, we have no real data
-        # (imported rounds default to 0 lost — don't report as 100% efficient)
-        if not has_data:
-            return 0.0
-
-        return 1.0 - self._safe_div(total_lost, total_start)
-
-
-    def reinforcement_usage_rate(self) -> float:
-        rounds = [
-            r for r in self.match.rounds
-            if r.side == "defense" and r.resources is not None
-        ]
-        if not rounds:
-            return 0.0
-
-        total_start = 0
-        total_used  = 0
-        has_data    = False
-
-        for r in rounds:
-            res = r.resources
-            if res:
-                total_start += res.team_reinforcements_start
-                total_used  += res.team_reinforcements_used
-                if res.team_reinforcements_used > 0:
-                    has_data = True
-
-        if not has_data:
-            return 0.0
-
-        return self._safe_div(total_used, total_start)
-
-    # ============================================================
-    # ADVANTAGE / CONVERSION
-    # ============================================================
-
-    def man_advantage_conversion(self) -> float:
-        advantage = 0
-        wins = 0
-
+    def reinforcement_usage_rate(self) -> Optional[float]:
+        """Share of our reinforcements put up on defense: from the replay's wall data, else the count saved
+        with the round. A saved 0 is skipped, because older imports wrote 0 for every round."""
+        from analysis.team_usage import Usage, reinforcements_used
+        rows = []
         for r in self.match.rounds:
-            kills = sum(p.kills for p in r.player_stats)
-            deaths = sum(p.deaths for p in r.player_stats)
-
-            if kills > deaths:
-                advantage += 1
-                if r.outcome == "win":
-                    wins += 1
-
-        return self._safe_div(wins, advantage)
+            u = reinforcements_used(r.side, self.positions.get(r.round_number))
+            if u is None and r.side == "defense" and r.resources and r.resources.team_reinforcements_used:
+                u = Usage(r.resources.team_reinforcements_used, r.resources.team_reinforcements_start)
+            rows.append(u)
+        return self._usage(rows)
 
     # ============================================================
-    # TRUE CLUTCH LOGIC (BEST POSSIBLE WITHOUT TIMELINE)
+    # ADVANTAGE / CLUTCH (walked from the kill feed)
     # ============================================================
 
-    def clutch_rate(self) -> float:
-        """
-        Heuristic clutch detection:
-        - Player gets >=2 kills
-        - Team total kills >=4 (indicates late-round scenario)
-        - Round is won
-        """
+    def man_advantage_conversion(self) -> Optional[float]:
+        """Rounds won out of the rounds where we got a numbers lead; None when we never did."""
+        from analysis.man_advantage import man_advantage
+        return man_advantage(self.match, self.events, self.ours, self.positions)["man_up"]["win_rate"]
 
-        attempts = 0
-        wins = 0
-
-        for r in self.match.rounds:
-            team_kills = sum(p.kills for p in r.player_stats)
-
-            for p in r.player_stats:
-                if p.kills >= 2 and team_kills >= 4:
-                    attempts += 1
-                    if r.outcome == "win":
-                        wins += 1
-
-        return self._safe_div(wins, attempts)
+    def clutch_rate(self) -> Optional[float]:
+        """Rounds won out of the rounds where one of ours was the last alive against at least one enemy;
+        None when that never happened."""
+        from analysis.man_advantage import clutches
+        return clutches(self.match, self.events, self.ours, self.positions)["win_rate"]
 
     # ============================================================
     # CONSISTENCY

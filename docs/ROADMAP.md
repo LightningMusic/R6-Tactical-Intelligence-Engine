@@ -13,18 +13,30 @@ Agreed 2026-12-15, from that day's check of the main code against the December 1
 
 ---
 
-## [ ] Step 1. Fix the wrong numbers
+## [~] Step 1. Fix the wrong numbers
 
 Covers:
-- [ ] Man-advantage conversion: shows about 5%, really about 71% (average per match).
-- [ ] Clutch rate: shows about 45%, really about 20% (average per match).
-- [ ] The importer saves every plant as "no".
-- [ ] Drone use and reinforcement use are never filled in.
-- [ ] The debrief's man-advantage section uses only 38 of 461 rounds.
+- [x] Man-advantage conversion: shows about 5%, really about 71% (average per match).
+- [x] Clutch rate: shows about 45%, really about 20% (average per match).
+- [x] The importer saves every plant as "no".
+- [x] Drone use and reinforcement use are never filled in.
+- [x] The debrief's man-advantage section uses only 38 of 461 rounds.
 
 **Done when:** all five are fixed, and each fix has a regression test against the December 12 backups.
 
 Notes:
+- 2026-12-15: fixed on branch `roadmap/step-1-fix-wrong-numbers`. Sides now come from the replay itself
+  (`analysis/round_sides.py`). Tests: `tests/test_headline_numbers.py` (made-up rounds) and
+  `tests/test_backups_2026_12_12.py` (the real backups; skips on any PC without them).
+- Results on the server backup: man-advantage 72% a match, clutches 21% a match (39 of 259), drone use 66%,
+  reinforcement use 67%, plants saved for the right player. The debrief section reads 429 of 463 rounds. The
+  other 34 can't be read: 21 are 2v2 or 3v3 customs, 6 are cut-off replays, 7 have no kills recorded or an
+  unclear line-up.
+- "Drone efficiency" is now "drones used": the replay shows drones sent out, not drones destroyed.
+- Found, not fixed: "engagement win rate" adds up all ten players, so it sits near 50% for every match. The
+  per-player version inside TPS is just kills / (kills + deaths). Both fit with step 3.
+- Still to do before this is live: merge to main, then rebuild the stick and the server. Saved debriefs keep
+  their old text until they are regenerated.
 
 ## [ ] Step 2. Verify against the stats.cc overlay
 

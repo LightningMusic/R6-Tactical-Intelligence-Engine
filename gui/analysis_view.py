@@ -587,6 +587,14 @@ class AnalysisView(QWidget):
             if match is None:
                 return
 
+            from analysis.dashboard_stats import load_events_by_match, team_name_aliases
+            from analysis.match_builder import load_round_positions
+            from analysis.metrics_engine import plants_by_player
+            from analysis.team_usage import drones_used, reinforcements_used
+            positions = load_round_positions(repo.db, match_id)
+            events    = load_events_by_match(repo, [match_id]).get(match_id, {})
+            aliases   = team_name_aliases(repo)
+
             for r in match.rounds:
                 # Round row
                 rr = self._inspector_rounds.rowCount()
@@ -603,11 +611,18 @@ class AnalysisView(QWidget):
 
                 # Resource summary
                 res_text = "—"
-                if r.resources:
-                    if r.side == "attack":
-                        res_text = f"Drones lost: {r.resources.team_drones_lost}/10"
-                    else:
+                pos = positions.get(r.round_number)
+                if r.side == "attack":
+                    used = drones_used(r, pos, aliases)
+                    if used:
+                        res_text = f"Drones used: {used.used}/{used.available}"
+                else:
+                    used = reinforcements_used(r.side, pos)
+                    if used:
+                        res_text = f"Reinf used: {used.used}/{used.available}"
+                    elif r.resources and r.resources.team_reinforcements_used:
                         res_text = f"Reinf used: {r.resources.team_reinforcements_used}/10"
+                plants = plants_by_player(events.get(r.round_number))
                 self._inspector_rounds.setItem(rr, 5, QTableWidgetItem(res_text))
 
                 # Player stat rows
@@ -627,6 +642,8 @@ class AnalysisView(QWidget):
                     self._inspector_stats.insertRow(sr)
 
                     gadget_name = ps.secondary_gadget.name if ps.secondary_gadget else "None"
+                    shown = ps.player.name.strip().lower()
+                    tries = [plants[n] for n in {shown} | set(aliases.get(shown) or ()) if n in plants]
 
                     values = [
                         str(r.round_number),
@@ -641,8 +658,8 @@ class AnalysisView(QWidget):
                         f"{ps.ability_used}/{ps.ability_start}",
                         gadget_name,
                         f"{ps.secondary_used}/{ps.secondary_start}",
-                        "✓" if ps.plant_attempted else "—",
-                        "✓" if ps.plant_successful else "—",
+                        "✓" if ps.plant_attempted or tries else "—",
+                        "✓" if ps.plant_successful or any(tries) else "—",
                     ]
                     for col, val in enumerate(values):
                         item = QTableWidgetItem(val)

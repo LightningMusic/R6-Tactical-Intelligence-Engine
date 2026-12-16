@@ -12,24 +12,30 @@ def db():
     c.executescript("""
         CREATE TABLE rounds (round_id INTEGER PRIMARY KEY, match_id INT, round_number INT);
         CREATE TABLE players (player_id INTEGER PRIMARY KEY, name TEXT);
-        CREATE TABLE player_round_stats (round_id INT, player_id INT, ability_start INT, ability_used INT);
+        CREATE TABLE player_round_stats (round_id INT, player_id INT, ability_start INT, ability_used INT,
+                                         plant_attempted INT DEFAULT 0, plant_successful INT DEFAULT 0);
+        CREATE TABLE round_resources (round_id INT, team_reinforcements_used INT);
+        INSERT INTO round_resources VALUES (1, 0), (2, 0), (9, 0);
         CREATE TABLE derived_metrics (match_id INT, metric_name TEXT, metric_value REAL, is_ai_generated INT, metric_text TEXT);
         INSERT INTO rounds VALUES (1, 22, 1), (2, 22, 2), (9, 99, 1);
         INSERT INTO players VALUES (1, 'RealName'), (2, 'Other');
-        INSERT INTO player_round_stats VALUES (1, 1, 2, 0), (1, 2, 2, 0), (2, 1, 2, 0), (9, 1, 2, 0);
+        INSERT INTO player_round_stats (round_id, player_id, ability_start, ability_used) VALUES (1, 1, 2, 0), (1, 2, 2, 0), (2, 1, 2, 0), (9, 1, 2, 0);
         INSERT INTO derived_metrics VALUES (22, 'round_1_events', 0, 0, '{"old": true}');
     """)
     return c
 
 
 def rounds():
-    ev = lambda **k: NS(to_dict=lambda: {"bomb_planted": True, **k})
+    ev = lambda **k: NS(to_dict=lambda: {"bomb_planted": True, **k}, objective_tracked=True, objective_attempts=[
+        {"kind": "plant", "username": "Other", "completed": False},
+        {"kind": "plant", "username": "REALNAME", "completed": True}])
     return [
         NS(round_number=1, raw_player_stats=[{"username": "RealName", "gadget_start": 3, "gadget_used": 2},
                                              {"username": "Other", "gadget_start": 0, "gadget_used": 0},
                                              {"username": "NotStored", "gadget_start": 1, "gadget_used": 1}],
            round_events=ev(our_role="attack")),
-        NS(round_number=2, raw_player_stats=[{"username": "RealName"}], round_events=None),       # replay unreadable
+        NS(round_number=2, raw_player_stats=[{"username": "RealName"}], round_events=None,        # kills unreadable
+           side="defense", positions={"walls": {"start": 10, "end": 3}}),
         NS(round_number=7, raw_player_stats=[{"username": "RealName", "gadget_start": 1, "gadget_used": 1}],
            round_events=ev()),                                                                          # a round we never stored
     ]
@@ -45,6 +51,15 @@ def test_measured_gadget_numbers_land_on_the_right_player_round():
     assert rows[(2, 1)] == (2, 0)                 # no measurement for that round: untouched
     assert rows[(9, 1)] == (2, 0)                 # another match: untouched
     assert done["stats"] == 2
+
+
+def test_a_reread_fills_in_plants_and_reinforcements():
+    c = db()
+    apply_round_updates(c, 22, rounds())
+    plants = {(r["round_id"], r["player_id"]): (r["plant_attempted"], r["plant_successful"])
+              for r in c.execute("SELECT * FROM player_round_stats")}
+    assert plants == {(1, 1): (1, 1), (1, 2): (1, 0), (2, 1): (0, 0), (9, 1): (0, 0)}
+    assert [tuple(r) for r in c.execute("SELECT * FROM round_resources")] == [(1, 0), (2, 7), (9, 0)]
 
 
 def _run_backfill(monkeypatch, tmp_path, host_utterances, timeline_rounds):

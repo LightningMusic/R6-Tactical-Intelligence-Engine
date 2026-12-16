@@ -7,6 +7,10 @@ from typing import Optional
 from app.config import REPORTS_DIR
 
 
+def _pct(v: Optional[float]) -> str:
+    return "not measured" if v is None else f"{v:.0%}"
+
+
 class ReportGenerator:
     """
     Generates match reports in CSV, HTML, and TXT formats.
@@ -34,7 +38,7 @@ class ReportGenerator:
         if match is None:
             raise ValueError(f"Match {match_id} not found.")
 
-        engine  = MetricsEngine(match)
+        engine  = MetricsEngine.for_stored_match(repo, match)
         summary = engine.player_summary()
         tps     = engine.tactical_performance_score()
 
@@ -43,7 +47,7 @@ class ReportGenerator:
             "attack_win_rate":          engine.attack_win_rate(),
             "defense_win_rate":         engine.defense_win_rate(),
             "engagement_win_rate":      engine.average_team_engagement_win_rate(),
-            "drone_efficiency":         engine.drone_efficiency(),
+            "drone_use_rate":           engine.drone_use_rate(),
             "reinforcement_usage_rate": engine.reinforcement_usage_rate(),
             "man_advantage_conversion": engine.man_advantage_conversion(),
             "clutch_rate":              engine.clutch_rate(),
@@ -136,10 +140,10 @@ class ReportGenerator:
   <tr><td>Attack Win Rate</td><td>{metrics['attack_win_rate']:.0%}</td></tr>
   <tr><td>Defense Win Rate</td><td>{metrics['defense_win_rate']:.0%}</td></tr>
   <tr><td>Engagement Win Rate</td><td>{metrics['engagement_win_rate']:.0%}</td></tr>
-  <tr><td>Drone Efficiency (Attack)</td><td>{metrics['drone_efficiency']:.0%}</td></tr>
-  <tr><td>Reinforcement Usage (Defense)</td><td>{metrics['reinforcement_usage_rate']:.0%}</td></tr>
-  <tr><td>Man Advantage Conversion</td><td>{metrics['man_advantage_conversion']:.0%}</td></tr>
-  <tr><td>Clutch Rate</td><td>{metrics['clutch_rate']:.0%}</td></tr>
+  <tr><td>Drones Used (Attack)</td><td>{_pct(metrics['drone_use_rate'])}</td></tr>
+  <tr><td>Reinforcement Usage (Defense)</td><td>{_pct(metrics['reinforcement_usage_rate'])}</td></tr>
+  <tr><td>Man Advantage Conversion</td><td>{_pct(metrics['man_advantage_conversion'])}</td></tr>
+  <tr><td>Clutch Rate</td><td>{_pct(metrics['clutch_rate'])}</td></tr>
 </table>
 
 <h2>Player Performance</h2>
@@ -229,10 +233,10 @@ class ReportGenerator:
             f"  Attack Win Rate:           {metrics['attack_win_rate']:.0%}",
             f"  Defense Win Rate:          {metrics['defense_win_rate']:.0%}",
             f"  Engagement Win Rate:       {metrics['engagement_win_rate']:.0%}",
-            f"  Drone Efficiency:          {metrics['drone_efficiency']:.0%}",
-            f"  Reinforcement Usage:       {metrics['reinforcement_usage_rate']:.0%}",
-            f"  Man Advantage Conversion:  {metrics['man_advantage_conversion']:.0%}",
-            f"  Clutch Rate:               {metrics['clutch_rate']:.0%}",
+            f"  Drones Used (Attack):      {_pct(metrics['drone_use_rate'])}",
+            f"  Reinforcement Usage:       {_pct(metrics['reinforcement_usage_rate'])}",
+            f"  Man Advantage Conversion:  {_pct(metrics['man_advantage_conversion'])}",
+            f"  Clutch Rate:               {_pct(metrics['clutch_rate'])}",
             "",
             "── PLAYER PERFORMANCE " + "─" * 38,
         ]

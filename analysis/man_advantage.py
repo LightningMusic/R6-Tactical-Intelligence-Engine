@@ -6,73 +6,41 @@ stratdata surface and we didn't. For each round it walks the kill feed in time o
 players are alive on each side, and records which man-count matchups the round passed through and whether we
 won it. Then: do we close out a man-advantage, and do we claw back a deficit?
 
-Needs the kill feed with our/their attribution (`victim_ours`/`killer_ours`, stamped at import since
-2026-12-09). A round whose kills aren't attributed (older imports) is skipped rather than guessed, and a
-round that isn't a real 5v5-ish match (e.g. a solo game where teammates aren't linked) is skipped too — so
-the numbers only come from rounds we can actually read.
+Sides, starting numbers and which rounds are readable come from analysis/round_sides.py. Until 2026-12-15
+this counted "our" players by who is linked in Settings and only trusted import stamps, which left it 38 of
+the server's 461 rounds.
+
+`clutches` uses the same walk: our last player alive against at least one enemy.
 """
 from __future__ import annotations
 
 from typing import Any, Optional
+
+from analysis.round_sides import readable_rounds
 
 
 def _rate(won: int, total: int) -> Optional[float]:
     return won / total if total else None
 
 
-def _norm(s: Any) -> str:
-    return str(s or "").strip().lower()
-
-
-def _victim_ours(kill: dict, ours: Optional[set]) -> Optional[bool]:
-    v = kill.get("victim_ours")
-    if v is not None:
-        return bool(v)
-    if ours is not None:            # best-effort for older imports that lack the stamp
-        n = _norm(kill.get("victim"))
-        if n in ours:
-            return True
-    return None
-
-
-def man_advantage(match: Any, events: dict, ours: Optional[set] = None) -> dict:
+def man_advantage(match: Any, events: dict, ours: Optional[set] = None,
+                  positions: Optional[dict] = None) -> dict:
     """{analyzed_rounds, matchups:[{our,their,rounds,wins,win_rate}], man_up, man_down, even_reset}."""
-    events = events or {}
     matchups: dict[tuple[int, int], list[int]] = {}   # (our_alive, their_alive) -> [rounds, wins]
     up = [0, 0]      # [rounds that went a man up, wins]
     down = [0, 0]
     reset = [0, 0]   # returned to even after being uneven
     analyzed = 0
 
-    for r in getattr(match, "rounds", []) or []:
-        outcome = getattr(r, "outcome", None)
-        if outcome not in ("win", "loss"):
-            continue
-        stats = getattr(r, "player_stats", None) or []
-        our0 = sum(1 for ps in stats if getattr(getattr(ps, "player", None), "is_team_member", False))
-        their0 = len(stats) - our0
-        # only real, full-ish matches where both sides are known (not a solo/unlinked game)
-        if not (3 <= our0 <= 5 and 3 <= their0 <= 5 and 8 <= our0 + their0 <= 10):
-            continue
-
-        kills = sorted((events.get(getattr(r, "round_number", 0), {}) or {}).get("kills") or [],
-                       key=lambda k: (k.get("t") if k.get("t") is not None else 1e9))
-        # need the deaths attributed; if too many are unknown we can't simulate this round
-        attributed = [k for k in kills if _victim_ours(k, ours) is not None]
-        if kills and len(attributed) < len(kills) - 1:
-            continue
-
-        our_alive, their_alive = our0, their0
+    for rd in readable_rounds(match, events, ours, positions):
+        our_alive, their_alive = rd.ours, rd.theirs
         states: set[tuple[int, int]] = set()
         went_up = went_down = came_back = False
-        for k in kills:
-            vo = _victim_ours(k, ours)
-            if vo is True and our_alive > 0:
+        for our_death in rd.deaths:
+            if our_death:
                 our_alive -= 1
-            elif vo is False and their_alive > 0:
-                their_alive -= 1
             else:
-                continue
+                their_alive -= 1
             if our_alive <= 0 or their_alive <= 0:
                 break
             states.add((our_alive, their_alive))
@@ -84,17 +52,15 @@ def man_advantage(match: Any, events: dict, ours: Optional[set] = None) -> dict:
                 came_back = True
 
         analyzed += 1
-        won = outcome == "win"
+        won = rd.round.outcome == "win"
         for st in states:
             m = matchups.setdefault(st, [0, 0])
             m[0] += 1
             m[1] += won
-        if went_up:
-            up[0] += 1; up[1] += won
-        if went_down:
-            down[0] += 1; down[1] += won
-        if came_back:
-            reset[0] += 1; reset[1] += won
+        for happened, pair in ((went_up, up), (went_down, down), (came_back, reset)):
+            if happened:
+                pair[0] += 1
+                pair[1] += won
 
     rows = [{"our": o, "their": t, "rounds": n, "wins": w, "win_rate": _rate(w, n)}
             for (o, t), (n, w) in matchups.items()]
@@ -107,6 +73,32 @@ def man_advantage(match: Any, events: dict, ours: Optional[set] = None) -> dict:
     return {"analyzed_rounds": analyzed, "matchups": rows,
             "man_up": pack(up), "man_down": pack(down), "even_reset": pack(reset)}
 
+
+def clutches(match: Any, events: dict, ours: Optional[set] = None,
+             positions: Optional[dict] = None) -> dict:
+    """{analyzed_rounds, attempts, wins, win_rate, by_enemies:{n: [attempts, wins]}}. An attempt is a round
+    where one of ours was left alone against at least one enemy; it counts against the most enemies they
+    faced, and it is won when the round is."""
+    analyzed = attempts = wins = 0
+    by: dict[int, list[int]] = {}
+    for rd in readable_rounds(match, events, ours, positions):
+        analyzed += 1
+        our_alive, their_alive = rd.ours, rd.theirs
+        for our_death in rd.deaths:
+            if our_death:
+                our_alive -= 1
+            else:
+                their_alive -= 1
+            if our_alive == 1 and their_alive >= 1:
+                won = rd.round.outcome == "win"
+                attempts += 1
+                wins += won
+                row = by.setdefault(their_alive, [0, 0])
+                row[0] += 1
+                row[1] += won
+                break
+    return {"analyzed_rounds": analyzed, "attempts": attempts, "wins": wins,
+            "win_rate": _rate(wins, attempts), "by_enemies": by}
 
 def man_advantage_lines(ma: dict, min_rounds: int = 3) -> list[str]:
     """Readable debrief bullets, team-level. Empty when there isn't enough attributed data."""

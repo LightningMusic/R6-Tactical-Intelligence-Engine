@@ -1530,12 +1530,13 @@ def focus_points(match: Any, facts: dict[str, Any]) -> str:
 
 # ── bundle for the match prompt ───────────────────────────────────────────
 
-def _man_adv_lines(match: Any, events: Optional[dict], ours: Optional[set]) -> list[str]:
+def _man_adv_lines(match: Any, events: Optional[dict], ours: Optional[set],
+                   positions: Optional[dict] = None) -> list[str]:
     """Win rate by man-count situation (5v4, 3v2, man-up conversion, man-down recovery).
-    Needs the kill feed attributed (import stamps it); empty on older/solo matches."""
+    Sides come from the replay (analysis/round_sides.py), so `ours` may be just the roster."""
     try:
         from analysis.man_advantage import man_advantage, man_advantage_lines
-        return man_advantage_lines(man_advantage(match, events or {}, ours))
+        return man_advantage_lines(man_advantage(match, events or {}, ours, positions))
     except Exception:
         return []
 
@@ -1961,7 +1962,7 @@ def build_match_facts(match: Any, ours: Optional[set[str]], events: dict[int, di
         "attack_tempo_lines": attack_tempo_out,
         "callout_lines": callout_coverage_lines(match, timeline),
         "comms_climate_lines": comms_climate_lines(timeline),
-        "man_advantage_lines": _man_adv_lines(match, events, ours),
+        "man_advantage_lines": _man_adv_lines(match, events, ours, positions),
         "fire_discipline_lines": fire_lines,
         "setup_lines": wall_lines,
         "ours": ours,

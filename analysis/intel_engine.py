@@ -690,10 +690,6 @@ class IntelEngine:
             "attack_win_rate":     engine.attack_win_rate(),
             "defense_win_rate":    engine.defense_win_rate(),
             "engagement_win_rate": engine.average_team_engagement_win_rate(),
-            "drone_efficiency":    engine.drone_efficiency(),
-            "reinforcement_rate":  engine.reinforcement_usage_rate(),
-            "man_advantage":       engine.man_advantage_conversion(),
-            "clutch_rate":         engine.clutch_rate(),
         }
 
         transcript = self._get_transcript_summary(match_id)

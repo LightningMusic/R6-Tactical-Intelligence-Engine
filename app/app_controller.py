@@ -123,17 +123,20 @@ class AppController:
         if match is None:
             return {"error": f"Match {match_id} not found."}
 
-        engine = MetricsEngine(match)
+        engine = MetricsEngine.for_stored_match(self.repo, match)
+
+        def measured(v: Optional[float]):
+            return "not measured" if v is None else round(v, 3)
 
         metrics: dict = {
             "win_rate":                    round(engine.win_rate(), 3),
             "attack_win_rate":             round(engine.attack_win_rate(), 3),
             "defense_win_rate":            round(engine.defense_win_rate(), 3),
             "engagement_win_rate":         round(engine.average_team_engagement_win_rate(), 3),
-            "drone_efficiency":            round(engine.drone_efficiency(), 3),
-            "reinforcement_usage_rate":    round(engine.reinforcement_usage_rate(), 3),
-            "man_advantage_conversion":    round(engine.man_advantage_conversion(), 3),
-            "clutch_rate":                 round(engine.clutch_rate(), 3),
+            "drone_use_rate":              measured(engine.drone_use_rate()),
+            "reinforcement_usage_rate":    measured(engine.reinforcement_usage_rate()),
+            "man_advantage_conversion":    measured(engine.man_advantage_conversion()),
+            "clutch_rate":                 measured(engine.clutch_rate()),
         }
 
         summary     = engine.player_summary()

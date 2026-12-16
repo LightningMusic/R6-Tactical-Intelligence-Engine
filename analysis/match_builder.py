@@ -131,14 +131,18 @@ def build_matches_from_import_results(
             for round_obj in result.rounds:
                 round_obj.match_id = match_id
 
+                from analysis.team_usage import reinforcements_used
+                reinf = reinforcements_used(round_obj.side, getattr(round_obj, "positions", None))
                 resources = RoundResources(
                     resource_id=None,
                     round_id=0,
                     side=round_obj.side,
                     team_drones_start=10,
+                    # The replay shows drones being sent out, not destroyed; drone use is worked out from
+                    # the positions record instead (analysis/team_usage.py).
                     team_drones_lost=0,
                     team_reinforcements_start=10,
-                    team_reinforcements_used=0,
+                    team_reinforcements_used=reinf.used if reinf else 0,
                 )
                 round_id = repo.insert_round(round_obj, match_id)
                 repo.insert_round_resources(resources, round_id)
@@ -293,7 +297,8 @@ def save_raw_player_stats(
     also remembers the username as an alias so it matches automatically
     next time.
     For opponent players: always saved as non-team-member guests.
-    Stats available from replay: kills, deaths, assists, operator name.
+    Stats available from replay: kills, deaths, assists, operator name,
+    and who planted (or tried to).
     Everything else (engagements, gadget, ability) defaults to 0/None —
     identically on the client and the server, since neither has a manual
     "Match View" entry step to fill those in from replay data alone.
@@ -304,6 +309,9 @@ def save_raw_player_stats(
         return 0
 
     saved = 0
+    from analysis.metrics_engine import plants_by_player
+    ev = getattr(round_obj, "round_events", None)
+    plants = plants_by_player({"objective_attempts": ev.objective_attempts} if ev is not None else None)
 
     for raw in round_obj.raw_player_stats:
         username = raw.get("username", "")
@@ -367,8 +375,8 @@ def save_raw_player_stats(
             secondary_gadget=None,
             secondary_start=0,
             secondary_used=0,
-            plant_attempted=False,
-            plant_successful=False,
+            plant_attempted=username.strip().lower() in plants,
+            plant_successful=plants.get(username.strip().lower(), False),
         )
 
         try:

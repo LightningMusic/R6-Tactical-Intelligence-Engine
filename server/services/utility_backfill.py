@@ -30,6 +30,20 @@ def apply_round_updates(conn, match_id: int, rounds: list[Any]) -> dict[str, int
                            (match_id, int(rnd.round_number))).fetchone()
         if row is None:
             continue
+        if rnd.round_events is not None and rnd.round_events.objective_tracked:
+            from analysis.metrics_engine import plants_by_player
+            conn.execute("UPDATE player_round_stats SET plant_attempted = 0, plant_successful = 0 WHERE round_id = ?",
+                         (row[0],))
+            for who, done in plants_by_player({"objective_attempts": rnd.round_events.objective_attempts}).items():
+                conn.execute(
+                    """UPDATE player_round_stats SET plant_attempted = 1, plant_successful = ?
+                       WHERE round_id = ? AND player_id = (SELECT player_id FROM players WHERE lower(name) = ?)""",
+                    (int(done), row[0], who))
+        from analysis.team_usage import reinforcements_used
+        reinf = reinforcements_used(getattr(rnd, "side", None), getattr(rnd, "positions", None))
+        if reinf is not None:
+            conn.execute("UPDATE round_resources SET team_reinforcements_used = ? WHERE round_id = ?",
+                         (reinf.used, row[0]))
         for raw in rnd.raw_player_stats:
             if "gadget_start" not in raw:
                 continue
