@@ -38,7 +38,7 @@ Notes:
 - Still to do before this is live: merge to main, then rebuild the stick and the server. Saved debriefs keep
   their old text until they are regenerated.
 
-## [~] Step 2. Verify against the stats.cc overlay
+## [x] Step 2. Verify against the stats.cc overlay (2026-12-17)
 
 Covers: kills, damage and who killed who, compared with what the stats.cc overlay saved, on 3 or 4 of
 Elijah's matches.
@@ -68,6 +68,24 @@ Notes:
   - Yacht's new map ID and the quick match hostage mode were unknown to us. Added.
 - The player report from 2026-12-14 (damage and hits per gun) was built on the old damage numbers, so re-run it
   after the re-read.
+- 2026-12-17: 11 real matches compared (67 rounds: the 2 above, 3 from December 16, 6 from that night), on branch
+  `roadmap/step-2-finish`. Replays and overlay files are in `D:\R6_Archive\replays`; `tests/test_statscc_check.py` reads
+  four of them, or all eleven with `R6_ALL_STATSCC=1`.
+  - Who killed who: 457 kills agree. The only 3 differences are the very last death of a round, which the overlay
+    missed twice and the replay once. Explained: either can stop writing just before it.
+  - Operators: 648 of 648 for players in the round. The overlay also keeps listing players who have left.
+  - Headshots: 450 of 457 agree. In 3 the replay says headshot and the last hit was the neck (the overlay itself counts
+    most neck kills). In 4 only the overlay says headshot, though the last hit was the body. Not explained; the replay's
+    flag is kept.
+  - Health lost: what the replay records is within 3% of the overlay.
+  - Damage credited to the wrong player: 7% in a round, 5% over a match (10% and 6% before today). Fixed in
+    `integration/damage.py`: when two people shoot the same target, the hit now goes to the shot closest to it, not to
+    whoever fired most that second. What is left is mostly two people shooting the same target at once, and gadgets.
+  - Found and fixed (`integration/feed_names.py`): some players have one name in the line-up and another in the kill
+    feed, so they showed 0 kills and 0 deaths and their kills belonged to nobody. It touches 33 of the 1,267 stored
+    rounds, in 15 matches. A few can't be told apart and stay as they are.
+- Still to do before this is live: merge to main, rebuild the stick and the server, and re-read the stored matches
+  (`scripts/reread_replays.py`). The player report above should wait for that re-read.
 
 ## [x] Step 3. Replace TPS with a real rating (2026-12-16)
 

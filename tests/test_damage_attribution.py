@@ -71,7 +71,7 @@ def _stub_shots(monkeypatch, triples):
     """Stub the burst reader with (second, shooter, shots) bursts; each shooter fires one gun,
     whose entity id is derived from the name so per-gun damage can be checked too."""
     monkeypatch.setattr(DM, "_bursts", lambda data, users, c=None: [
-        (t, who, n, hash(who) & 0xFFFF) for t, who, n in triples])
+        (t, who, n, hash(who) & 0xFFFF, t) for t, who, n in triples])
 
 
 def _world(victim_team=1, shooter_team=0):
@@ -85,22 +85,22 @@ def _world(victim_team=1, shooter_team=0):
     }
 
 
-def test_attribution_credits_the_enemy_who_fired_most_in_the_window(monkeypatch):
-    """The rule itself, with the stream reading stubbed out: the drop goes to the enemy with the
-    most shots just before it, not to the victim's own team."""
+def test_attribution_credits_the_enemy_whose_shot_is_closest(monkeypatch):
+    """The rule itself, with the stream reading stubbed out: the drop goes to the enemy whose shot sits
+    closest to it, however much somebody else was firing, and never to the victim's own team."""
     clock = lambda off: off                      # offsets already in seconds, for the test
     monkeypatch.setattr(DM, "late_clock", lambda data: (clock, 10))
     _stub_shots(monkeypatch, [
-        (3, "Shooter", 6), (4, "Mate", 1), (4, "Victim", 9),
+        (5, "Shooter", 1), (4, "Mate", 6), (5, "Victim", 9),
     ])
     monkeypatch.setattr(HL, "round_health", lambda data: {
-        0xF0A: {"start": 110, "points": [(0, 110), (5, 0)], "damage": 110, "hits": 1,
-                "zeros": 1, "died_at": 5, "revives": 0}})
-    out = DM.attribute(b"", _world())
-    assert out["players"]["Shooter"]["damage"] == 110
-    assert out["players"]["Mate"]["damage"] == 0, "fewer shots in the window"
+        0xF0A: {"start": 110, "points": [(0, 110), (5, 60)], "damage": 50, "hits": 1,
+                "zeros": 0, "died_at": None, "revives": 0}})
+    out = DM.attribute_evidence(DM.round_evidence(b"", {**_world(), "matchFeedback": []}), {0xF0A: "Victim"})
+    assert out["players"]["Shooter"]["damage"] == 50
+    assert out["players"]["Mate"]["damage"] == 0, "fired more, but further from the hit"
     assert out["players"]["Victim"]["damage"] == 0, "a victim never damages themselves"
-    assert out["damage_attributed"] == 110 and out["damage_total"] == 110
+    assert out["damage_attributed"] == 50 and out["damage_total"] == 50
 
 
 def test_the_victims_own_side_is_excluded(monkeypatch):

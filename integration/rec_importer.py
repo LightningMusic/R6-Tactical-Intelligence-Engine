@@ -83,6 +83,14 @@ class RecImporter:
         with ThreadPoolExecutor(max_workers=min(4, len(rec_files))) as pool:
             dissected = list(pool.map(self._run_dissect_with_retry, rec_files))
 
+        try:
+            from integration.feed_names import repair
+            renamed = repair([(raw, self._extract_match_feedback(raw)) for raw, _err in dissected if raw])
+            if renamed:
+                self._log(f"  {len(renamed)} player(s) go by another name in the kill feed; matched to the line-up.")
+        except Exception as name_err:                                # noqa: BLE001 - the feed is still usable as it is
+            self._log(f"  (kill feed names not checked: {name_err})")
+
         for rec_file, (raw, err) in zip(rec_files, dissected):
             self._log(f"  Parsing {rec_file.name}...")
 

@@ -55,14 +55,14 @@ def aimed_shots(bursts: list[tuple], positions: dict, teams: dict[str, object],
     """{user: {"toward_enemy": shots, "away": shots, "unknown": shots,
                "weapons": {eid: {"toward_enemy", "away"}}}}
 
-    `bursts` is damage._bursts output: (second, user, shots, weapon eid). "unknown" is fire whose
+    `bursts` is damage._bursts output: (second, user, shots, weapon eid, ...). "unknown" is fire whose
     shooter has no track or no facing that second -- not measured, never counted as either.
     """
     players = (positions or {}).get("players") or {}
     died = (positions or {}).get("died") or {}
     out: dict[str, dict] = collections.defaultdict(
         lambda: {"toward_enemy": 0, "away": 0, "unknown": 0, "weapons": {}})
-    for t, who, n, eid in bursts:
+    for t, who, n, eid, *_ in bursts:
         row = out[who]
         me = players.get(who)
         if not me or not any(p[4] is not None and t - SECOND_PAD <= p[0] <= t + 1 + SECOND_PAD

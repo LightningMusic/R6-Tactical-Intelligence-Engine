@@ -25,16 +25,17 @@ Attribution rule, in order:
   1. The drop that takes a victim to 0 as the kill feed reports the death belongs to the feed's killer.
      When the replay never writes that last drop (about 1 death in 4), the health the victim had left
      is credited the same way.
-  2. Any other drop goes to the enemy who fired the most shots in the second before it.
+  2. Any other drop goes to the enemy whose shot sits closest to it in the stream, out of those who fired within
+     a second of it. The stream keeps shots and health in the order they happened, which is far finer than the clock.
   3. Nobody fired: unattributed, and reported as such.
 A killer who fired nothing around the kill used an explosive, a gadget or a knife. That is kept apart as
 `other_damage`, so damage per shot stays a measure of shooting.
 
-Checked 2026-12-15 against what the stats.cc overlay saved for 2 real matches (11 rounds, 20 players):
-all 20 entities named correctly, and damage credited to the wrong player fell from 26% to about 10%.
-The window was chosen on 8 OTHER matches, using the kill feed's killer as the answer: 1 s before the drop
-names the killer 87% of the time, 3 s (the old value) 82%. The overlay counts 20 more per kill than this
-does, because it includes the 20 health a player has while downed.
+Checked 2026-12-17 against what the stats.cc overlay saved for 11 real matches (67 rounds): damage credited to the
+wrong player is 7% in a round and 5% over a match. Rule 2 used to take whoever fired MOST in that second, which was
+10% and 6%; on deaths, where the feed gives the answer, closest names the killer 92% of the time and most 87%.
+The window was chosen on 8 OTHER matches. The overlay counts 20 more per kill than this does, because it includes the
+20 health a player has while downed.
 
 Known limits:
   * Winner-take-all: a drop caused by two shooters at once goes wholly to one of them. Match totals are
@@ -89,12 +90,12 @@ def shot_times(data: bytes, usernames: Iterable[str],
     One entry per step down in a weapon's magazine, so a three-round burst inside one update is
     one entry of three shots.
     """
-    return [(t, who, n) for t, who, n, _eid in _bursts(data, usernames, clock)]
+    return [(t, who, n) for t, who, n, _eid, _off in _bursts(data, usernames, clock)]
 
 
 def _bursts(data: bytes, usernames: Iterable[str],
-            clock: Optional[Callable[[int], int]] = None) -> list[tuple[int, str, int, int]]:
-    """shot_times plus the weapon entity that fired, so damage can be split per gun."""
+            clock: Optional[Callable[[int], int]] = None) -> list[tuple[int, str, int, int, int]]:
+    """shot_times plus the weapon entity that fired, so damage can be split per gun, and where in the stream it was."""
     from integration import shot_owners
     if clock is None:
         clock, _n = late_clock(data)
@@ -110,14 +111,14 @@ def _bursts(data: bytes, usernames: Iterable[str],
             if cap and cap >= 2 and v > cap:
                 continue                  # reserve-pool reading mid-reload: see shots.without_reserve
             series[eid].append((off, v))
-    out: list[tuple[int, str, int, int]] = []
+    out: list[tuple[int, str, int, int, int]] = []
     for eid, seq in series.items():
         who = owners.get(eid)
         if not who:
             continue
         for (off, a), (_off2, b) in zip(seq, seq[1:]):
             if 0 < a - b <= _shots.RESET_DROP:
-                out.append((clock(off), who, a - b, eid))
+                out.append((clock(off), who, a - b, eid, off))
     out.sort()
     return out
 
@@ -140,7 +141,7 @@ def round_evidence(data: bytes, dissect: dict) -> dict:
                      if p.get("username") and p.get("teamIndex") is not None},
             "feed": _feed(dissect),
             "bursts": _bursts(data, users, clock),
-            "health": {ref: [(clock(o), v) for o, v in s["points"]]
+            "health": {ref: [(clock(o), v, o) for o, v in s["points"]]
                        for ref, s in _health.round_health(data).items()},
             "clock_ticks": ticks}
 
@@ -155,8 +156,8 @@ def name_slots(evidence: Iterable[dict]) -> dict[int, str]:
     votes: collections.Counter = collections.Counter()
     for ev in evidence:
         for when, _killer, victim in ev["feed"]:
-            near = {ref: min(abs(t - when) for t, v in pts if v == 0)
-                    for ref, pts in ev["health"].items() if any(v == 0 for _t, v in pts)}
+            near = {ref: min(abs(t - when) for t, v, _o in pts if v == 0)
+                    for ref, pts in ev["health"].items() if any(v == 0 for _t, v, _o in pts)}
             near = {ref: gap for ref, gap in near.items() if gap <= KILL_MATCH_TOLERANCE}
             for ref, gap in near.items():
                 # the closest zero is worth a little more, so a lone round still resolves a near tie
@@ -170,12 +171,13 @@ def name_slots(evidence: Iterable[dict]) -> dict[int, str]:
     return out
 
 
-def _drops(points: list[tuple[int, int]], died: Optional[int]) -> list[tuple[int, int, int]]:
-    """[(second, health lost, health left)], plus the last hit when the replay never wrote it."""
-    out = [(t, a - b, b) for (_t, a), (t, b) in zip(points, points[1:]) if a - b >= _health.MIN_DAMAGE]
+def _drops(points: list[tuple[int, int, int]], died: Optional[int]) -> list[tuple[int, int, int, Optional[int]]]:
+    """[(second, health lost, health left, place in the stream)], plus the last hit when the replay never wrote it
+    (that one has no place)."""
+    out = [(t, a - b, b, o) for (_t, a, _o), (t, b, o) in zip(points, points[1:]) if a - b >= _health.MIN_DAMAGE]
     if died is not None and points and points[-1][1] > 0 and points[-1][0] <= died + KILL_MATCH_TOLERANCE \
-            and not any(v == 0 and abs(t - died) <= KILL_MATCH_TOLERANCE for t, v in points):
-        out.append((died, points[-1][1], 0))
+            and not any(v == 0 and abs(t - died) <= KILL_MATCH_TOLERANCE for t, v, _o in points):
+        out.append((died, points[-1][1], 0, None))
     return out
 
 
@@ -191,7 +193,7 @@ def attribute_evidence(ev: dict, slots: Optional[dict[int, str]] = None) -> dict
         return {"damage": 0, "other_damage": 0, "shots": 0, "hits": 0, "weapons": {}}
 
     per: dict[str, dict] = {u: _blank() for u in ev["users"]}
-    for _t, who, n, eid in full:
+    for _t, who, n, eid, _off in full:
         row = per.setdefault(who, _blank())
         row["shots"] += n
         w = row["weapons"].setdefault(eid, {"damage": 0, "shots": 0, "hits": 0})
@@ -204,17 +206,18 @@ def attribute_evidence(ev: dict, slots: Optional[dict[int, str]] = None) -> dict
     for ref, pts in ev["health"].items():
         victim = slots.get(ref)
         died, killer = death.get(victim, (None, None)) if victim else (None, None)
-        for t, drop, left in _drops(pts, died):
+        for t, drop, left, place in _drops(pts, died):
             total += drop
             lo = bisect.bisect_left(times, t - WINDOW_BEFORE)
             hi = bisect.bisect_right(times, t + WINDOW_AFTER)
-            cand: collections.Counter = collections.Counter()
             guns: collections.Counter = collections.Counter()
-            for _tt, who, n, eid in full[lo:hi]:
+            closest: list[tuple[int, int, str]] = []
+            for _tt, who, n, eid, off in full[lo:hi]:
                 if _enemy(who, victim):
-                    cand[who] += n
                     guns[(who, eid)] += n
-            voted = cand.most_common(1)[0][0] if cand else None
+                    if place is not None:
+                        closest.append((abs(off - place), -n, who))
+            voted = min(closest)[2] if closest else None
             fatal = died is not None and left == 0 and abs(t - died) <= KILL_MATCH_TOLERANCE
             if fatal and voted is not None:
                 checked += 1
@@ -229,7 +232,7 @@ def attribute_evidence(ev: dict, slots: Optional[dict[int, str]] = None) -> dict
             attributed += drop
             own = [k for k in guns if k[0] == who]
             if fatal and not own:
-                for _tt, shooter, n, eid in full[bisect.bisect_left(times, t - KILLER_WINDOW):lo]:
+                for _tt, shooter, n, eid, _off in full[bisect.bisect_left(times, t - KILLER_WINDOW):lo]:
                     if shooter == who:
                         guns[(who, eid)] += n
                 own = [k for k in guns if k[0] == who]
