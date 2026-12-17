@@ -161,6 +161,8 @@ Notes:
   - Matches 26 and 211 are the same game, stored twice. The page counts it once; the copy is still in the database.
 - `competition_matches` in `analysis/dashboard_stats.py` still guesses from how many of us played when a type is
   missing. After the types are filled in, that only touches the 10 matches without a replay.
+- 2026-12-17 (later): merged to main, the stick rebuilt, and the 106 game types saved in its database (nothing else in it
+  changed; the old one is beside it as `matches.db.bak-types-20261217`). Still to do: the server, once, with steps 2 and 4.
 
 ## [ ] Step 5. Put it on the map
 
