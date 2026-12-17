@@ -124,8 +124,10 @@ class SessionManager:
     # SESSION START
     # =====================================================
 
-    def start_session(self) -> None:
-        self._snapshot = self._scan_match_folders()
+    def start_session(self, also_import: set[Path] = frozenset()) -> None:
+        """`also_import`: match folders that are already there but that no session has handled, because they were
+        played (or started) before Start was pressed. Without it they count as old and are never imported."""
+        self._snapshot = self._scan_match_folders() - set(also_import)
         self._start_background_sync()
 
     def _current_recording(self) -> Optional[Path]:

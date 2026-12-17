@@ -83,6 +83,7 @@ def main() -> int:
     from database.migrations import run_migrations
     from database.repositories import Repository
     from integration.rec_importer import RecImporter
+    from integration.sensitivity import stamp_matches
 
     if not args.dry_run:
         backup = args.db.with_name(args.db.name + ".bak-import")
@@ -134,6 +135,7 @@ def main() -> int:
                 continue
             try:
                 build_matches_from_import_results(repo, [result], log=quiet.append)
+                stamp_matches(repo.db, [result], quiet.append)
             except Exception as e:                                    # noqa: BLE001
                 failed += 1
                 print(f"  [{i}/{len(folders)}] {folder.name}: build failed: {type(e).__name__}: {e}")

@@ -171,6 +171,14 @@ Foundation_V5 §14 runs through ~Oct 14 (fast transcription, `/solo`). Since the
     (`data/pc_setups.json` on the stick). Razer mice are asked for their DPI, others are measured with a sheet of paper.
     It writes to Siege's settings file only when "Set this PC up" is pressed, with Siege closed and a copy kept for Undo.
   - `analysis/aim_advice.py` turns one mouse distance (cm per full turn) into the right sensitivity for each PC.
+- **2026-12-17, status popup:** F9 (Settings > General) shows whether the session is recording, over the game; Ctrl+F9
+  starts a session and never stops one. It also comes up by itself, with a sound, when Siege is on and no session is
+  running, and when OBS stops. Six ranked matches had been played without Start being pressed.
+  - `app/session_status.py` decides what it says and when, `gui/status_popup.py` draws it, `app/global_hotkey.py` is the
+    key. It is a normal window plus Windows' RegisterHotKey: nothing is injected into the game, and it must stay that way.
+  - In real fullscreen Windows may not draw it over the game, so it goes on every screen. Not confirmed in a match yet.
+  - Matches played while the app was open but not recording are imported at the next Start, without voice.
+  - For replays the app never saw: `scripts/import_replays.py --db <matches.db> <folder>`.
 
 ## 9. References
 

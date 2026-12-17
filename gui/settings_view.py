@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtCore import Qt, QThread, QObject, Signal
 from app.config import settings
+from app.global_hotkey import KEYS, OFF
 
 MAIN_PLAYERS = 5        # the five who play
 TEAM_SLOTS = 6          # ...plus a sub
@@ -117,6 +118,15 @@ class SettingsView(QWidget):
         self._transcribe_checkbox = QCheckBox("Auto-transcribe session audio after import")
         trans_layout.addWidget(self._transcribe_checkbox)
         layout.addWidget(trans_group)
+
+        popup_group = QGroupBox("Status Popup (works while you are in the game)")
+        popup_form = QFormLayout(popup_group)
+        self._popup_key_combo = QComboBox()
+        self._popup_key_combo.addItems([OFF, *KEYS])
+        self._popup_reminder_checkbox = QCheckBox("Pop up by itself when I'm playing and no session is recording")
+        popup_form.addRow("Key to show it (Ctrl + the key starts a session):", self._popup_key_combo)
+        popup_form.addRow(self._popup_reminder_checkbox)
+        layout.addWidget(popup_group)
 
         save_btn = QPushButton("Save General Settings")
         save_btn.clicked.connect(self._save_general)
@@ -706,6 +716,8 @@ class SettingsView(QWidget):
         self._stability_wait_spin.setValue(int(settings.STABILITY_WAIT))
         self._stability_checks_spin.setValue(settings.STABILITY_CHECKS)
         self._transcribe_checkbox.setChecked(settings.TRANSCRIBE_AUTO)
+        self._popup_key_combo.setCurrentText(str(settings.get("popup_key")))
+        self._popup_reminder_checkbox.setChecked(bool(settings.get("popup_reminder")))
 
     def _save_general(self) -> None:
         folder = self._replay_folder_edit.text().strip()
@@ -713,6 +725,8 @@ class SettingsView(QWidget):
             "stability_wait":   self._stability_wait_spin.value(),
             "stability_checks": self._stability_checks_spin.value(),
             "transcribe_auto":  self._transcribe_checkbox.isChecked(),
+            "popup_key":        self._popup_key_combo.currentText(),
+            "popup_reminder":   self._popup_reminder_checkbox.isChecked(),
             "r6_replay_folder": folder if folder else None,
         })
         settings.save()

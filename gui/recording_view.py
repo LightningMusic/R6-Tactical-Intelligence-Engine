@@ -10,7 +10,10 @@ from PySide6.QtWidgets import (
 
 from app.app_controller import AppController
 from app.config import R6_DISSECT_PATH, get_replay_folder, settings
+from app.global_hotkey import KEYS, GlobalHotkeys
 from app.session_manager import SessionManager
+from app.session_status import BAD, WARN, Reminder, describe, is_problem
+from gui.status_popup import StatusPopup
 from integration.obs_controller import OBSController
 from integration.rec_importer import RecImporter
 from models.import_result import ImportResult, ImportStatus
@@ -111,6 +114,10 @@ class RecordingView(QWidget):
     navigate_to_match_input_partial = Signal(object)
     _obs_started                 = Signal(bool)
     _obs_connected               = Signal(bool)
+    _popup_key                   = Signal()
+    _start_key                   = Signal()
+    _watched                     = Signal(bool, object, object)   # game on, replay folder, match folders in it
+    _popup_facts                 = Signal(dict)
 
     def __init__(
         self,
@@ -133,7 +140,9 @@ class RecordingView(QWidget):
         self._obs_started.connect(self._finish_start_session)
         self._obs_connected.connect(self._on_obs_connected)
         self._obs_connecting = False
+        self._problems: list[tuple[str, str]] = []      # this session's warnings, for the status popup
         self._build_ui()
+        self._setup_popup()
         # Auto-launch + connect OBS the moment the app opens, in the background,
         # so OBS is already up by the time you hit Start Session -- no need to
         # click "Connect to OBS" first. connect() launches OBS from the USB if
@@ -488,9 +497,143 @@ class RecordingView(QWidget):
             self._log_message("⚠ OBS is NOT recording. Look for an error window in OBS; the app keeps retrying "
                               "every minute.")
             self._set_status("⚠ NOT RECORDING — check OBS", "#e05555")
+            self._recording_lost = True
+            self._popup.show(BAD, "NOT RECORDING: OBS STOPPED",
+                             ["Look for an error window in OBS. The app tries again every minute."], 15, sound=True)
         else:
             self._log_message("✓ OBS recording active.")
             self._set_status("🔴 Recording...", "#e05555")
+            if self._recording_lost:
+                self._recording_lost = False
+                self._show_status()
+
+    # =====================================================
+    # STATUS POPUP (over the game)
+    # =====================================================
+
+    def _setup_popup(self) -> None:
+        from PySide6.QtCore import QTimer
+        self._popup = StatusPopup(self)
+        self._reminder = Reminder()
+        self._game_on = False
+        self._recording_lost = False
+        self._watching = False
+        self._key_in_use: str | None = None
+        self._hotkeys = GlobalHotkeys(self._popup_key.emit, self._start_key.emit)
+        self._popup_key.connect(self._toggle_popup)
+        self._start_key.connect(self._start_from_game)
+        self._watched.connect(self._on_watched)
+        self._popup_facts.connect(self._on_popup_facts)
+        self._watch_timer = QTimer(self)
+        self._watch_timer.setInterval(10_000)
+        self._watch_timer.timeout.connect(self._watch_game)
+        self._watch_timer.start()
+        self._watch_game()
+
+    def _watch_game(self) -> None:
+        """Every 10 seconds: follow the key chosen in Settings, and look for Siege and new matches off the GUI thread."""
+        key = str(settings.get("popup_key"))
+        if key != self._key_in_use:
+            self._key_in_use = key
+            for name in self._hotkeys.listen(key):
+                self._log_message(f"⚠ Another program already uses {name}. Pick another popup key in Settings > General.")
+        if self._watching:
+            return
+        self._watching = True
+        root = self._replay_folder
+
+        def look() -> None:
+            game, folders = False, None
+            try:
+                import psutil
+                game = any((p.info["name"] or "").lower().startswith("rainbowsix")
+                           for p in psutil.process_iter(["name"]))
+                if root is not None:
+                    folders = {p for p in root.iterdir() if p.name.startswith("Match-") and p.is_dir()}
+                else:
+                    folders = set()
+            except Exception as e:                                       # noqa: BLE001 - look again in 10 seconds
+                print(f"[Popup] {e}")
+            self._watched.emit(game, root, folders)
+
+        import threading
+        threading.Thread(target=look, daemon=True, name="GameWatch").start()
+
+    def _on_watched(self, game: bool, root, folders) -> None:
+        self._watching = False
+        if folders is None:                     # couldn't look; "no matches" here would make every old one new
+            return
+        self._game_on = game
+        why = self._reminder.tick(game, root, folders, self._session_active or self._starting)
+        if why is None:
+            return
+        if why == "match":
+            self._log_message("⚠ A match is being played and no session is recording.")
+        if settings.get("popup_reminder"):
+            self._popup.show(*describe(self._facts()), 15, sound=True)
+
+    def _facts(self) -> dict:
+        return {"session": self._session_active, "starting": self._starting, "obs_connected": self.obs.is_connected,
+                "stopping": self._session_active and not self._stop_btn.isEnabled(),
+                "missed": len(self._reminder.missed), "problems": list(self._problems),
+                "matches": len(self._session_manager._session_results) if self._session_manager else 0,
+                "start_key": f"Ctrl+{self._key_in_use}" if self._key_in_use in KEYS else None}
+
+    def _toggle_popup(self) -> None:
+        if self._popup.visible:
+            self._popup.hide()
+        else:
+            self._show_status()
+
+    def _show_status(self) -> None:
+        """Says what is known at once, then asks OBS (which can be slow) and fills in the rest."""
+        facts = self._facts()
+        self._popup.show(*describe({**facts, "checking": True}))
+
+        def ask() -> None:
+            import shutil
+            import threading
+            from app.config import RECORDINGS_DIR
+            from integration.obs_controller import _discord_running
+            got: dict = {"recording": None}
+            if facts["session"]:
+                asker = threading.Thread(target=lambda: got.update(recording=self.obs.recording_info()), daemon=True)
+                asker.start()
+                asker.join(5)                                           # a stuck OBS must not leave "Asking OBS..."
+            try:
+                got["discord"] = _discord_running()
+                got["free_gb"] = shutil.disk_usage(str(RECORDINGS_DIR)).free / 1024 ** 3
+            except Exception as e:                                      # noqa: BLE001
+                print(f"[Popup] {e}")
+            self._popup_facts.emit({**facts, **got})
+
+        import threading
+        threading.Thread(target=ask, daemon=True, name="PopupStatus").start()
+
+    def _on_popup_facts(self, facts: dict) -> None:
+        if self._popup.visible:
+            self._popup.show(*describe(facts))
+
+    def _start_from_game(self) -> None:
+        """Ctrl + the popup key. Only ever starts: a slip of the finger mid-match must not stop the recording."""
+        if self._session_active or self._starting:
+            self._show_status()
+        elif self._start_btn.isEnabled():
+            self._log_message("🎮 Session started from the game.")
+            self._start_session()
+            self._popup.show(*describe(self._facts()), 30)
+        else:
+            self._connect_obs()                                         # nothing happens if it is already trying
+            self._popup.show(*describe(self._facts()), sound=True)
+
+    def _tell(self, level: str, title: str, text: str) -> None:
+        """A message box, or the popup while the game is on: a box would open behind it, or pull you out of it."""
+        if self._game_on:
+            self._popup.show(level, title, [text], 20, sound=True)
+        elif level == WARN:
+            QMessageBox.warning(self, title, text)
+        else:
+            QMessageBox.critical(self, title, text)
 
     def _setup_obs_scenes(self) -> None:
         if not self.obs.is_connected:
@@ -615,6 +758,8 @@ class RecordingView(QWidget):
         # it is driven from a worker thread; the window stays responsive.
         self._starting = True
         self._start_btn.setEnabled(False)
+        self._problems.clear()
+        self._recording_lost = False
         self._open_session_log()
         self._set_status("⏳ Starting OBS recording...", "#e0a830")
         self._log_message("Starting OBS recording (can take a few seconds)...")
@@ -638,17 +783,16 @@ class RecordingView(QWidget):
         if not started:
             self._update_start_button()
             self._set_status("❌ OBS did not start recording.", "#e05555")
-            QMessageBox.critical(
-                self, "OBS Error",
-                "Failed to start recording.\n"
-                "Check OBS is connected and the scene exists."
+            self._tell(
+                BAD, "OBS did not start recording",
+                "Look for an error window in OBS, and check it is connected and the scene exists."
             )
             return
 
         try:
             importer = RecImporter(dissect_path=R6_DISSECT_PATH)
         except FileNotFoundError as e:
-            QMessageBox.critical(self, "Error", str(e))
+            self._tell(BAD, "The session did not start", str(e))
             self.obs.stop_recording()
             self._update_start_button()
             return
@@ -660,7 +804,13 @@ class RecordingView(QWidget):
             stability_wait=settings.STABILITY_WAIT,
             stability_checks=settings.STABILITY_CHECKS,
         )
-        self._session_manager.start_session()
+        # One last look, so a match folder made since the last 10-second check isn't taken for an old one.
+        self._reminder.tick(self._game_on, self._replay_folder, self._session_manager._scan_match_folders(), False)
+        missed = self._reminder.take_missed()
+        self._session_manager.start_session(also_import=missed)
+        if missed:
+            self._log_message(f"{len(missed)} match(es) played before Start will be imported too, without the voice "
+                              f"from before now.")
 
         # Resolve the in-progress recording now rather than at stop. The live
         # import passes below slice each finished match's audio out of this
@@ -693,10 +843,6 @@ class RecordingView(QWidget):
         self._set_status("🔴 Recording...", "#e05555")
         self._log_message("Session started. OBS recording. Folder snapshot taken.")
 
-        # Self-check: say what (if anything) is wrong now rather than in the debrief. Recording has already
-        # started, so this never blocks it; it just reports and warns once about real problems.
-        self._run_session_selfcheck()
-
         # ── Watchdog timer — checks OBS is still recording every 60s ──
         from PySide6.QtCore import QTimer
         self._obs_watchdog = QTimer(self)
@@ -724,6 +870,11 @@ class RecordingView(QWidget):
         self._companion_timer.setInterval(60_000)
         self._companion_timer.timeout.connect(lambda: self._companions.push(True))
         self._companion_timer.start()
+
+        # Self-check: say what (if anything) is wrong now rather than in the debrief. Last on purpose: it can open a
+        # message box, and the timers above must already be running while that waits for a click.
+        self._run_session_selfcheck()
+        self._show_status()
 
     def _run_live_scan(self) -> None:
         """Fires one mid-session import pass, unless the previous one is
@@ -1058,8 +1209,8 @@ class RecordingView(QWidget):
         problems = [c for c in checks if not c["ok"]]
         errors = [c for c in problems if c["level"] == "error"]
         if problems:
-            QMessageBox.warning(
-                self, "Session self-check",
+            self._tell(
+                WARN, "Recording, but check this",
                 ("Some things need attention before this recording is any good:\n\n" if errors
                  else "The recording is running, with a couple of things worth a look:\n\n")
                 + "\n".join(f"  • {c['msg']}" for c in problems)
@@ -1067,6 +1218,9 @@ class RecordingView(QWidget):
             )
 
     def _log_message(self, message: str) -> None:
+        if is_problem(message):
+            text = message.strip()                       # the same one again only moves to the end
+            self._problems = [p for p in self._problems if p[1] != text][-9:] + [(time.strftime("%H:%M"), text)]
         self._log.append(message)
         # Auto-scroll to bottom
         sb = self._log.verticalScrollBar()

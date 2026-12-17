@@ -1260,6 +1260,18 @@ class OBSController:
             print(f"[OBS] Could not resolve the active recording path: {e}")
             return None
 
+    def recording_info(self) -> Optional[dict]:
+        """{"active", "seconds", "mb"} straight from OBS, or None when it can't be asked."""
+        if not self._connected or self._client is None:
+            return None
+        try:
+            d = self._client.call(obs_requests.GetRecordStatus()).datain
+            return {"active": bool(d.get("outputActive")), "seconds": (d.get("outputDuration") or 0) / 1000,
+                    "mb": (d.get("outputBytes") or 0) / 1e6}
+        except Exception as e:
+            print(f"[OBS] recording status: {e}")
+            return None
+
     def get_recording_status(self) -> bool:
         if not self._connected or self._client is None:
             return False

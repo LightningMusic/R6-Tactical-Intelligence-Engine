@@ -125,6 +125,10 @@ class _Settings:
         "stability_checks":   4,
         "transcribe_auto":    True,
         "r6_replay_folder":   None,
+        # The status popup (gui/status_popup.py): its key, and whether it comes up by itself when Siege is being
+        # played and no session is recording. Ctrl + the key starts a session.
+        "popup_key":          "F9",
+        "popup_reminder":     True,
         # Discord per-user audio capture (optional feature)
         "discord_bot_token":   "",
         "discord_channel_id":  "",
