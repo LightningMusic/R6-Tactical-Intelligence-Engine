@@ -51,10 +51,12 @@ def repair(rounds: list[tuple[dict, list[dict]]]) -> dict[str, str]:
         touched = set()
         for m in feed:
             for key in ("username", "target"):
-                new = renames.get(str(m.get(key) or ""))
+                old = str(m.get(key) or "")
+                new = renames.get(old)
                 if new in team:
                     m[key] = new
                     touched.add(new)
+                    next(p for p in raw["players"] if p.get("username") == new)["feedName"] = old
         for row in raw.get("stats") or []:
             who = str(row.get("username") or "")
             if who in touched:

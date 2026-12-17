@@ -881,6 +881,8 @@ class RecImporter:
                 "headshots":   headshots,
                 "teamIndex":   team_idx,
                 "is_our_team": (team_idx == our_team_index),
+                # set when the kill feed used another name for them (integration/feed_names.py)
+                **({"feed_name": player["feedName"]} if player.get("feedName") else {}),
             })
 
         # ── Parse kill feed — try multiple locations in JSON ───────

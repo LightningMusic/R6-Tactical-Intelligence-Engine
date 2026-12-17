@@ -144,6 +144,7 @@ def test_the_player_the_feed_calls_something_else_gets_their_kills_back():
     assert [(m["username"], m["target"]) for m in feed] == [("Header", "Foe"), ("Foe2", "Header")]
     row = next(s for s in raw["stats"] if s["username"] == "Header")
     assert (row["kills"], row["headshots"], row["died"]) == (1, 1, True)
+    assert [p.get("feedName") for p in raw["players"]] == [None, None, "Feed", None, None]
     assert rounds[0][0]["stats"][1]["kills"] == 1                                   # nobody else is touched
 
 

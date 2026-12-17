@@ -10,7 +10,8 @@ Point it at a COPY of the database and put the copy back afterwards; it refuses 
 A replay folder is matched to a stored match by roster and time (analysis/match_identity.py). A round is then only
 written when it is provably the same one: same side, same result, and the same kills and deaths for every player
 both sides know. Nothing good is replaced by something worse: a kill feed is kept if the new one is shorter or has
-no times, and positions are kept if the new ones follow fewer players. Kills, deaths and results are never changed.
+no times, and positions are kept if the new ones follow fewer players. Results are never changed, and kills and deaths
+only for a player stored with 0 and 0 because the kill feed used another name for them (integration/feed_names.py).
 Runs at low priority: this is also the gaming PC.
 """
 from __future__ import annotations
@@ -74,6 +75,11 @@ def better_positions(old, new) -> bool:
     return bool(new) and len(new.get("players") or {}) >= len((old or {}).get("players") or {})
 
 
+def two_names(row, p: dict) -> bool:
+    """A row saved as 0 and 0 only because the kill feed calls this player something else."""
+    return bool(p.get("feed_name")) and (row["kills"], row["deaths"]) == (0, 0)
+
+
 def same_round(stored: dict, rows: dict, r: dict, names) -> str:
     """'' when the replay's round is the stored one, else why not. `names` maps a replay name to player ids."""
     if (stored["side"], stored["outcome"]) != (r["side"], r["outcome"]):
@@ -86,6 +92,8 @@ def same_round(stored: dict, rows: dict, r: dict, names) -> str:
         if row is None:
             continue
         both += 1
+        if two_names(row, p):
+            continue
         if (row["kills"], row["deaths"]) != (int(p.get("kills") or 0), int(p.get("deaths") or 0)):
             return "a player's kills or deaths differ"
     return "" if both >= min(3, len(rows)) else "too few players in common"
@@ -154,6 +162,15 @@ def main() -> int:
             if bad:
                 why[bad] += 1
                 continue
+            for p in r["stats"]:
+                row = next((rows[i] for i in names(p.get("username")) if i in rows), None)
+                if row is not None and two_names(row, p):
+                    k, d = int(p.get("kills") or 0), int(p.get("deaths") or 0)
+                    count["players given their kills and deaths back"] += 1
+                    if not args.dry_run:
+                        conn.execute("UPDATE player_round_stats SET kills = ?, deaths = ?, engagements_taken = ?, "
+                                     "engagements_won = ? WHERE stat_id = ?", (k, d, k + d, k, row["stat_id"]))
+                        conn.commit()
             old_text = metric(mid, f"round_{r['n']}_events")
             old = json.loads(old_text) if old_text else None
             if better_events(old, r["events"]):

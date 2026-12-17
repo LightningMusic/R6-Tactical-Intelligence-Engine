@@ -31,6 +31,15 @@ def test_only_the_same_round_is_accepted():
     assert rr.same_round(STORED, ROWS, _round(a=(2, 0), x=(0, 1), y=(1, 1)), names)      # one name in common
 
 
+def test_a_player_with_two_names_does_not_hide_the_round_but_anyone_else_still_does():
+    rows = {**ROWS, 3: {"kills": 0, "deaths": 0}}                           # c was saved before their names were matched
+    r = _round()
+    assert rr.same_round(STORED, rows, r, names)                            # no proof of a second name: not the same round
+    r["stats"][2]["feed_name"] = "other"
+    assert rr.same_round(STORED, rows, r, names) == "" and rr.two_names(rows[3], r["stats"][2])
+    assert not rr.two_names({"kills": 1, "deaths": 0}, r["stats"][2])       # a row with numbers is never overwritten
+
+
 def test_a_kill_feed_is_never_made_worse():
     timed = {"kills": [{"t": 1.0}, {"t": 2.0}]}
     untimed = {"kills": [{"t": None}, {"t": None}]}
