@@ -129,6 +129,9 @@ class _Settings:
         # played and no session is recording. Ctrl + the key starts a session.
         "popup_key":          "F9",
         "popup_reminder":     True,
+        # Start a session by itself while Siege is being played, and end it 10 minutes after (AutoRecord in
+        # app/session_status.py). Records the host's mic and Discord; teammates' recorders wait for Ctrl + the key.
+        "auto_record":        True,
         # Discord per-user audio capture (optional feature)
         "discord_bot_token":   "",
         "discord_channel_id":  "",

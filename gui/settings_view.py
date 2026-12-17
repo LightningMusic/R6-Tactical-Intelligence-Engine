@@ -119,6 +119,16 @@ class SettingsView(QWidget):
         trans_layout.addWidget(self._transcribe_checkbox)
         layout.addWidget(trans_group)
 
+        auto_group = QGroupBox("Automatic Recording")
+        auto_layout = QVBoxLayout(auto_group)
+        self._auto_record_checkbox = QCheckBox("Start a session by itself when I play Siege, and end it 10 minutes after")
+        auto_note = QLabel("Records your mic and everyone in your Discord call. Teammates' own recorders only start when "
+                           "you press Start or Ctrl + the popup key.")
+        auto_note.setWordWrap(True)
+        auto_layout.addWidget(self._auto_record_checkbox)
+        auto_layout.addWidget(auto_note)
+        layout.addWidget(auto_group)
+
         popup_group = QGroupBox("Status Popup (works while you are in the game)")
         popup_form = QFormLayout(popup_group)
         self._popup_key_combo = QComboBox()
@@ -718,6 +728,7 @@ class SettingsView(QWidget):
         self._transcribe_checkbox.setChecked(settings.TRANSCRIBE_AUTO)
         self._popup_key_combo.setCurrentText(str(settings.get("popup_key")))
         self._popup_reminder_checkbox.setChecked(bool(settings.get("popup_reminder")))
+        self._auto_record_checkbox.setChecked(bool(settings.get("auto_record")))
 
     def _save_general(self) -> None:
         folder = self._replay_folder_edit.text().strip()
@@ -727,6 +738,7 @@ class SettingsView(QWidget):
             "transcribe_auto":  self._transcribe_checkbox.isChecked(),
             "popup_key":        self._popup_key_combo.currentText(),
             "popup_reminder":   self._popup_reminder_checkbox.isChecked(),
+            "auto_record":      self._auto_record_checkbox.isChecked(),
             "r6_replay_folder": folder if folder else None,
         })
         settings.save()

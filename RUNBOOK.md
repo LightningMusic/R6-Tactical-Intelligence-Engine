@@ -179,6 +179,16 @@ Foundation_V5 §14 runs through ~Oct 14 (fast transcription, `/solo`). Since the
   - In real fullscreen Windows may not draw it over the game, so it goes on every screen. Not confirmed in a match yet.
   - Matches played while the app was open but not recording are imported at the next Start, without voice.
   - For replays the app never saw: `scripts/import_replays.py --db <matches.db> <folder>`.
+- **2026-12-17, automatic recording:** a session starts by itself while Siege is being played and ends 10 minutes after
+  it closes, or after 30 minutes with nobody at the mouse and keyboard plus those 10 (`AutoRecord` in
+  `app/session_status.py`; Settings > General turns it off, setting `auto_record`, on by default).
+  - It looks for the game's process, not its window, so fullscreen, borderless and windowed are the same. A session
+    records sound only (mic + Discord), which the window mode doesn't touch either.
+  - It does not start teammates' recorders: Ctrl+F9 or the Start button during the session adds them. A session started
+    by hand still starts them at once and is never ended automatically.
+  - Pressing Stop is respected until Siege is closed.
+  - The separate Game Recording and Stream buttons named a window that doesn't exist; they now name Siege's real one.
+    Not tried on a running game yet.
 
 ## 9. References
 

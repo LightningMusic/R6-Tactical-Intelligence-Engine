@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from app.session_status import BAD, GOOD, WARN, Reminder, describe, is_problem
+from app.session_status import BAD, GOOD, WARN, AutoRecord, Reminder, describe, idle_seconds, is_problem
 
 ROOT = Path("C:/replays")
 A, B, C = ROOT / "Match-A", ROOT / "Match-B", ROOT / "Match-C"
@@ -96,6 +96,68 @@ def test_discord_closed_or_a_full_stick_is_a_warning_and_problems_are_listed():
 def test_which_log_lines_count_as_problems():
     assert is_problem("  ⚠ NO SOUND in this match's comms audio") and is_problem("Failed to connect to OBS.")
     assert not is_problem("✓ OBS recording active.") and not is_problem("Session started. OBS recording.")
+
+
+def _auto(steps):
+    """Runs (minute, game_on, idle minutes, session, ready) through one AutoRecord."""
+    a = AutoRecord()
+    return a, [a.tick(m * 60, game, idle * 60, session, ready) for m, game, idle, session, ready in steps]
+
+
+def test_starts_when_siege_is_played_and_stops_ten_minutes_after_it_closes():
+    a = AutoRecord()
+    assert a.tick(0, False, 0, False, True) is None
+    assert a.tick(60, True, 0, False, True) == "start"
+    a.started_it = True                                             # OBS confirmed it
+    assert a.tick(70, True, 0, True, True) is None
+    assert a.tick(80, False, 0, True, True) is None                 # closed, or crashed and coming back
+    assert a.tick(600, False, 0, True, True) is None
+    assert a.tick(671, False, 0, True, True) == "stop"
+    assert a.tick(681, False, 0, True, True) is None                # once, while it saves
+
+
+def test_siege_left_open_overnight_is_not_recorded_all_night():
+    a = AutoRecord()
+    a.started_it = True
+    a.tick(0, True, 0, True, True)
+    said = [(m, a.tick(m * 60, True, m * 60, True, True)) for m in range(1, 400)]
+    assert [m for m, s in said if s == "stop"] == [39]              # 30 idle minutes, then the 10
+    assert a.tick(30000, True, 20000, False, True) is None          # still away: no new session
+    assert a.tick(30010, True, 1, False, True) == "start"           # back
+
+
+def test_a_session_the_host_started_is_never_stopped_by_itself():
+    a, said = _auto([(0, True, 0, True, True), (60, False, 60, True, True), (600, False, 600, True, True)])
+    assert said == [None, None, None]
+
+
+def test_pressing_stop_is_respected_until_siege_is_closed():
+    a = AutoRecord()
+    a.started_it = True
+    a.stopped_by_host()
+    assert a.tick(0, True, 0, False, True) is None
+    assert a.tick(3600, True, 0, False, True) is None
+    a.tick(3610, False, 0, False, True)
+    assert a.tick(3620, True, 0, False, True) == "start"
+
+
+def test_keeps_trying_when_obs_is_not_there_but_not_every_ten_seconds():
+    a = AutoRecord()
+    said = [a.tick(s, True, 0, False, False) for s in range(0, 900, 10)]
+    assert said[0] == "connect" and said.count("connect") == 6      # 0, 1, 2, 3 minutes, then every 5
+    assert a.tick(1000, True, 0, False, True) is None               # waits its turn even when ready again
+    assert a.tick(1100, True, 0, False, True) == "start"
+
+
+def test_an_automatic_session_says_teammates_are_off():
+    rec = {"active": True, "seconds": 5, "mb": 1}
+    _, _, lines = describe({**RUNNING, "recording": rec, "team": False, "start_key": "Ctrl+F9"})
+    assert any("Teammates' recorders are off" in x and "Ctrl+F9" in x for x in lines)
+    assert not any("Teammates" in x for x in describe({**RUNNING, "recording": rec, "team": True})[2])
+
+
+def test_idle_time_is_a_sane_number():
+    assert 0 <= idle_seconds() < 60 * 60 * 24 * 50
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows keys")

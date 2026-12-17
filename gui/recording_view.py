@@ -12,7 +12,7 @@ from app.app_controller import AppController
 from app.config import R6_DISSECT_PATH, get_replay_folder, settings
 from app.global_hotkey import KEYS, GlobalHotkeys
 from app.session_manager import SessionManager
-from app.session_status import BAD, WARN, Reminder, describe, is_problem
+from app.session_status import BAD, WARN, AutoRecord, Reminder, describe, idle_seconds, is_problem
 from gui.status_popup import StatusPopup
 from integration.obs_controller import OBSController
 from integration.rec_importer import RecImporter
@@ -173,6 +173,7 @@ class RecordingView(QWidget):
                 self._obs_watchdog.stop()
             if hasattr(self, "_live_scan_timer"):
                 self._live_scan_timer.stop()
+            self._watch_timer.stop()            # or automatic recording could start OBS again
 
             # Stop the background uploader before anything else touches the
             # drive -- it writes queue.json and deletes uploaded packages on
@@ -515,6 +516,11 @@ class RecordingView(QWidget):
         from PySide6.QtCore import QTimer
         self._popup = StatusPopup(self)
         self._reminder = Reminder()
+        self._auto = AutoRecord()
+        self._auto_start = False                # the start under way is automatic
+        self._auto_failed = False               # said once, not at every retry
+        self._auto_stopped = False              # the import under way follows an automatic stop
+        self._team_on = False                   # teammates' recorders were told to start
         self._game_on = False
         self._recording_lost = False
         self._watching = False
@@ -564,7 +570,23 @@ class RecordingView(QWidget):
         if folders is None:                     # couldn't look; "no matches" here would make every old one new
             return
         self._game_on = game
-        why = self._reminder.tick(game, root, folders, self._session_active or self._starting)
+        session = self._session_active or self._starting
+        why = self._reminder.tick(game, root, folders, session)
+        if settings.get("auto_record"):
+            ready = self.obs.is_connected and self._replay_folder is not None
+            do = self._auto.tick(time.monotonic(), game, idle_seconds(), session, ready)
+            if do == "start":
+                self._log_message("🎮 Siege is being played: starting the session by itself.")
+                self._start_session(auto=True)
+                return                          # the popup comes up once OBS confirms, or says it didn't work
+            if do == "stop":
+                self._log_message("🎮 Nobody has played for 10 minutes: ending the session by itself.")
+                self._stop_session(auto=True)
+                return
+            if do == "connect":
+                if self._replay_folder is None:
+                    self._replay_folder = get_replay_folder()
+                self._connect_obs()
         if why is None:
             return
         if why == "match":
@@ -577,7 +599,8 @@ class RecordingView(QWidget):
                 "stopping": self._session_active and not self._stop_btn.isEnabled(),
                 "missed": len(self._reminder.missed), "problems": list(self._problems),
                 "matches": len(self._session_manager._session_results) if self._session_manager else 0,
-                "start_key": f"Ctrl+{self._key_in_use}" if self._key_in_use in KEYS else None}
+                "start_key": f"Ctrl+{self._key_in_use}" if self._key_in_use in KEYS else None,
+                "team": self._team_on}
 
     def _toggle_popup(self) -> None:
         if self._popup.visible:
@@ -617,6 +640,7 @@ class RecordingView(QWidget):
     def _start_from_game(self) -> None:
         """Ctrl + the popup key. Only ever starts: a slip of the finger mid-match must not stop the recording."""
         if self._session_active or self._starting:
+            self._start_team()
             self._show_status()
         elif self._start_btn.isEnabled():
             self._log_message("🎮 Session started from the game.")
@@ -741,7 +765,8 @@ class RecordingView(QWidget):
 
     def _update_start_button(self) -> None:
         ready = self.obs.is_connected and self._replay_folder is not None
-        self._start_btn.setEnabled(ready)
+        if not self._session_active:            # during a session the button belongs to _start_team
+            self._start_btn.setEnabled(ready)
         obs_ready = self.obs.is_connected
         self._game_rec_btn.setEnabled(obs_ready)
         self._stream_btn.setEnabled(obs_ready)
@@ -750,9 +775,15 @@ class RecordingView(QWidget):
     # SESSION START
     # =====================================================
 
-    def _start_session(self) -> None:
+    def _start_session(self, auto: bool = False) -> None:
+        auto = auto is True                     # the button's clicked signal passes its own False
+        if self._session_active:
+            self._start_team()
+            return
         if not self._replay_folder or self._starting:
             return
+        self._auto_start = auto
+        self._team_on = False
 
         # OBS can be slow to answer and each call may wait up to a minute, so
         # it is driven from a worker thread; the window stays responsive.
@@ -776,6 +807,13 @@ class RecordingView(QWidget):
         except Exception as e:
             print(f"[OBS] Start failed: {e}")
             ok = False
+        if not ok and self._auto_start:
+            # Nobody is looking at OBS, so do what they would: connect again (which opens it if it was closed).
+            try:
+                self.obs.disconnect()
+                ok = bool(self.obs.connect()) and bool(self.obs.start_recording())
+            except Exception as e:
+                print(f"[OBS] Second automatic start failed: {e}")
         self._obs_started.emit(ok)
 
     def _finish_start_session(self, started: bool) -> None:
@@ -783,6 +821,11 @@ class RecordingView(QWidget):
         if not started:
             self._update_start_button()
             self._set_status("❌ OBS did not start recording.", "#e05555")
+            if self._auto_start:
+                self._log_message("⚠ The automatic start failed: OBS is not recording. It tries again by itself.")
+                if self._auto_failed:
+                    return
+                self._auto_failed = True
             self._tell(
                 BAD, "OBS did not start recording",
                 "Look for an error window in OBS, and check it is connected and the scene exists."
@@ -838,6 +881,8 @@ class RecordingView(QWidget):
             )
 
         self._session_active = True
+        self._auto.started_it = self._auto_start
+        self._auto_failed = False
         self._start_btn.setEnabled(False)
         self._stop_btn.setEnabled(True)
         self._set_status("🔴 Recording...", "#e05555")
@@ -859,10 +904,27 @@ class RecordingView(QWidget):
         self._live_scan_timer.timeout.connect(self._run_live_scan)
         self._live_scan_timer.start()
 
-        # ── Teammates' R6Companion: start with us, and say how they're doing.
-        # Re-sent every minute -- that's how companions know this app is
-        # still running. First status report comes on the next tick, once
-        # they've had a chance to check in.
+        if self._auto_start:
+            # Playing by himself must not switch on teammates' microphones. For a practice, one press adds them.
+            self._start_btn.setText("▶  Start Teammates' Recorders Too")
+            self._start_btn.setEnabled(True)
+        else:
+            self._start_team()
+
+        # Self-check: say what (if anything) is wrong now rather than in the debrief. Last on purpose: it can open a
+        # message box, and the timers above must already be running while that waits for a click.
+        self._run_session_selfcheck()
+        self._show_status()
+
+    def _start_team(self) -> None:
+        """Teammates' R6Companion and web recorders: start with us, and say how they're doing. Re-sent every minute --
+        that's how they know this app is still running. The first status report comes on the next tick, once they've
+        had a chance to check in. Does nothing while a session is starting or saving, or when they are already on."""
+        if self._team_on or not self._session_active or not self._stop_btn.isEnabled():
+            return
+        from PySide6.QtCore import QTimer
+        self._team_on = True
+        self._reset_start_button(False)
         self._companions = _CompanionSync()
         self._companions.line.connect(self._log_message)
         self._companions.push(True)
@@ -870,11 +932,11 @@ class RecordingView(QWidget):
         self._companion_timer.setInterval(60_000)
         self._companion_timer.timeout.connect(lambda: self._companions.push(True))
         self._companion_timer.start()
+        self._log_message("👥 Teammates' recorders told to start.")
 
-        # Self-check: say what (if anything) is wrong now rather than in the debrief. Last on purpose: it can open a
-        # message box, and the timers above must already be running while that waits for a click.
-        self._run_session_selfcheck()
-        self._show_status()
+    def _reset_start_button(self, enabled: bool) -> None:
+        self._start_btn.setText("▶  Start Session")
+        self._start_btn.setEnabled(enabled)
 
     def _run_live_scan(self) -> None:
         """Fires one mid-session import pass, unless the previous one is
@@ -919,7 +981,12 @@ class RecordingView(QWidget):
     # SESSION STOP
     # =====================================================
 
-    def _stop_session(self) -> None:
+    def _stop_session(self, auto: bool = False) -> None:
+        auto = auto is True
+        self._auto_stopped = auto
+        if not auto:
+            self._auto.stopped_by_host()        # he means it: no automatic start until Siege is closed
+        self._reset_start_button(False)
         if hasattr(self, "_obs_watchdog"):
             self._obs_watchdog.stop()
         # No new live passes from here on. One already in flight is fine and
@@ -927,7 +994,8 @@ class RecordingView(QWidget):
         # rather than skipping past its results.
         if hasattr(self, "_live_scan_timer"):
             self._live_scan_timer.stop()
-        if hasattr(self, "_companion_timer"):
+        if self._team_on:
+            self._team_on = False
             self._companion_timer.stop()
             self._companions.push(False)       # companions stop and upload their audio
 
@@ -1078,6 +1146,12 @@ class RecordingView(QWidget):
         self._session_active = False
         self._start_btn.setEnabled(True)
         self._progress_label.setText("")
+
+        if self._auto_stopped and not (self._session_manager and self._session_manager._session_results):
+            # Siege was opened and no match was finished: nothing went wrong, so no error box
+            self._log_message("No matches were played in this session.")
+            self._set_status("Idle", "#888")
+            return
 
         if not results:
             self._log_message("No results returned.")

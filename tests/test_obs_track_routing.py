@@ -122,3 +122,18 @@ def test_track_layout_for_a_recording(tmp_path):
     assert oc.track_layout_for(50010.0, f) is None             # failed routing wins for its session
     assert oc.track_layout_for(1000.0 + 13 * 3600, f) is None  # far too old to trust
     assert oc.track_layout_for(1000.0, tmp_path / "missing.json") is None
+
+
+def test_game_video_is_pointed_at_sieges_window_before_it_records():
+    """Scenes saved before 2026-12-17 name "Rainbow Six Siege [RainbowSix.exe]", which matches no window."""
+    from unittest.mock import MagicMock
+    from integration.obs_controller import OBSController
+    obs = OBSController()
+    obs._connected, obs._client = True, MagicMock()
+    obs._client.call.return_value.getOutputActive.return_value = False
+    assert obs.start_game_recording()
+    sent = [c.args[0] for c in obs._client.call.call_args_list]
+    assert [type(r).__name__ for r in sent] == ["SetInputSettings", "SetCurrentProgramScene", "GetRecordStatus", "StartRecord"]
+    aimed = sent[0].dataout["inputSettings"]
+    assert aimed["window"].split(":") == ["Rainbow Six", "R6Game", "RainbowSix.exe"]     # title:class:exe
+    assert aimed["capture_mode"] == "window"                        # not any_fullscreen: he also plays windowed

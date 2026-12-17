@@ -58,6 +58,9 @@ TRACK_LAYOUT = {"mix": MIX_TRACK - 1, "self": MIC_TRACK - 1,
 # priority 2 only the executable has to match, so Discord's changing window
 # title (the channel you're in) doesn't matter.
 _DISCORD_CAPTURE_SETTINGS = {"window": "Discord:Chrome_WidgetWin_1:Discord.exe", "priority": 2}
+# Siege's window, read from the running game 2026-12-17. "window" here means this one window, whether it is fullscreen,
+# borderless or windowed ("any_fullscreen" would miss a windowed game).
+_GAME_CAPTURE_SETTINGS = {"capture_mode": "window", "window": "Rainbow Six:R6Game:RainbowSix.exe", "priority": 2}
 
 
 def record_track_layout(since_epoch: float, layout: dict, path=None) -> None:
@@ -640,11 +643,7 @@ class OBSController:
                         sceneName=SCENE_GAME,
                         inputName="R6_Game_Capture",
                         inputKind="game_capture",
-                        inputSettings={
-                            "capture_mode": "window",
-                            "window":       "Rainbow Six Siege [RainbowSix.exe]",
-                            "allow_transparency": False,
-                        },
+                        inputSettings={**_GAME_CAPTURE_SETTINGS, "allow_transparency": False},
                         sceneItemEnabled=True,
                     ))
                     print(f"[OBS] Added R6_Game_Capture source to {SCENE_GAME}")
@@ -833,10 +832,19 @@ class OBSController:
             return False
 
 
+    def _aim_game_capture(self) -> None:
+        """Scenes made before 2026-12-17 name a window that doesn't exist, so correct it each time it is used."""
+        try:
+            self._client.call(obs_requests.SetInputSettings(inputName="R6_Game_Capture",
+                                                            inputSettings=_GAME_CAPTURE_SETTINGS, overlay=True))
+        except Exception as e:
+            print(f"[OBS] Could not point the game capture at Siege: {e}")
+
     def start_game_recording(self) -> bool:
         """Switch to game scene and start recording (for personal/streaming use)."""
         if not self._connected or self._client is None:
             return False
+        self._aim_game_capture()
         try:
             self._client.call(
                 obs_requests.SetCurrentProgramScene(sceneName=SCENE_GAME)
@@ -905,6 +913,7 @@ class OBSController:
             # Only write when OBS is missing it or has a different one, so we don't churn settings.
             if current is not None and current != saved:
                 self.set_stream_key(saved)
+        self._aim_game_capture()
         try:
             self._client.call(
                 obs_requests.SetCurrentProgramScene(sceneName=SCENE_GAME)
