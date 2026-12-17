@@ -4,6 +4,7 @@ gadget use, every player's positions, and shots. For rounds stored by an older i
 was broken. The record is built by the importer itself, so a re-read round and a fresh import are identical.
 
   python scripts/reread_replays.py --db COPY_OF\\matches.db D:\\R6_Archive\\replays\\server_2026 [...] [--jobs 2]
+  ... --types-only        only save the game type (ranked, custom, ...) of matches stored without one; a minute or two
 
 Point it at a COPY of the database and put the copy back afterwards; it refuses to add matches or rounds.
 
@@ -56,7 +57,19 @@ def read_folder(folder: str) -> dict:
                "events": r.round_events.to_dict() if r.round_events else None,
                "positions": getattr(r, "positions", None), "shots": getattr(r, "shots", None),
                "timestamp": getattr(r, "timestamp", None)} for r in res.rounds or []]
-    return {"folder": Path(folder).name, "played_at": res.played_at, "rounds": rounds, "error": res.error_message}
+    return {"folder": Path(folder).name, "played_at": res.played_at, "rounds": rounds, "error": res.error_message,
+            "n_rounds": len(rounds), "match_type": res.match_type,
+            "users": {p.get("username") for r in rounds for p in r["stats"] if p.get("username")}}
+
+
+def read_type(folder: str) -> dict:
+    """Just the first round's header: who played, when, and what kind of game."""
+    from integration.rec_importer import RecImporter
+    recs = sorted(Path(folder).glob("*.rec"))
+    raw, err = RecImporter(log_callback=lambda _m: None)._run_dissect_with_retry(recs[0])
+    raw = raw or {}
+    return {"folder": Path(folder).name, "played_at": raw.get("timestamp"), "n_rounds": len(recs), "rounds": [],
+            "users": [p.get("username") for p in raw.get("players") or []], "match_type": raw.get("matchType"), "error": err}
 
 
 def timed(events) -> bool:
@@ -105,11 +118,13 @@ def main() -> int:
     ap.add_argument("--jobs", type=int, default=2)
     ap.add_argument("--limit", type=int, default=0, help="stop after this many replay folders (a trial run)")
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--types-only", action="store_true")
     ap.add_argument("sources", nargs="+", type=Path)
     args = ap.parse_args()
 
     from analysis.match_builder import save_round_positions, save_round_shots
     from analysis.match_identity import Index
+    from analysis.match_type import match_type_name
     from integration.positions import decode_blob
 
     low_priority()
@@ -136,18 +151,26 @@ def main() -> int:
     print(f"{len(folders)} replay folders", flush=True)
 
     def store(res: dict) -> str:
-        if not res["rounds"] or not res["played_at"]:
+        if not res["n_rounds"] or not res["played_at"]:
             count["folders unreadable"] += 1
             return f"unreadable: {res['error']}"
-        users = {p.get("username") for r in res["rounds"] for p in r["stats"] if p.get("username")}
         when = datetime.fromisoformat(str(res["played_at"]).rstrip("Z"))
-        mid = index.find(when, users, n_rounds=len(res["rounds"]))
+        mid = index.find(when, res["users"], n_rounds=res["n_rounds"])
         if mid is None:
             count["folders with no stored match"] += 1
             return "no stored match"
         if mid in used:
             count["folders with no stored match"] += 1
             return f"match {mid} was already refreshed from {used[mid]}: left alone"
+        kind = match_type_name(res["match_type"])
+        if kind and conn.execute("SELECT 1 FROM matches WHERE match_id = ? AND match_type IS NULL", (mid,)).fetchone():
+            count["game types saved"] += 1
+            if not args.dry_run:
+                conn.execute("UPDATE matches SET match_type = ? WHERE match_id = ?", (kind, mid))
+                conn.commit()
+        if args.types_only:
+            used[mid] = res["folder"]
+            return f"match {mid}: {kind}"
         done, why = 0, collections.Counter()
         for r in res["rounds"]:
             stored = conn.execute("SELECT round_id, side, outcome FROM rounds WHERE match_id = ? AND round_number = ?",
@@ -212,7 +235,7 @@ def main() -> int:
         return f"match {mid}: {done} of {len(res['rounds'])} rounds" + (f"  skipped {dict(why)}" if why else "")
 
     with cf.ProcessPoolExecutor(args.jobs, initializer=low_priority) as pool:
-        jobs = {pool.submit(read_folder, str(f)): f for f in folders}
+        jobs = {pool.submit(read_type if args.types_only else read_folder, str(f)): f for f in folders}
         for i, job in enumerate(cf.as_completed(jobs), 1):
             try:
                 said = store(job.result())

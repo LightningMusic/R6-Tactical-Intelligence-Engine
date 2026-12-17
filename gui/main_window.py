@@ -5,6 +5,7 @@ from gui.match_view import MatchView
 from gui.recording_view import RecordingView
 from gui.analysis_view import AnalysisView
 from gui.settings_view import SettingsView
+from gui.stats_view import StatsView
 from models.import_result import ImportResult
 from gui.export_view import ExportView
 
@@ -83,12 +84,14 @@ class MainWindow(QMainWindow):
         self.recording_view = RecordingView(controller=self.controller)
         self.match_view     = MatchView()
         self.analysis_view  = AnalysisView(parent=self, controller=self.controller)
+        self.stats_view     = StatsView()
         self.settings_view  = SettingsView()
         self.export_view    = ExportView(parent=self, controller=self.controller)
 
         self.tabs.addTab(self.recording_view, "🎙 Recording")
         self.tabs.addTab(self.match_view,     "📋 Match Input")
         self.tabs.addTab(self.analysis_view,  "📊 Analysis")
+        self.tabs.addTab(self.stats_view,     "📈 Stats")
         self.tabs.addTab(self.settings_view,  "⚙ Settings")
         self.tabs.addTab(self.export_view,    "📦 Export")
 

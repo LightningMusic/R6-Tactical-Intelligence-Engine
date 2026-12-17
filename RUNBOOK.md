@@ -179,6 +179,9 @@ Foundation_V5 §14 runs through ~Oct 14 (fast transcription, `/solo`). Since the
   - In real fullscreen Windows may not draw it over the game, so it goes on every screen. Not confirmed in a match yet.
   - Matches played while the app was open but not recording are imported at the next Start, without voice.
   - For replays the app never saw: `scripts/import_replays.py --db <matches.db> <folder>`.
+- **2026-12-17, Stats tab:** every match on one page with filters. `analysis/stats_page.py` has the numbers and what each
+  one means; `gui/stats_view.py` draws them. Scrim or solo needs the match's game type: for matches stored without one,
+  run `scripts/reread_replays.py --types-only` on a copy of the database.
 - **2026-12-17, automatic recording:** a session starts by itself while Siege is being played and ends 10 minutes after
   it closes, or after 30 minutes with nobody at the mouse and keyboard plus those 10 (`AutoRecord` in
   `app/session_status.py`; Settings > General turns it off, setting `auto_record`, on by default).

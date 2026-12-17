@@ -47,6 +47,19 @@ def is_competition(match_type: Any, *, unknown: bool = True) -> bool:
     return unknown if known is None else known
 
 
+# What the replay calls a playlist, and what players call it. 7 is Unranked (the host's own unranked games of
+# 2026-12-17). The other numbers seen so far (13, 22, 23) are limited-time playlists nobody has named.
+_KINDS = {"ranked": "Ranked", "matchtype(7)": "Unranked", "quickmatch": "Quick match"}
+
+
+def game_kind(match_type: Any) -> Optional[str]:
+    """"Scrim", "Ranked", "Unranked", "Quick match" or "Other"; None when the match has no type saved."""
+    if is_custom(match_type):
+        return "Scrim"
+    name = match_type_name(match_type)
+    return _KINDS.get(name.lower(), "Other") if name else None
+
+
 def label(match_type: Any) -> str:
     """A short human label for logs and the dashboard, e.g. 'CustomGameOnline' or 'Ranked'."""
     return match_type_name(match_type) or "unknown"

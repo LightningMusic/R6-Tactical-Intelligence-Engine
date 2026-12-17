@@ -30,7 +30,7 @@ Checked 2026-12-16; `tests/test_rating.py` recounts the table and the averages f
 from __future__ import annotations
 
 import re
-from typing import Any, NamedTuple, Optional
+from typing import Any, Iterator, NamedTuple, Optional
 
 from analysis.round_sides import FULL_SIDE, UNNAMED, match_sides, norm, readable_rounds
 from analysis.trades import find_trades
@@ -161,12 +161,11 @@ def _gadget_share(stats: Any, derived: dict) -> Optional[float]:
     return sum(shares) / len(shares) if shares else None
 
 
-def rate_match(match: Any, events: Optional[dict], ours: Optional[set] = None, positions: Optional[dict] = None,
-               aliases: Optional[dict] = None) -> dict[int, Rating]:
-    """{player id: Rating} for everyone in the match, both teams. `aliases` {shown name: {replay names}}.
-    A player with no round that can be rated is left out."""
+def rate_rounds(match: Any, events: Optional[dict], ours: Optional[set] = None, positions: Optional[dict] = None,
+                aliases: Optional[dict] = None) -> Iterator[tuple[int, int, dict[str, float]]]:
+    """(round number, player id, {part: points against the average player}) for every player in every round that
+    can be rated, both teams. `aliases` {shown name: {replay names}}."""
     sides = match_sides(match, events, ours, positions)
-    totals: dict[int, tuple[int, dict[str, float]]] = {}
     for rd in readable_rounds(match, events, ours, positions):
         points = round_points(rd, sides)
         ev = (events or {}).get(rd.round.round_number) or {}
@@ -191,8 +190,17 @@ def rate_match(match: Any, events: Optional[dict], ours: Optional[set] = None, p
                 share = _gadget_share(s, next((derived[n] for n in names if n in derived), {}))
                 if share is not None:
                     got["utility"] += UTILITY * (share - UTILITY_USUAL[side])
-            rounds, parts = totals.get(s.player_id, (0, _blank()))
-            totals[s.player_id] = (rounds + 1, {p: parts[p] + got[p] for p in PARTS})
+            yield rd.round.round_number, s.player_id, got
+
+
+def rate_match(match: Any, events: Optional[dict], ours: Optional[set] = None, positions: Optional[dict] = None,
+               aliases: Optional[dict] = None) -> dict[int, Rating]:
+    """{player id: Rating} for everyone in the match, both teams. A player with no round that can be rated is
+    left out."""
+    totals: dict[int, tuple[int, dict[str, float]]] = {}
+    for _n, pid, got in rate_rounds(match, events, ours, positions, aliases):
+        rounds, parts = totals.get(pid, (0, _blank()))
+        totals[pid] = (rounds + 1, {p: parts[p] + got[p] for p in PARTS})
     return {pid: Rating(n, sum(parts.values()), parts) for pid, (n, parts) in totals.items()}
 
 

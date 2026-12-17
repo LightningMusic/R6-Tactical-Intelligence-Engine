@@ -135,7 +135,7 @@ Notes:
   re-read. Its positions and kill times were already complete, so the gain there is the corrected damage and hits.
   Debriefs already saved on the server keep their old text until they are regenerated.
 
-## [ ] Step 4. One stats page with filters
+## [x] Step 4. One stats page with filters (2026-12-17)
 
 Covers: filters for map, site, side, operator, date, and scrim or solo, plus entry kills, trades, clutches,
 headshot % and win rate per site.
@@ -143,6 +143,24 @@ headshot % and win rate per site.
 **Done when:** one page shows all of those stats, and every filter changes every number on it.
 
 Notes:
+- 2026-12-17: a new Stats tab, on branch `roadmap/step-4-stats-page` (`analysis/stats_page.py`, `gui/stats_view.py`). Filters:
+  player, games, map, site, side, operator and dates. It shows rounds won, rating, kills and deaths, opening fights,
+  trades, clutches and headshots, per player and per site. Reading every match takes about 5 seconds once; a filter
+  takes about 10 ms.
+- `tests/test_stats_page.py` has a case per filter in which every number has to change, and counts the December 12
+  backup again with separate code: rounds, wins, kills, deaths and headshots agree exactly.
+- Scrim or solo comes from the game type in the replay, not from how many of us played: 27 ranked and unranked games
+  with 3 or more of us would have passed for scrims. 106 stored matches had no type; `scripts/reread_replays.py --types-only` reads it
+  from the archive. 10 have no replay and only count under "All games".
+- Found on the way:
+  - The saved side is wrong in 12 of 1,281 rounds (11 matches), where the teams swap and in cut-off recordings. The result is
+    right. The page takes the side from the ten operators instead. The importer still saves the wrong side, so debriefs
+    and the Rounds tab still show it. Not fixed there yet.
+  - In 4 custom games the roster was split over both teams. The page gives everyone their own team's side and result,
+    so those rounds count once for each team.
+  - Matches 26 and 211 are the same game, stored twice. The page counts it once; the copy is still in the database.
+- `competition_matches` in `analysis/dashboard_stats.py` still guesses from how many of us played when a type is
+  missing. After the types are filled in, that only touches the 10 matches without a replay.
 
 ## [ ] Step 5. Put it on the map
 
