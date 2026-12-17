@@ -742,7 +742,7 @@ echo.
 
 set "CLIENT_SYNC_FAILED=0"
 robocopy "%DIST_DIR%" "%USB_DEST%" /E /PURGE /XO /R:3 /W:5 ^
-    /XD data exports
+    /XD "%~dp0%DIST_DIR%\data" "%~dp0%DIST_DIR%\exports" "%USB_DEST%\data" "%USB_DEST%\exports"
 if errorlevel 8 (
     echo [ERROR] Robocopy encountered a serious error while syncing the app -- code !errorlevel!.
     echo         Common causes: a locked file -- R6Analyzer.exe still running --
