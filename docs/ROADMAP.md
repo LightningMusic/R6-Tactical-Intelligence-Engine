@@ -86,6 +86,10 @@ Notes:
     rounds, in 15 matches. A few can't be told apart and stay as they are.
 - Still to do before this is live: merge to main, rebuild the stick and the server, and re-read the stored matches
   (`scripts/reread_replays.py`). The player report above should wait for that re-read.
+- 2026-12-17 (later): merged to main, the stick rebuilt, and its database re-read: 1,259 of 1,281 rounds in 216 of 226
+  matches. 31 players with two names (30 rounds, 14 matches) got their kills and deaths back, and the damage credit moved
+  in 1,934 of 11,983 player-rounds. Before and after are in `D:\R6_Archive\reread_2026-12-17`; the old one is also on
+  the stick as `matches.db.bak-reread-20261217`. Still to do: the server (rebuild and re-read), and the player report.
 
 ## [x] Step 3. Replace TPS with a real rating (2026-12-16)
 
