@@ -161,6 +161,9 @@ Foundation_V5 §14 runs through ~Oct 14 (fast transcription, `/solo`). Since the
 - **2026-12-16, Sensitivity tab:** `integration/sensitivity.py` (reads Siege's settings, tags matches, opens SensBridge),
   `analysis/sens_results.py`, `gui/sensitivity_view.py`. SensBridge itself is private and git-ignored: a build only
   includes it when `third_party/sensbridge/SensBridge/sensbridge.py` is present.
+- **2026-12-16 (evening), a session that recorded nothing:** OBS scenes set up between two sessions landed in
+  the user's own collection, so the next Start stayed on a profile whose folder was on another PC. Start now
+  always sets the folder and checks that OBS is really recording; scenes go in the R6Analyzer collection.
 - **2026-12-16 (later), Aim & Settings:** the Sensitivity tab moved to Analysis > Aim & Settings.
   - `integration/aim.py` reads the sensitivity a player was on from the replay itself, for old matches too. It is saved
     per round as `round_<n>_sens`; `scripts/reread_replays.py` fills it in for stored matches.

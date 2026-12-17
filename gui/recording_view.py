@@ -485,9 +485,12 @@ class RecordingView(QWidget):
         if not self._session_active:
             return
         if not self.obs.ensure_recording():
-            self._log_message("⚠ OBS recording check failed — see log above.")
+            self._log_message("⚠ OBS is NOT recording. Look for an error window in OBS; the app keeps retrying "
+                              "every minute.")
+            self._set_status("⚠ NOT RECORDING — check OBS", "#e05555")
         else:
             self._log_message("✓ OBS recording active.")
+            self._set_status("🔴 Recording...", "#e05555")
 
     def _setup_obs_scenes(self) -> None:
         if not self.obs.is_connected:

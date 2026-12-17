@@ -236,6 +236,7 @@ class OBSController:
         self._connected       = False
         self._client: Optional[obswebsocket.obsws] = None
         self._launched_by_us  = False
+        self._started_at: Optional[float] = None  # when this session's recording was started
         self._restore_to: Optional[dict] = None   # the user's own OBS profile/collection, while we're on ours
 
 
@@ -521,6 +522,10 @@ class OBSController:
         if not self._connected or self._client is None:
             print("[OBS] Not connected — cannot set up scenes.")
             return False
+
+        # In our own collection, as a session does. Put into the user's, these scenes make the next Start take it
+        # for a PC already set up for R6 and stay there (2026-12-16: a match recorded nothing).
+        self.use_own_setup()
 
         try:
             # ── Get existing scenes ───────────────────────────────────
@@ -1130,9 +1135,10 @@ class OBSController:
             status = self._client.call(obs_requests.GetRecordStatus())
             if not status.getOutputActive():
                 # A second session in the same run starts from the user's own setup again (switched back at
-                # the last stop): move to ours first, and point it at the stick (the folder is per profile).
-                if self.use_own_setup():
-                    self._client.call(obs_requests.SetRecordDirectory(recordDirectory=str(RECORDINGS_DIR)))
+                # the last stop): move to ours first. The folder is per profile, so set it whichever one is
+                # active: 2026-12-16 a profile from another PC kept a folder that didn't exist here.
+                self.use_own_setup()
+                self._set_record_folder()
                 self.ensure_comms_tracks()      # creates the scene on a fresh collection, so before switching to it
             self._client.call(
                 obs_requests.SetCurrentProgramScene(
@@ -1140,7 +1146,12 @@ class OBSController:
                 )
             )
             if not status.getOutputActive():
+                self._started_at = time.time()
                 self._client.call(obs_requests.StartRecord())
+                # OBS answers "ok" even when it then can't open the file, so ask it.
+                if not self._wait_until_recording():
+                    print("[OBS] OBS accepted the start but is not recording. Look for an error window in OBS.")
+                    return False
                 print(f"[OBS] Recording started.")
             else:
                 print("[OBS] Already recording.")
@@ -1148,6 +1159,16 @@ class OBSController:
         except Exception as e:
             print(f"[OBS] Error starting recording: {e}")
             return False
+
+    def _set_record_folder(self) -> None:
+        self._client.call(obs_requests.SetRecordDirectory(recordDirectory=str(RECORDINGS_DIR)))
+
+    def _wait_until_recording(self, seconds: float = 5.0) -> bool:
+        for _ in range(int(seconds * 2)):
+            if self._client.call(obs_requests.GetRecordStatus()).getOutputActive():
+                return True
+            time.sleep(0.5)
+        return False
 
     def stop_recording(self) -> Optional[str]:
         if not self._connected or self._client is None:
@@ -1188,26 +1209,10 @@ class OBSController:
             if save_path:
                 print(f"[OBS] Recording saved → {save_path}")
             else:
-                # Fall back to latest file in recordings dir
-                try:
-                    files = sorted(
-                        RECORDINGS_DIR.glob("*.mp4"),
-                        key=lambda f: f.stat().st_mtime,
-                        reverse=True,
-                    )
-                    if not files:
-                        files = sorted(
-                            RECORDINGS_DIR.glob("*.mkv"),
-                            key=lambda f: f.stat().st_mtime,
-                            reverse=True,
-                        )
-                    if files:
-                        save_path = str(files[0])
-                        print(f"[OBS] Path not returned — using latest file: {save_path}")
-                    else:
-                        print("[OBS] Warning: no recording file found in recordings folder.")
-                except Exception as e:
-                    print(f"[OBS] Fallback path detection failed: {e}")
+                # The newest file, but never one from before this recording started: that is an earlier session.
+                save_path = self.get_active_recording_path(since=self._started_at)
+                print(f"[OBS] Path not returned — using latest file: {save_path}" if save_path
+                      else "[OBS] Warning: this session has no recording file.")
 
             return save_path
         except Exception as e:
@@ -1277,10 +1282,9 @@ class OBSController:
                 return True
             # Recording stopped — try to restart
             print("[OBS] Recording stopped unexpectedly — restarting...")
+            self._set_record_folder()
             self._client.call(obs_requests.StartRecord())
-            time.sleep(1)
-            status2 = self._client.call(obs_requests.GetRecordStatus())
-            if status2.getOutputActive():
+            if self._wait_until_recording():
                 print("[OBS] Recording restarted successfully.")
                 return True
             print("[OBS] Could not restart recording.")

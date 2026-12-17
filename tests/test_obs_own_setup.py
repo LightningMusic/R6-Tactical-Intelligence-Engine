@@ -17,6 +17,8 @@ class FakeOBS:
         self.params = {"Untitled": {("Output", "Mode"): "Simple"}}
         self.recording = recording
         self.calls = []
+        self.folders = {"Untitled": "C:/Users/someone-else/Videos"}     # per profile; this one isn't on this PC
+        self.good_folder = str(oc.RECORDINGS_DIR)
 
     def call(self, req):
         d, name = req.dataout, req.name
@@ -39,6 +41,15 @@ class FakeOBS:
         elif name in ("CreateSceneCollection", "SetCurrentSceneCollection"):
             self.collections.setdefault(d["sceneCollectionName"], [])
             self.collection = d["sceneCollectionName"]
+        elif name == "SetRecordDirectory":
+            self.folders[self.profile] = d["recordDirectory"]
+        elif name == "StartRecord":         # like OBS: no error back when the folder can't be opened
+            self.recording = self.folders.get(self.profile) == self.good_folder
+        elif name == "StopRecord":
+            self.recording = False
+            req.datain = {}
+        elif name == "CreateScene":
+            self.collections[self.collection].append(d["sceneName"])
         elif name == "SetProfileParameter":
             self.params[self.profile][(d["parameterCategory"], d["parameterName"])] = d["parameterValue"]
         return req
@@ -135,3 +146,47 @@ def test_only_the_sticks_obs_counts_as_running(monkeypatch, tmp_path):
     assert oc._obs_is_running() is True                              # the stick's OBS is up -> ours
     monkeypatch.setattr(oc.psutil, "process_iter", lambda _f: [P("obs64.exe", installed)])
     assert oc._obs_is_running() is False                             # only a machine's OBS up -> not ours
+
+
+def test_setting_up_scenes_between_sessions_does_not_stop_the_next_one_recording(ctl):
+    """2026-12-16: the scenes went into the user's collection, so the second session stayed on a profile whose
+    folder was on another PC, and recorded nothing."""
+    obs = ctl._client = FakeOBS()
+    assert ctl.start_recording() is True
+    ctl.stop_recording()
+    assert obs.profile == "Untitled"
+    ctl.setup_scenes()
+    assert oc.SCENE_COMMS not in obs.collections["Untitled"]
+    assert ctl.start_recording() is True and obs.recording
+
+
+def test_a_profile_with_a_folder_from_another_pc_still_records(ctl):
+    obs = ctl._client = FakeOBS(scenes=("R6_Comms",))        # taken for a PC already set up, so never switched
+    assert ctl.start_recording() is True
+    assert obs.profile == "Untitled" and obs.folders["Untitled"] == obs.good_folder
+
+
+def test_a_start_that_obs_accepts_but_does_not_do_is_reported(ctl):
+    obs = ctl._client = FakeOBS()
+    obs.good_folder = "nowhere"
+    assert ctl.start_recording() is False
+
+
+def test_the_watchdog_repairs_the_folder_before_restarting(ctl):
+    obs = ctl._client = FakeOBS()
+    assert ctl.ensure_recording() is True and obs.recording
+
+
+def test_a_session_that_recorded_nothing_does_not_claim_the_last_ones_file(ctl, tmp_path, monkeypatch):
+    import os, time
+    old = tmp_path / "earlier.mp4"
+    old.write_bytes(b"x")
+    os.utime(old, (time.time() - 3600,) * 2)
+    monkeypatch.setattr(oc, "RECORDINGS_DIR", tmp_path)
+    ctl._client = FakeOBS()
+    assert ctl.start_recording() is True
+    assert ctl.stop_recording() is None
+    new = tmp_path / "now.mkv"
+    new.write_bytes(b"x")
+    assert ctl.start_recording() is True
+    assert ctl.stop_recording() == str(new)
