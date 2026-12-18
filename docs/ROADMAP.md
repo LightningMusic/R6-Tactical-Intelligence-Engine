@@ -263,3 +263,6 @@ Notes:
     fills them (103 matches, 590 rounds, 46 s); new imports save them.
   - Still to do: merge; the server (comms export); the stick (rebuild, and its database's round times); one real
     session to confirm the picture is recorded.
+  - Same day: the server runs this branch (the comms export answers through the public address: 60 matches, 22,442
+    lines, 7 s), and the app was rebuilt and copied to the stick (3,220 files, all hash-checked; its database
+    untouched). Left: merge, the stick database's round times (a checked copy is ready), one real session.
