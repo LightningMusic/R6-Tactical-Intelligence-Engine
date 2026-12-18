@@ -205,6 +205,24 @@ Foundation_V5 §14 runs through ~Oct 14 (fast transcription, `/solo`). Since the
   - Pressing Stop is respected until Siege is closed.
   - The separate Game Recording and Stream buttons named a window that doesn't exist; they now name Siege's real one.
     Not tried on a running game yet.
+- **2026-12-18, comms, recording and guns on the Stats tab (roadmap step 7):**
+  - **Recordings had no picture from 2026-12-11 on.** The recording scene held only mic + Discord; the game capture sat
+    in R6_Game, which nothing records (the PC's own OBS had it in the scene by hand; the stick's portable OBS doesn't).
+    `ensure_comms_tracks` now puts `R6_Game_Capture` in the recorded scene, sized to the canvas; the Start self-check
+    warns when it's missing. So the comment above ("records sound only") is no longer true.
+  - Round start times: `integration/rec_header.py` reads a round's plain header (ms, no r6-dissect);
+    `scripts/reread_replays.py --times-only` fills `round_times` for stored matches (46 s for the archive), and the full
+    re-read now saves them too. They place a moment in the recording: `analysis/vod_index.spot()`. Checked on video:
+    12 Nov round 2 starts on the second the stored time says, and a stored death lands on the round clock's second.
+  - Comms come from the server: `GET /api/v1/comms/export` (`server/services/comms_export.py`) sends every match's
+    speech, flags and opening-pick checks; `integration/server_comms.py` places each on this database's copy of the match
+    (`analysis/match_identity.py`) and saves it as derived metric `server_comms`. The Stats tab fetches once when first
+    shown and has a button.
+  - Stats tab: Shooting (shots a round, shots that hit, damage a shot/round), Guns (each player's gun next to everyone
+    else who fired it in the same rounds), Comms (lines/words a round, share of talking, enemy callouts, opening picks
+    called), and Moments (kills, deaths, openings, trades, clutches, enemy callouts, uncalled opening picks) with Watch
+    (the recording, in the app's own player `gui/video_player.py`, 5 s early) and Replay (the round on the map).
+  - The app build now includes Qt Multimedia (ffmpeg plugin) for that player; no VLC needed.
 
 ## 9. References
 

@@ -50,6 +50,11 @@ class PlayerRound:
     avenged: bool = False
     clutch: Optional[bool] = None           # left alone against at least one: won or lost the round
     points: Optional[float] = None          # rating points; None when the round can't be rated
+    fire: Optional[tuple] = None            # (shots, hits, damage, damage shots) from the fire record; None: not read
+    guns: tuple = ()                        # ((gun, shots, hits, damage, damage shots), ...), each gun fired
+    comms: Optional[tuple] = None           # (lines, words, seconds talking, enemy callouts); None: no comms for the round
+    moments: tuple = ()                     # ((kind, seconds into the round, what happened), ...)
+    fired_as: Optional[str] = None          # the name the round's fire record files this player under
 
 
 @dataclass
@@ -65,6 +70,15 @@ class RoundFacts:
     players: list[PlayerRound] = field(default_factory=list)
     round_number: int = 0
     bans: Optional[list] = None             # [{operator, side, ours}] as the round has them; None: not read
+    gun_rows: tuple = ()                    # ((player, gun, damage shots, hits, damage), ...) for all ten players
+    opening_called: Optional[bool] = None   # the enemy's opening pick was called out before it; None: not checked
+    team_moments: tuple = ()                # moments that belong to the team, not one player
+    started: Optional[float] = None         # epoch the round's recording began (exact, from the replay); None: unknown
+
+
+# What the moments list offers, in its order. A player's moments and the team's ("an opening pick nobody called").
+MOMENT_KINDS = ["Kills", "Deaths", "Opening kills", "Opening deaths", "Trades", "Clutches", "Enemy callouts",
+                "Opening picks not called"]
 
 
 @dataclass(frozen=True)
@@ -90,13 +104,13 @@ def _opening(kills: list[dict], sides: dict[str, bool]) -> Optional[dict]:
         if a is None or b is None:
             return None
         if a != b:
-            return {"killer": norm(k["killer"]), "victim": norm(k["victim"]), "ours": a}
+            return {"killer": norm(k["killer"]), "victim": norm(k["victim"]), "ours": a, "t": k["t"]}
     return None
 
 
-def _alone(rd: ReadableRound, team: bool) -> Optional[set[str]]:
-    """Who of this team (True: ours) was already dead when only one of them was left against at least one enemy;
-    None if that never happened."""
+def _alone(rd: ReadableRound, team: bool) -> Optional[tuple[set[str], float]]:
+    """Who of this team (True: ours) was already dead when only one of them was left against at least one enemy, and
+    when that happened; None if it never did."""
     up = {True: rd.ours, False: rd.theirs}
     dead: set[str] = set()
     for k in rd.kills:
@@ -104,8 +118,54 @@ def _alone(rd: ReadableRound, team: bool) -> Optional[set[str]]:
         if k.victim_ours == team:
             dead.add(k.victim)
         if up[team] == 1 and up[not team] >= 1:
-            return dead
+            return dead, k.t
     return None
+
+
+def _fire(record: Optional[dict], names: set[str]) -> tuple[Optional[tuple], tuple, Optional[str]]:
+    """One player's (shots, hits, damage, damage shots) and guns from a round's fire record (integration/fire_enrich.py).
+    Hits and damage are only known for the shots the damage was matched against ("damage_shots"), so every rate uses
+    that count. A round with a record that doesn't name the player was not measured for them, not a round without
+    shots."""
+    players = {norm(k): v for k, v in ((record or {}).get("players") or {}).items()}
+    filed = next((n for n in sorted(names) if n in players), None)
+    if filed is None:
+        return None, (), None
+    p = players[filed]
+    guns = tuple((w.get("name") or "Unknown gun", int(w.get("shots") or 0), int(w.get("hits") or 0),
+                  int(w.get("damage") or 0), int(w.get("damage_shots") or 0))
+                 for w in p.get("weapons") or [] if w.get("shots"))
+    return (int(p.get("shots") or 0), int(p.get("hits") or 0), int(p.get("damage") or 0),
+            int(p.get("damage_shots") or 0)), guns, filed
+
+
+def _gun_rows(record: Optional[dict]) -> tuple:
+    """Every player's guns in a round, for comparing a player with everyone else who fired the same gun."""
+    return tuple((norm(name), w.get("name") or "Unknown gun", int(w.get("damage_shots") or 0), int(w.get("hits") or 0),
+                  int(w.get("damage") or 0))
+                 for name, p in ((record or {}).get("players") or {}).items()
+                 for w in p.get("weapons") or [] if w.get("damage_shots"))
+
+
+def _talk(heard: Optional[dict], names: set[str]) -> Optional[tuple]:
+    """A player's (lines, words, seconds talking, enemy callouts) in a round's comms; None when the round has no comms, or
+    the player wasn't on the side whose comms they are (the other team in a split custom game)."""
+    if heard is None or (heard["ours"] and not names & heard["ours"]):
+        return None
+    said = [ln for ln in heard["lines"] if norm(ln.get("speaker")) in names]
+    return (len(said), sum(len(str(ln.get("text") or "").split()) for ln in said),
+            round(sum(max(0.0, float(ln.get("end") or ln.get("t") or 0) - float(ln.get("t") or 0)) for ln in said), 1),
+            sum(bool(ln.get("alert")) for ln in said))
+
+
+def _comms_rounds(comms: Optional[dict]) -> dict[int, dict]:
+    """{round number: {"lines": spoken lines, "ours": who was on the comms' side}} from a match's comms
+    (integration/server_comms.py)."""
+    out: dict[int, dict] = {}
+    for r in (comms or {}).get("rounds") or []:
+        if r.get("round_number") is not None:
+            out[int(r["round_number"])] = {"lines": r.get("lines") or [], "ours": {norm(u) for u in r.get("ours") or []}}
+    return out
 
 
 def _correct_sides(match: Any, sides: dict[str, bool], positions: Optional[dict], aliases: Optional[dict]) -> int:
@@ -139,7 +199,10 @@ def _bans_for(listed: Optional[list], team: bool) -> Optional[list]:
 
 
 def match_rounds(match: Any, roster: set[int], events: Optional[dict], positions: Optional[dict],
-                 aliases: Optional[dict], bans: Optional[dict] = None) -> list[RoundFacts]:
+                 aliases: Optional[dict], bans: Optional[dict] = None, shots: Optional[dict] = None,
+                 comms: Optional[dict] = None) -> list[RoundFacts]:
+    """`shots` {round number: fire record} and `comms` (one match's, from the server) are optional: a round without
+    them simply has no shot or comms numbers."""
     sides = match_sides(match, events, None, positions)
     _correct_sides(match, sides, positions, aliases)
     readable = {rd.round.round_number: rd for rd in readable_rounds(match, events, None, positions)}
@@ -147,6 +210,8 @@ def match_rounds(match: Any, roster: set[int], events: Optional[dict], positions
               for n, pid, parts in rate_rounds(match, events, None, positions, aliases)}
     kind = game_kind(getattr(match, "match_type", None))
     played = getattr(match, "datetime_played", None)
+    spoken = _comms_rounds(comms)
+    openings = {int(f["round"]): f for f in (comms or {}).get("openings") or [] if f.get("round") is not None}
     out = []
     for r in match.rounds or []:
         kills = ((events or {}).get(r.round_number) or {}).get("kills") or []
@@ -156,6 +221,22 @@ def match_rounds(match: Any, roster: set[int], events: Optional[dict], positions
         result = {"win": True, "loss": False}.get(r.outcome)
         played_on = {n: s.operator.side for s in r.player_stats or []
                      for n in (norm(s.player.name), *map(norm, (aliases or {}).get(norm(s.player.name)) or ()))}
+        op_of = {n: s.operator.name for s in r.player_stats or []
+                 for n in (norm(s.player.name), *map(norm, (aliases or {}).get(norm(s.player.name)) or ()))}
+        shown_as = {n: s.player.name for s in r.player_stats or [] if s.player_id in roster
+                    for n in (norm(s.player.name), *map(norm, (aliases or {}).get(norm(s.player.name)) or ()))}
+
+        def who(name) -> str:
+            """Us by name and operator, the enemy (whose names we don't know) by operator."""
+            n = norm(name)
+            if n in shown_as:
+                return f"{shown_as[n]} ({op_of.get(n, '?')})"
+            return op_of.get(n) or "someone"
+
+        record = (shots or {}).get(r.round_number)
+        heard = spoken.get(r.round_number)
+        lines = heard["lines"] if heard else None
+        called = openings.get(r.round_number)
         told: dict[bool, RoundFacts] = {}                       # by team: the stored round, and the other side of it
         for s in r.player_stats or []:
             if s.player_id not in roster:
@@ -169,11 +250,41 @@ def match_rounds(match: Any, roster: set[int], events: Optional[dict], positions
                     match.match_id, played.date() if played else None, match.map or "Unknown",
                     (r.site or "").strip() or NO_SITE, r.side if team else OTHER_SIDE.get(r.side, r.side), won, kind,
                     opening["ours"] == team if opening else None, round_number=r.round_number,
-                    bans=_bans_for((bans or {}).get(r.round_number), team))
+                    bans=_bans_for((bans or {}).get(r.round_number), team), gun_rows=_gun_rows(record))
+                if (team and called is not None and called.get("called") is not None and opening
+                        and opening["ours"] != team
+                        and norm(shown_as.get(opening["victim"], "")) == norm(called.get("victim"))):
+                    # The comms are the host's team's, and the server checked the enemy's opening pick on that team.
+                    # It is only used when this copy of the match agrees which pick that was.
+                    told[team].opening_called = bool(called["called"])
+                    if not called["called"] and opening.get("t") is not None:
+                        told[team].team_moments += (("Opening picks not called", opening["t"],
+                                                     f"{who(opening['killer'])} opened on {who(opening['victim'])}"),)
             alone = _alone(rd, team) if rd else None
             mine = [k for k in kills if norm(k.get("killer")) in names and norm(k.get("victim")) not in names
                     and played_on.get(norm(k.get("victim"))) != s.operator.side]        # a team kill is not a kill
             died = any(norm(k.get("victim")) in names for k in kills)
+            fire, guns, fired_as = _fire(record, names)
+            clutch = won if alone is not None and not names & alone[0] else None
+            moments = [("Kills", k["t"], f"{who(k.get('killer'))} killed {who(k.get('victim'))}"
+                        + (" · headshot" if k.get("headshot") else "")) for k in mine if k.get("t") is not None]
+            moments += [("Deaths", k["t"], f"{who(k.get('victim'))} died to {who(k.get('killer'))}")
+                        for k in kills if norm(k.get("victim")) in names and k.get("t") is not None]
+            if opening and opening.get("t") is not None:
+                if opening["killer"] in names:
+                    moments.append(("Opening kills", opening["t"], f"{who(opening['killer'])} opened on "
+                                                                   f"{who(opening['victim'])}"))
+                if opening["victim"] in names:
+                    moments.append(("Opening deaths", opening["t"], f"{who(opening['victim'])} was opened on by "
+                                                                    f"{who(opening['killer'])}"))
+            moments += [("Trades", kills[i]["t"], f"{who(kills[i].get('killer'))} traded {who(kills[i].get('victim'))}")
+                        for i in trades.revenge if norm(kills[i].get("killer")) in names and kills[i].get("t") is not None]
+            if clutch is not None:
+                moments.append(("Clutches", alone[1], f"{s.player.name} ({s.operator.name}) alone, "
+                                                      f"{'won' if clutch else 'lost'} the round"))
+            moments += [("Enemy callouts", float(ln["t"]), f"{s.player.name}: \"{str(ln.get('text') or '').strip()}\"")
+                        for ln in lines or [] if ln.get("alert") and norm(ln.get("speaker")) in names
+                        and ln.get("t") is not None]
             told[team].players.append(PlayerRound(
                 s.player_id, s.player.name, s.operator.name, s.kills, s.deaths,
                 feed_kills=len(mine), headshots=sum(bool(k.get("headshot")) for k in mine),
@@ -182,8 +293,9 @@ def match_rounds(match: Any, roster: set[int], events: Optional[dict], positions
                 trades=sum(norm(kills[i].get("killer")) in names for i in trades.revenge),
                 timed_death=died and timed(kills),
                 avenged=any(norm(kills[i].get("victim")) in names for i in trades.avenged),
-                clutch=won if alone is not None and not names & alone else None,
-                points=points.get((r.round_number, s.player_id))))
+                clutch=clutch,
+                points=points.get((r.round_number, s.player_id)),
+                fire=fire, guns=guns, comms=_talk(heard, names), moments=tuple(moments), fired_as=fired_as))
         out += told.values()
     return out
 
@@ -218,15 +330,21 @@ def _once(matches: list, events: dict) -> list:
 def load_rounds(repo) -> list[RoundFacts]:
     """Every stored round one of the roster played, oldest first. Takes a few seconds for a season, so call it off the window's thread."""
     from analysis.dashboard_stats import load_events_by_match, load_sides_by_match, team_name_aliases
-    from analysis.match_builder import load_bans
+    from analysis.match_builder import load_all_shots, load_bans
+    from integration.server_comms import load_comms
     matches = repo.get_all_matches_full()
     ids = [m.match_id for m in matches]
     events, positions, aliases = load_events_by_match(repo, ids), load_sides_by_match(repo, ids), team_name_aliases(repo)
-    bans = load_bans(repo.db)
+    from analysis.match_builder import load_round_times
+    from analysis.vod_index import round_start
+    bans, shots, comms = load_bans(repo.db), load_all_shots(repo.db), load_comms(repo.db)
+    times = load_round_times(repo.db)
     roster = {p.player_id for p in repo.get_team_players()}
     out = [r for m in _once(matches, events)
            for r in match_rounds(m, roster, events.get(m.match_id), positions.get(m.match_id), aliases,
-                                 bans.get(m.match_id))]
+                                 bans.get(m.match_id), shots.get(m.match_id), comms.get(m.match_id))]
+    for r in out:
+        r.started = round_start((times.get(r.match_id) or {}).get(r.round_number))
     _tidy_sites(out)
     return out
 
@@ -271,11 +389,25 @@ class Totals:
     clutches_won: int = 0
     rated: int = 0
     points: float = 0.0
+    fire_rounds: int = 0                    # player rounds with a fire record
+    shots: int = 0
+    damage: int = 0
+    hits: int = 0
+    damage_shots: int = 0                   # the shots hits and damage were matched against
+    comms_rounds: int = 0                   # player rounds with comms
+    lines: int = 0
+    words: int = 0
+    talk_seconds: float = 0.0
+    callouts: int = 0                       # lines with enemy information (analysis/comms_timeline.is_alert)
+    openings_checked: int = 0               # rounds whose enemy opening pick was checked against the comms
+    openings_called: int = 0
 
-    def add_round(self, won: Optional[bool]) -> None:
+    def add_round(self, won: Optional[bool], opening_called: Optional[bool] = None) -> None:
         self.rounds += 1
         self.decided += won is not None
         self.won += won is True
+        self.openings_checked += opening_called is not None
+        self.openings_called += opening_called is True
 
     def add_player(self, p: PlayerRound) -> None:
         self.kills += p.kills
@@ -292,6 +424,47 @@ class Totals:
         if p.points is not None:
             self.rated += 1
             self.points += p.points
+        if p.fire is not None:
+            self.fire_rounds += 1
+            self.shots += p.fire[0]
+            self.hits += p.fire[1]
+            self.damage += p.fire[2]
+            self.damage_shots += p.fire[3]
+        if p.comms is not None:
+            self.comms_rounds += 1
+            self.lines += p.comms[0]
+            self.words += p.comms[1]
+            self.talk_seconds += p.comms[2]
+            self.callouts += p.comms[3]
+
+    @property
+    def hit_rate(self) -> Optional[float]:
+        """Of the shots the damage was matched against, the share that hurt someone."""
+        return self.hits / self.damage_shots if self.damage_shots else None
+
+    @property
+    def damage_per_shot(self) -> Optional[float]:
+        return self.damage / self.damage_shots if self.damage_shots else None
+
+    @property
+    def damage_per_round(self) -> Optional[float]:
+        return self.damage / self.fire_rounds if self.fire_rounds else None
+
+    @property
+    def shots_per_round(self) -> Optional[float]:
+        return self.shots / self.fire_rounds if self.fire_rounds else None
+
+    @property
+    def lines_per_round(self) -> Optional[float]:
+        return self.lines / self.comms_rounds if self.comms_rounds else None
+
+    @property
+    def words_per_round(self) -> Optional[float]:
+        return self.words / self.comms_rounds if self.comms_rounds else None
+
+    @property
+    def called_rate(self) -> Optional[float]:
+        return self.openings_called / self.openings_checked if self.openings_checked else None
 
     @property
     def win_rate(self) -> Optional[float]:
@@ -385,12 +558,97 @@ def tally_bans(chosen: list[RoundFacts]) -> Bans:
 
 
 @dataclass
+class GunRow:
+    """One player's numbers with one gun, next to everyone else who fired that gun in the same rounds. Compare a
+    player with the same gun, never one gun with another: a slug hits harder and less often than an SMG round."""
+    player: str
+    gun: str
+    rounds: int = 0
+    shots: int = 0
+    hits: int = 0
+    damage: int = 0
+    damage_shots: int = 0
+    others_hits: int = 0
+    others_shots: int = 0                   # everyone else's damage shots with this gun
+
+    @property
+    def hit_rate(self) -> Optional[float]:
+        return self.hits / self.damage_shots if self.damage_shots else None
+
+    @property
+    def damage_per_shot(self) -> Optional[float]:
+        return self.damage / self.damage_shots if self.damage_shots else None
+
+    @property
+    def others_hit_rate(self) -> Optional[float]:
+        return self.others_hits / self.others_shots if self.others_shots else None
+
+
+def tally_guns(chosen: list[RoundFacts]) -> list[GunRow]:
+    """Every gun the chosen players fired, per player, most shots first. "Everyone else" is every other player, on
+    either team, who fired the same gun in the same rounds."""
+    rows: dict[tuple[str, str], GunRow] = {}
+    filed: dict[str, set[str]] = collections.defaultdict(set)             # player -> names their fire is filed under
+    for r in chosen:
+        for p in r.players:
+            if p.fired_as:
+                filed[p.name].add(p.fired_as)
+            for gun, shots, hits, damage, dshots in p.guns:
+                row = rows.setdefault((p.name, gun), GunRow(p.name, gun))
+                row.rounds += 1
+                row.shots += shots
+                row.hits += hits
+                row.damage += damage
+                row.damage_shots += dshots
+    by_gun: dict[str, list[GunRow]] = collections.defaultdict(list)
+    for row in rows.values():
+        by_gun[row.gun].append(row)
+    seen = set()
+    for r in chosen:
+        if (r.match_id, r.round_number) in seen:            # a split custom game is in the list once for each team
+            continue
+        seen.add((r.match_id, r.round_number))
+        for name, gun, dshots, hits, _damage in r.gun_rows:
+            for row in by_gun.get(gun, ()):
+                if name not in filed[row.player]:
+                    row.others_hits += hits
+                    row.others_shots += dshots
+    return sorted(rows.values(), key=lambda x: (-x.shots, x.player, x.gun))
+
+
+@dataclass
+class Moment:
+    match_id: int
+    round_number: int
+    day: Optional[date]
+    map: str
+    kind: str
+    t: float                                # seconds since the round's prep began, the kill feed's clock
+    what: str
+    started: Optional[float] = None         # when the round began (epoch), which places it in a recording
+
+
+def moments(chosen: list[RoundFacts], kind: str) -> list[Moment]:
+    """Every moment of one kind in the chosen rounds, newest first."""
+    out = []
+    seen = set()
+    for r in chosen:
+        for k, t, what in (*r.team_moments, *(m for p in r.players for m in p.moments)):
+            if k == kind and t is not None and (r.match_id, r.round_number, k, t, what) not in seen:
+                seen.add((r.match_id, r.round_number, k, t, what))
+                out.append(Moment(r.match_id, r.round_number, r.day, r.map, k, float(t), what, r.started))
+    out.sort(key=lambda m: (m.day or date.min, m.match_id, m.round_number, m.t), reverse=True)
+    return out
+
+
+@dataclass
 class Summary:
     matches: int
     total: Totals
     players: list[tuple[str, Totals]]       # most rounds first
     sites: list[SiteRow]                    # most rounds first
     bans: Bans = field(default_factory=Bans)
+    guns: list[GunRow] = field(default_factory=list)
 
 
 def summarize(chosen: list[RoundFacts]) -> Summary:
@@ -398,7 +656,7 @@ def summarize(chosen: list[RoundFacts]) -> Summary:
     players: dict[int, tuple[str, Totals]] = {}
     sites: dict[tuple[str, str], SiteRow] = {}
     for r in chosen:
-        total.add_round(r.won)
+        total.add_round(r.won, r.opening_called)
         row = sites.setdefault((r.map, r.site), SiteRow(r.map, r.site))
         for t in (row.both, *([getattr(row, r.side)] if r.side in ("attack", "defense") else [])):
             t.add_round(r.won)
@@ -411,4 +669,5 @@ def summarize(chosen: list[RoundFacts]) -> Summary:
             t.add_player(p)
     return Summary(len({r.match_id for r in chosen}), total,
                    sorted(players.values(), key=lambda x: (-x[1].rounds, x[0])),
-                   sorted(sites.values(), key=lambda x: (-x.both.rounds, x.map, x.site)), tally_bans(chosen))
+                   sorted(sites.values(), key=lambda x: (-x.both.rounds, x.map, x.site)), tally_bans(chosen),
+                   tally_guns(chosen))

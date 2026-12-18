@@ -246,3 +246,20 @@ into the stats page.
 moment in the recording.
 
 Notes:
+- 2026-12-18 (built, on branch `roadmap/step-7-comms-video-guns`):
+  - **Found on the way: every recording from 11 to 16 December is black** (sound only). The recording scene held only the
+    mic and Discord; the game capture was in a scene nothing records. Fixed: each Start puts the game picture in the
+    recorded scene. Needs one real session to confirm. Recordings up to 2 December have the picture.
+  - Shots, damage and guns: a Shooting table (shots a round, shots that hit, damage a shot and a round) and a Guns table
+    that puts each player's gun next to everyone else who fired the same gun in the same rounds. Read for 1,242 of
+    1,260 of Elijah's rounds.
+  - Comms: copied from the server (new `comms/export`), placed on the app's own matches (60 of 60). Comms table: lines
+    and words a round, share of the talking, enemy callouts, and how often the enemy's opening pick was called first
+    (scrims: 5 of 66).
+  - Moments: kills, deaths, openings, trades, clutches, enemy callouts and uncalled opening picks, each with Watch
+    (opens the recording in the app's own player, 5 s before) and Replay. Checked on video: the stored time of a
+    death lands on the second the round clock shows it.
+  - Round start times are what place a moment; only 14 of the 84 recorded matches had them. `--times-only` re-read
+    fills them (103 matches, 590 rounds, 46 s); new imports save them.
+  - Still to do: merge; the server (comms export); the stick (rebuild, and its database's round times); one real
+    session to confirm the picture is recorded.

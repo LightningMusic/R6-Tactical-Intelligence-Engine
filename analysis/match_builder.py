@@ -360,6 +360,38 @@ def load_round_shots(db, match_id: int) -> dict[int, dict]:
     return out
 
 
+def load_round_times(db) -> dict[int, dict[int, str]]:
+    """{match id: {round number: local-ISO start}} for every match whose round times are stored."""
+    out: dict[int, dict[int, str]] = {}
+    with db.get_connection() as conn:
+        rows = conn.execute("SELECT match_id, metric_text FROM derived_metrics WHERE metric_name = 'round_times' "
+                            "AND metric_text IS NOT NULL ORDER BY metric_id").fetchall()
+    for mid, text in rows:
+        try:
+            out[mid] = {int(k): v for k, v in json.loads(text).items() if v}
+        except (TypeError, ValueError, AttributeError):
+            continue
+    return out
+
+
+def load_all_shots(db) -> dict[int, dict[int, dict]]:
+    """{match id: {round number: shots}} for every stored match, in one read. As load_round_shots: a missing round was
+    never decoded."""
+    from integration.positions import decode_blob
+    out: dict[int, dict[int, dict]] = {}
+    with db.get_connection() as conn:
+        rows = conn.execute("SELECT match_id, metric_name, metric_text FROM derived_metrics "
+                            "WHERE metric_name LIKE 'round_%_shots' AND metric_text IS NOT NULL").fetchall()
+    for mid, name, text in rows:
+        try:
+            blob = decode_blob(text)
+            if blob:
+                out.setdefault(mid, {})[int(str(name).split("_")[1])] = blob
+        except (ValueError, IndexError):
+            continue
+    return out
+
+
 def save_raw_player_stats(
     repo: "Repository",
     round_id: int,

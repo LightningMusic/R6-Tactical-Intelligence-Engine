@@ -137,6 +137,9 @@ hiddenimports = [
     "PySide6.QtCore",
     "PySide6.QtGui",
     "PySide6.QtWidgets",
+    # The Stats tab plays a recording at a moment (gui/video_player.py); the hook brings the ffmpeg media plugin.
+    "PySide6.QtMultimedia",
+    "PySide6.QtMultimediaWidgets",
     "sqlite3",
     # Loaded by SensBridge, which ships as a plain file PyInstaller can't see into.
     "http.server", "hmac", "ipaddress", "secrets", "ssl", "webbrowser", "winreg",

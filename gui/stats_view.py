@@ -15,7 +15,8 @@ from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDateEdit, QFrame, 
                                QLabel, QPushButton, QScrollArea, QSizePolicy, QTableWidget, QTableWidgetItem, QVBoxLayout,
                                QWidget)
 
-from analysis.stats_page import FEW_ROUNDS, Filters, RoundFacts, Summary, Totals, load_rounds, select, summarize
+from analysis.stats_page import (FEW_ROUNDS, MOMENT_KINDS, Filters, Moment, RoundFacts, Summary, Totals, load_rounds,
+                                 moments, select, summarize)
 
 GREY = QColor("#8c8c8c")
 CHOOSE_DATES = -1
@@ -27,6 +28,12 @@ PLAYER_COLUMNS = ["Player", "Rounds", "Rounds won", "Rating", "Kills", "Deaths",
                   "Trades", "Deaths avenged", "Clutches won", "Headshots"]
 SITE_COLUMNS = ["Map", "Site", "Rounds", "Rounds won", "Won on attack", "Won on defense", "First kills", "First deaths"]
 BAN_COLUMNS = ["Banned by", "Operator", "Side", "Games", "Rounds won while banned"]
+SHOOTING_COLUMNS = ["Player", "Rounds read", "Shots a round", "Shots that hit", "Damage a shot", "Damage a round"]
+GUN_COLUMNS = ["Player", "Gun", "Rounds", "Shots", "Shots that hit", "Damage a shot", "Everyone else with it: hit"]
+COMMS_COLUMNS = ["Player", "Rounds with comms", "Lines a round", "Words a round", "Share of the talking",
+                 "Enemy callouts"]
+MOMENT_COLUMNS = ["Date", "Map", "Round", "When", "What", "Recording", "", ""]
+MOST_MOMENTS = 200
 
 Cell = tuple[str, float]                    # what it says, and what it sorts by
 
@@ -60,6 +67,39 @@ def tiles(t: Totals) -> list[tuple[str, str, str]]:
     ]
 
 
+def per(v: Optional[float], digits: int = 1) -> Cell:
+    return ("–", -1.0) if v is None else (f"{v:.{digits}f}", v)
+
+
+def shooting_cells(name: str, t: Totals) -> list[Cell]:
+    return [(name, 0), count(t.fire_rounds), per(t.shots_per_round), share(t.hit_rate, t.hits, t.damage_shots),
+            per(t.damage_per_shot, 2), per(t.damage_per_round, 0)]
+
+
+def gun_cells(g) -> list[Cell]:
+    return [(g.player, 0), (g.gun, 0), count(g.rounds), count(g.shots), share(g.hit_rate, g.hits, g.damage_shots),
+            per(g.damage_per_shot, 2), share(g.others_hit_rate, g.others_hits, g.others_shots)]
+
+
+def comms_cells(name: str, t: Totals, all_talk: float) -> list[Cell]:
+    return [(name, 0), count(t.comms_rounds), per(t.lines_per_round), per(t.words_per_round),
+            (pct(t.talk_seconds / all_talk) if all_talk and t.comms_rounds else "–",
+             t.talk_seconds / all_talk if all_talk and t.comms_rounds else -1.0),
+            count(t.callouts)]
+
+
+def when(t: float) -> str:
+    """Seconds into a round, as the time since its prep began."""
+    s = max(0, int(t))
+    return f"{s // 60}:{s % 60:02d} in"
+
+
+def hms(seconds: float) -> str:
+    s = max(0, int(seconds))
+    h, rem = divmod(s, 3600)
+    return f"{h}:{rem // 60:02d}:{rem % 60:02d}" if h else f"{rem // 60}:{rem % 60:02d}"
+
+
 def player_cells(name: str, t: Totals) -> list[Cell]:
     return [(name, 0), count(t.rounds), share(t.win_rate, t.won, t.decided), rating(t), count(t.kills), count(t.deaths),
             count(t.first_kills), count(t.first_deaths), count(t.trades),
@@ -82,6 +122,7 @@ class _Item(QTableWidgetItem):
 
 class StatsView(QWidget):
     _loaded = Signal(object, object)                                    # signature, rounds or the error
+    _comms_fetched = Signal(object)
 
     def __init__(self, parent: Optional[QWidget] = None, make_repo: Optional[Callable] = None):
         super().__init__(parent)
@@ -91,7 +132,13 @@ class StatsView(QWidget):
         self._filling = True                                            # the boxes fire while they are being made
         self.rounds: list[RoundFacts] = []
         self.summary: Optional[Summary] = None
+        self.picked: list[RoundFacts] = []
+        self.recordings_dir = None                                     # set by the first read; tests set their own
+        self._segments: list = []
+        self._comms_tried = False
+        self._comms_fetching = False
         self._loaded.connect(self._on_loaded)
+        self._comms_fetched.connect(self._on_comms_fetched)
         self._build()
         self._filling = False
 
@@ -183,6 +230,45 @@ class StatsView(QWidget):
         self.ban_note.setWordWrap(True)
         self.ban_note.setStyleSheet("color: #999;")
         layout.addWidget(self.ban_note)
+
+        self.shooting_table = self._table(layout, "Shooting", SHOOTING_COLUMNS, words=1)
+        self.gun_table = self._table(layout, "Guns", GUN_COLUMNS, words=2)
+        self.shooting_note = self._note(layout)
+        self.comms_table = self._table(layout, "Comms", COMMS_COLUMNS, words=1)
+        comms_row = QHBoxLayout()
+        self.comms_note = QLabel("")
+        self.comms_note.setWordWrap(True)
+        self.comms_note.setStyleSheet("color: #999;")
+        comms_row.addWidget(self.comms_note, 1)
+        self.comms_button = QPushButton("Get comms from the server")
+        self.comms_button.clicked.connect(lambda _c=False: self.fetch_comms())
+        comms_row.addWidget(self.comms_button, 0, Qt.AlignmentFlag.AlignTop)
+        layout.addLayout(comms_row)
+
+        title = QLabel("Moments")
+        title.setStyleSheet("font-size: 16px; font-weight: bold;")
+        layout.addWidget(title)
+        pick = QHBoxLayout()
+        self.moment_box = QComboBox()
+        for kind in MOMENT_KINDS:
+            self.moment_box.addItem(kind, kind)
+        self.moment_box.currentIndexChanged.connect(lambda _i: self._fill_moments())
+        pick.addWidget(self.moment_box)
+        self.moment_count = QLabel("")
+        self.moment_count.setStyleSheet("color: #aaa;")
+        pick.addWidget(self.moment_count, 1)
+        layout.addLayout(pick)
+        self.moment_table = QTableWidget(0, len(MOMENT_COLUMNS))
+        self.moment_table.setHorizontalHeaderLabels(MOMENT_COLUMNS)
+        self.moment_table.verticalHeader().setVisible(False)
+        self.moment_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.moment_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        header = self.moment_table.horizontalHeader()
+        header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+        header.setSectionResizeMode(4, QHeaderView.ResizeMode.Stretch)
+        self.moment_table.setMinimumHeight(260)
+        layout.addWidget(self.moment_table)
+        self.moment_note = self._note(layout)
         note = QLabel(
             f"Click a column to sort by it. Grey rows have fewer than {FEW_ROUNDS} rounds, which is mostly luck. With an "
             "operator chosen, only the rounds where one of you played it count, and only that player's numbers. Random "
@@ -195,6 +281,14 @@ class StatsView(QWidget):
         note.setStyleSheet("color: #999;")
         layout.addWidget(note)
         layout.addStretch()
+
+    @staticmethod
+    def _note(layout) -> QLabel:
+        label = QLabel("")
+        label.setWordWrap(True)
+        label.setStyleSheet("color: #999;")
+        layout.addWidget(label)
+        return label
 
     def _filter(self, grid: QGridLayout, column: int, name: str, stretch: int = 1) -> QComboBox:
         label = QLabel(name)
@@ -233,6 +327,8 @@ class StatsView(QWidget):
     def showEvent(self, event) -> None:
         super().showEvent(event)
         self.refresh()
+        if not self._comms_tried:
+            self.fetch_comms(quiet=True)
 
     def refresh(self) -> None:
         """Read the matches if anything changed since last time."""
@@ -252,11 +348,61 @@ class StatsView(QWidget):
                     repo = Repository()
                 signature = repo.data_signature()
                 result = None if signature == known else load_rounds(repo)
+                if result is not None:
+                    self._segments = self._find_recordings()
             except Exception as e:                                      # noqa: BLE001 - shown on the page
                 signature, result = known, e
             self._loaded.emit(signature, result)
 
         threading.Thread(target=work, daemon=True, name="StatsLoad").start()
+
+    def _find_recordings(self) -> list:
+        """The recordings in the app's recordings folder, each with when it started and ended."""
+        try:
+            from analysis.vod_index import recordings_in
+            if self.recordings_dir is None:
+                from app.config import RECORDINGS_DIR
+                self.recordings_dir = RECORDINGS_DIR
+            return recordings_in(self.recordings_dir)
+        except Exception:                                               # noqa: BLE001 - no recordings is fine
+            return []
+
+    def fetch_comms(self, quiet: bool = False) -> None:
+        """Copies the comms from the server (integration/server_comms.py), then reads the matches again."""
+        if self._comms_fetching:
+            return
+        self._comms_tried = self._comms_fetching = True
+        self.comms_button.setEnabled(False)
+        self.comms_button.setText("Getting comms…")
+
+        def work() -> None:
+            try:
+                from integration import server_comms
+                repo = self._make_repo() if self._make_repo else None
+                result = server_comms.fetch(repo.db if repo is not None else None)
+            except Exception as e:                                      # noqa: BLE001 - shown on the page
+                result = {"error": str(e)}
+            result["quiet"] = quiet
+            try:
+                self._comms_fetched.emit(result)
+            except RuntimeError:
+                pass
+
+        threading.Thread(target=work, daemon=True, name="CommsFetch").start()
+
+    def _on_comms_fetched(self, result: dict) -> None:
+        self._comms_fetching = False
+        self.comms_button.setEnabled(True)
+        self.comms_button.setText("Get comms from the server")
+        if "error" in result:
+            self.comms_button.setToolTip(result["error"])
+            if not result.get("quiet"):
+                self.comms_note.setText(result["error"])
+            return
+        self.comms_button.setToolTip(f"Comms for {result['matches']} matches copied from the server "
+                                     f"({result['lines']} lines).")
+        self._signature = None                                          # comms don't change the signature
+        self.refresh()
 
     def _on_loaded(self, signature, result) -> None:
         self._loading = False
@@ -347,6 +493,90 @@ class StatsView(QWidget):
                                       share(row.win_rate, row.won, row.decided)], row.decided)
                                     for who, rows in (("Them", b.theirs), ("Us", b.ours)) for row in rows])
         self.ban_note.setText(self._ban_note(b))
+        self._fill(self.shooting_table, [(shooting_cells(n, t), t.fire_rounds) for n, t in s.players])
+        self._fill(self.gun_table, [(gun_cells(g), g.rounds) for g in s.guns], most=12)
+        self.shooting_note.setText(self._shooting_note(s.total))
+        all_talk = sum(t.talk_seconds for _n, t in s.players)
+        self._fill(self.comms_table, [(comms_cells(n, t, all_talk), t.comms_rounds) for n, t in s.players])
+        self.comms_note.setText(self._comms_note(s.total))
+        self.picked = picked
+        self._fill_moments()
+
+    @staticmethod
+    def _shooting_note(t: Totals) -> str:
+        if not t.rounds:
+            return ""
+        if not t.fire_rounds:
+            return "None of these rounds has its shots read yet. They are read from the replay when a match is imported."
+        return ("Shots, hits and damage are read from the replay. A hit is a shot that took health off someone; the "
+                "replay doesn't say who fired the bullet that did it, so it is matched to whoever was shooting at that "
+                "player just before, which picks the wrong shooter about one time in ten. Compare a player with "
+                "everyone else on the same gun, not one gun with another: a slug hits harder and less often than an SMG "
+                "round, and shots at gadgets, walls and hatches count as shots too.")
+
+    @staticmethod
+    def _comms_note(t: Totals) -> str:
+        if not t.rounds:
+            return ""
+        if not t.comms_rounds:
+            return ("None of these rounds has comms. Comms come from the server, which builds them from the recordings "
+                    "this app uploads; press the button to copy them.")
+        text = ("Comms are transcribed on the server from the session recordings, so a quiet player may also be one whose "
+                "mic wasn't picked up, and a mic that hears the room can count other people's words. An enemy callout is "
+                "a line that says where an enemy is or what they did.")
+        if t.openings_checked:
+            text += (f" The enemy's opening pick was called out before it in {t.openings_called} of "
+                     f"{t.openings_checked} rounds ({pct(t.called_rate)}).")
+        return text
+
+    def _fill_moments(self) -> None:
+        kind = self.moment_box.currentData()
+        found = moments(self.picked, kind) if kind else []
+        shown = found[:MOST_MOMENTS]
+        table = self.moment_table
+        table.clearContents()                                           # drops the last list's buttons too
+        table.setRowCount(len(shown))
+        placed = 0
+        for i, m in enumerate(shown):
+            at = self._spot(m)
+            placed += at is not None
+            cells = [m.day.strftime("%b %d, %Y") if m.day else "?", m.map, f"R{m.round_number}", when(m.t), m.what,
+                     f"{at[0].stem}, {hms(at[1])}" if at else "not recorded"]
+            for j, text in enumerate(cells):
+                item = QTableWidgetItem(text)
+                if j == 5 and at is None:
+                    item.setForeground(GREY)
+                table.setItem(i, j, item)
+            watch = QPushButton("Watch")
+            watch.setEnabled(at is not None)
+            watch.setToolTip("Play your recording from a few seconds before this." if at else
+                             "No recording on this PC covers this round.")
+            watch.clicked.connect(lambda _c=False, m=m: self._watch_moment(m))
+            replay = QPushButton("Replay")
+            replay.setToolTip("Watch the round's movement on the map from a few seconds before this.")
+            replay.clicked.connect(lambda _c=False, m=m: self._watch(m.match_id, m.round_number, m.t, None))
+            table.setCellWidget(i, 6, watch)
+            table.setCellWidget(i, 7, replay)
+        more = f" (the newest {MOST_MOMENTS} are listed)" if len(found) > MOST_MOMENTS else ""
+        self.moment_count.setText(f"{len(found)} in these rounds{more}." if found else "None in these rounds.")
+        self.moment_note.setText(
+            f"{placed} of the {len(shown)} listed are in a recording on this PC. Watch plays it from five seconds before "
+            "the moment. Recordings made from 11 to 16 December 2026 have sound but no picture: OBS wasn't recording "
+            "the game then. Replay shows the round on the map, from the replay file." if shown else "")
+
+    def _spot(self, m: Moment):
+        from analysis.vod_index import spot
+        return spot(m.started, m.t, self._segments)
+
+    def _watch_moment(self, m: Moment) -> None:
+        at = self._spot(m)
+        if at is None:
+            return
+        from gui.video_player import open_recording
+        said = open_recording(self, self.recordings_dir, at[0].name, at[1],
+                              f"{m.map}, round {m.round_number}, {when(m.t)}: {m.what}")
+        if said:
+            self.moment_note.setText(said)
 
     @staticmethod
     def _ban_note(b) -> str:
@@ -385,7 +615,8 @@ class StatsView(QWidget):
         return text
 
     @staticmethod
-    def _fill(table: QTableWidget, rows: list[tuple[list[Cell], int]]) -> None:
+    def _fill(table: QTableWidget, rows: list[tuple[list[Cell], int]], most: Optional[int] = None) -> None:
+        """Writes the rows; the table grows to show them all, or `most` of them with a scroll bar for the rest."""
         table.setSortingEnabled(False)                                  # or rows move while they are being written
         table.setRowCount(len(rows))
         for i, (cells, rounds) in enumerate(rows):
@@ -395,5 +626,8 @@ class StatsView(QWidget):
                     item.setForeground(GREY)
                 table.setItem(i, j, item)
         table.setSortingEnabled(True)
-        height = table.horizontalHeader().sizeHint().height() + 4 + sum(table.rowHeight(i) for i in range(len(rows)))
+        seen = len(rows) if most is None else min(most, len(rows))
+        table.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded if seen < len(rows)
+                                         else Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        height = table.horizontalHeader().sizeHint().height() + 4 + sum(table.rowHeight(i) for i in range(seen))
         table.setFixedHeight(height + table.horizontalScrollBar().sizeHint().height())

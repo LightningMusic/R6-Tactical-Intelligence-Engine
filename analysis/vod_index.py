@@ -137,6 +137,25 @@ def _locate(epoch: float, segments) -> Optional[tuple[Path, float]]:
     return None
 
 
+def recordings_in(recordings_dir: Path):
+    """Every recording in the folder as (start epoch, end epoch, file), for placing moments with spot()."""
+    return _resolve_segments(Path(recordings_dir), None)
+
+
+def round_start(iso: Optional[str]) -> Optional[float]:
+    """A stored round time (local ISO, see TimelineAligner) as epoch seconds."""
+    return _local_epoch(iso)
+
+
+def spot(started: Optional[float], t: float, segments, lead: float = 5.0) -> Optional[tuple[Path, float]]:
+    """(recording, seconds into it) for a moment `t` seconds into a round that started at `started`, `lead` seconds
+    early so the lead-up is in view. None when the round's start isn't known exactly or no recording covers it."""
+    if started is None:
+        return None
+    at = _locate(started + max(0.0, t - lead), segments)
+    return at if at is not None else _locate(started + t, segments)
+
+
 def build_vod_index(match: Any, round_times: Optional[dict], recordings_dir: Path,
                     events: Optional[dict] = None, ours: Optional[set[str]] = None,
                     display: Optional[dict[str, str]] = None, name_of=None,
