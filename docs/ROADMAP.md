@@ -90,6 +90,9 @@ Notes:
   matches. 31 players with two names (30 rounds, 14 matches) got their kills and deaths back, and the damage credit moved
   in 1,934 of 11,983 player-rounds. Before and after are in `D:\R6_Archive\reread_2026-12-17`; the old one is also on
   the stick as `matches.db.bak-reread-20261217`. Still to do: the server (rebuild and re-read), and the player report.
+- 2026-12-18 (server updated): the server has this code, and its copy was re-read: 455 rounds in 77 matches, 19
+  players got their kills and deaths back. Before and after are in `D:\R6_Archive\server_update_2026-12-18`; the
+  server keeps the old one as `matches.db.bak-update-20261218`. Still to do: the player report.
 
 ## [x] Step 3. Replace TPS with a real rating (2026-12-16)
 
@@ -163,6 +166,7 @@ Notes:
   missing. After the types are filled in, that only touches the 10 matches without a replay.
 - 2026-12-17 (later): merged to main, the stick rebuilt, and the 106 game types saved in its database (nothing else in it
   changed; the old one is beside it as `matches.db.bak-types-20261217`). Still to do: the server, once, with steps 2 and 4.
+- 2026-12-18 (server updated): the server has this code, and its 77 matches without a game type got one.
 
 ## [x] Step 5. Put it on the map (2026-12-17)
 
@@ -188,6 +192,8 @@ Notes:
     100 on Chalet and Border and never more (it follows the scoreboard when the movement disagrees).
 - 2026-12-17: merged into main and on the R6_PROJ stick (app rebuilt, all 3,181 files checked), with the 8 floor plans
   in its data\floor_plans. The server is not updated yet, so the dashboard links wait for that.
+- 2026-12-18 (server updated): the server has this code; both dashboards link the round replay, and the replay draws
+  the floor plans.
 
 ## [ ] Step 6. Bans and map veto in opponent scouting
 
