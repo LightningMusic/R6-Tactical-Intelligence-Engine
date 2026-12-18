@@ -233,6 +233,9 @@ Notes:
   before/after copies in D:\R6_Archive\stick_bans_2026-12-18). The server runs this code, so new uploads save
   bans. The server's 77 stored matches have none yet; a `--bans-only` re-read of a copy plus the usual row merge
   would add them.
+- 2026-12-18 (server backfilled): done. 455 round ban lists (430 with bans) added to the 77 server matches that
+  have replays; nothing else changed. The server keeps the old database as `matches.db.bak-bans-20261218`;
+  before/after copies in D:\R6_Archive\server_bans_2026-12-18.
 
 ## [ ] Step 7. Build on what only we have
 
