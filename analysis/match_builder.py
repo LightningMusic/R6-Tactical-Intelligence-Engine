@@ -236,6 +236,30 @@ def save_round_positions(db, match_id: int, round_number: int, positions: dict) 
         conn.commit()
 
 
+def add_round_times(db, match_id: int, times: dict) -> int:
+    """Adds round start times ({round number: local-ISO}, as the importer saves them) to the match's `round_times`,
+    keeping every time it already holds. Returns how many it added."""
+    new = {int(k): v for k, v in (times or {}).items() if v}
+    if not new:
+        return 0
+    with db.get_connection() as conn:
+        row = conn.execute("SELECT metric_text FROM derived_metrics WHERE match_id = ? AND metric_name = 'round_times' "
+                           "ORDER BY metric_id DESC LIMIT 1", (match_id,)).fetchone()
+        try:
+            have = {int(k): v for k, v in json.loads(row[0]).items()} if row and row[0] else {}
+        except (ValueError, TypeError, AttributeError):
+            have = {}
+        added = {k: v for k, v in new.items() if k not in have}
+        if not added:
+            return 0
+        merged = dict(sorted({**have, **added}.items()))
+        conn.execute("DELETE FROM derived_metrics WHERE match_id = ? AND metric_name = 'round_times'", (match_id,))
+        conn.execute("INSERT INTO derived_metrics (match_id, metric_name, metric_value, is_ai_generated, metric_text) "
+                     "VALUES (?, 'round_times', 0, 0, ?)", (match_id, json.dumps({str(k): v for k, v in merged.items()})))
+        conn.commit()
+    return len(added)
+
+
 def save_round_bans(db, match_id: int, round_number: int, bans: list) -> None:
     """The round's operator ban list (integration/bans.py) as derived metric round_<n>_bans. An empty list is stored:
     it says the round was read and had no bans, which a missing row does not."""

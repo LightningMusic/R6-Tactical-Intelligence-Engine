@@ -61,6 +61,8 @@ _DISCORD_CAPTURE_SETTINGS = {"window": "Discord:Chrome_WidgetWin_1:Discord.exe",
 # Siege's window, read from the running game 2026-12-17. "window" here means this one window, whether it is fullscreen,
 # borderless or windowed ("any_fullscreen" would miss a windowed game).
 _GAME_CAPTURE_SETTINGS = {"capture_mode": "window", "window": "Rainbow Six:R6Game:RainbowSix.exe", "priority": 2}
+GAME_INPUT_NAME = "R6_Game_Capture"
+_ALIGN_TOP_LEFT = 5                     # OBS_ALIGN_LEFT | OBS_ALIGN_TOP
 
 
 def record_track_layout(since_epoch: float, layout: dict, path=None) -> None:
@@ -835,10 +837,46 @@ class OBSController:
     def _aim_game_capture(self) -> None:
         """Scenes made before 2026-12-17 name a window that doesn't exist, so correct it each time it is used."""
         try:
-            self._client.call(obs_requests.SetInputSettings(inputName="R6_Game_Capture",
+            self._client.call(obs_requests.SetInputSettings(inputName=GAME_INPUT_NAME,
                                                             inputSettings=_GAME_CAPTURE_SETTINGS, overlay=True))
         except Exception as e:
             print(f"[OBS] Could not point the game capture at Siege: {e}")
+
+    def _put_game_in_scene(self, scene: str, scene_items: set, existing: dict) -> bool:
+        """Puts the game picture in the recording scene, filling the canvas.
+
+        The recording scene used to get only the two voices. The PC's own OBS had the game in that scene, added by
+        hand, so recordings had a picture; the stick's OBS runs portable with a collection this app builds, and from
+        2026-12-11 every recording it made was black (checked frame by frame on 2026-12-18). The Film Room and the
+        Stats tab's moments open the recording at a kill or a death, which needs the picture. Only the picture: the
+        game's sound is already in the recording through desktop audio, and capturing it twice would double it."""
+        call = self._client.call
+        try:
+            if GAME_INPUT_NAME not in existing:
+                resp = call(obs_requests.CreateInput(sceneName=scene, inputName=GAME_INPUT_NAME, inputKind="game_capture",
+                                                     inputSettings={**_GAME_CAPTURE_SETTINGS, "allow_transparency": False},
+                                                     sceneItemEnabled=True))
+                existing[GAME_INPUT_NAME] = "game_capture"
+                print(f"[OBS] Added the game picture to {scene}.")
+            elif GAME_INPUT_NAME not in scene_items:
+                resp = call(obs_requests.CreateSceneItem(sceneName=scene, sourceName=GAME_INPUT_NAME,
+                                                         sceneItemEnabled=True))
+                print(f"[OBS] Added the existing game picture to {scene}.")
+            else:
+                resp = call(obs_requests.GetSceneItemId(sceneName=scene, sourceName=GAME_INPUT_NAME))
+            item = (getattr(resp, "datain", None) or {}).get("sceneItemId")
+            self._aim_game_capture()
+            video = getattr(call(obs_requests.GetVideoSettings()), "datain", None) or {}
+            width, height = video.get("baseWidth"), video.get("baseHeight")
+            if item is not None and width and height:
+                call(obs_requests.SetSceneItemTransform(sceneName=scene, sceneItemId=item, sceneItemTransform={
+                    "positionX": 0, "positionY": 0, "alignment": _ALIGN_TOP_LEFT,
+                    "boundsType": "OBS_BOUNDS_SCALE_INNER", "boundsWidth": width, "boundsHeight": height,
+                    "boundsAlignment": 0}))
+            return True
+        except Exception as e:
+            print(f"[OBS] Could not put the game picture in {scene}: {e}. The recording will have sound but no picture.")
+            return False
 
     def start_game_recording(self) -> bool:
         """Switch to game scene and start recording (for personal/streaming use)."""
@@ -968,6 +1006,9 @@ class OBSController:
             for name, what in ((DISCORD_INPUT_NAME, "the team's Discord audio"), (MIC_INPUT_NAME, "your microphone")):
                 add(name in items, f"{what} is in the recording scene." if name in items
                     else f"{what} ({name}) is missing from scene '{scene}'.")
+            add(GAME_INPUT_NAME in items, "The game picture is in the recording scene." if GAME_INPUT_NAME in items
+                else f"The game picture ({GAME_INPUT_NAME}) is missing from scene '{scene}', so the recording will be "
+                     "sound only and the Film Room has nothing to show. Start adds it.", level="warn")
         except Exception as e:
             add(False, f"Could not read the recording scene '{scene}': {e}")
 
@@ -1081,6 +1122,10 @@ class OBSController:
             except Exception as e:
                 ok = False
                 print(f"[OBS] Could not set up {name}: {e}")
+
+        # ── The game picture ──────────────────────────────────────
+        # Not part of `ok`: that says whether the voice tracks can be trusted, which the picture doesn't change.
+        self._put_game_in_scene(scene, scene_items, existing)
 
         # ── Track routing for every audio source ──────────────────
         try:

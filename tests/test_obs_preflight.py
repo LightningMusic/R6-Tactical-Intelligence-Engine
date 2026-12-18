@@ -7,7 +7,7 @@ import integration.obs_controller as oc  # noqa: E402
 
 
 class FakeOBS:
-    def __init__(self, scene_items=("Discord_Audio", "My_Mic"), fmt="mkv"):
+    def __init__(self, scene_items=("Discord_Audio", "My_Mic", "R6_Game_Capture"), fmt="mkv"):
         self.scene_items = list(scene_items)
         self.fmt = fmt
 
@@ -48,6 +48,13 @@ def test_a_missing_comms_source_is_an_error(ctl):
     ctl._client = FakeOBS(scene_items=["My_Mic"])
     bad = [c for c in ctl.session_preflight() if not c["ok"]]
     assert any("Discord audio" in c["msg"] and c["level"] == "error" for c in bad)
+
+
+def test_a_recording_without_the_game_picture_is_a_warning(ctl):
+    """2026-12-18: the stick's recordings from 2026-12-11 on were black, because the scene held only the voices."""
+    ctl._client = FakeOBS(scene_items=["Discord_Audio", "My_Mic"])
+    bad = [c for c in ctl.session_preflight() if not c["ok"]]
+    assert len(bad) == 1 and bad[0]["level"] == "warn" and "game picture" in bad[0]["msg"]
 
 
 def test_hybrid_and_matroska_formats_are_accepted(ctl):

@@ -23,6 +23,7 @@ class FakeOBS:
         self.settings = {"Discord_Audio": {"window": "Discord.exe"}}
         self.profile = {("Output", "Mode"): "Advanced", ("AdvOut", "RecTracks"): "3"}
         self.fail_on = set(fail_on)
+        self.transforms = {}
 
     def call(self, req):
         d, name = req.dataout, req.name
@@ -37,8 +38,16 @@ class FakeOBS:
             self.scene_items.setdefault(d["sceneName"], []).append(d["inputName"])
             self.tracks[d["inputName"]] = {str(t): True for t in range(1, 7)}
             self.settings[d["inputName"]] = dict(d["inputSettings"])
+            req.datain = {"sceneItemId": len(self.scene_items[d["sceneName"]])}
         elif name == "CreateSceneItem":
             self.scene_items.setdefault(d["sceneName"], []).append(d["sourceName"])
+            req.datain = {"sceneItemId": len(self.scene_items[d["sceneName"]])}
+        elif name == "GetSceneItemId":
+            req.datain = {"sceneItemId": self.scene_items[d["sceneName"]].index(d["sourceName"]) + 1}
+        elif name == "GetVideoSettings":
+            req.datain = {"baseWidth": 1280, "baseHeight": 720, "outputWidth": 1280, "outputHeight": 720}
+        elif name == "SetSceneItemTransform":
+            self.transforms[(d["sceneName"], d["sceneItemId"])] = dict(d["sceneItemTransform"])
         elif name == "SetInputSettings":
             self.settings.setdefault(d["inputName"], {}).update(d["inputSettings"])
         elif name == "GetSpecialInputs":
@@ -137,3 +146,35 @@ def test_game_video_is_pointed_at_sieges_window_before_it_records():
     aimed = sent[0].dataout["inputSettings"]
     assert aimed["window"].split(":") == ["Rainbow Six", "R6Game", "RainbowSix.exe"]     # title:class:exe
     assert aimed["capture_mode"] == "window"                        # not any_fullscreen: he also plays windowed
+
+
+def test_the_game_picture_is_recorded_with_the_voices(controller):
+    """2026-12-18: every recording the stick's OBS made from 2026-12-11 on was black. The recording scene held only
+    the two voices; the game capture sat in R6_Game, which nothing records."""
+    obs = FakeOBS()
+    obs.inputs["R6_Game_Capture"] = "game_capture"           # made by "Set up scenes", in the other scene
+    obs.scene_items["R6_Game"] = ["R6_Game_Capture"]
+    controller._client = obs
+    assert controller.ensure_comms_tracks("R6_Comms") is True
+    assert "R6_Game_Capture" in obs.scene_items["R6_Comms"]
+    item = obs.scene_items["R6_Comms"].index("R6_Game_Capture") + 1
+    fit = obs.transforms[("R6_Comms", item)]
+    assert (fit["boundsType"], fit["boundsWidth"], fit["boundsHeight"]) == ("OBS_BOUNDS_SCALE_INNER", 1280, 720)
+    assert obs.settings["R6_Game_Capture"]["window"] == "Rainbow Six:R6Game:RainbowSix.exe"
+
+    fresh = FakeOBS()                                         # a brand-new collection: no game capture anywhere
+    controller._client = fresh
+    controller.ensure_comms_tracks("R6_Comms")
+    assert fresh.inputs["R6_Game_Capture"] == "game_capture"
+    assert "R6_Game_Capture" in fresh.scene_items["R6_Comms"]
+    assert fresh.settings["R6_Game_Capture"]["allow_transparency"] is False
+
+    again = len(fresh.scene_items["R6_Comms"])                # every Start runs this: no second copy
+    controller.ensure_comms_tracks("R6_Comms")
+    assert len(fresh.scene_items["R6_Comms"]) == again
+
+
+def test_a_failing_picture_does_not_spoil_the_voice_tracks(controller):
+    controller._client = FakeOBS(fail_on={"GetVideoSettings"})
+    assert controller.ensure_comms_tracks("R6_Comms") is True
+    assert json.loads(oc.TRACK_LAYOUT_FILE.read_text())[-1]["layout"] is not None

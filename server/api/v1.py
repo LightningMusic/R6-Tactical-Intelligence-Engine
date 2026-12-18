@@ -301,6 +301,14 @@ def get_session_comms(session_id: str, _client: str = Depends(verify_api_token))
     return {"session_id": session_id, "timeline": timeline}
 
 
+@router.get("/comms/export")
+def comms_export(_client: str = Depends(verify_api_token)) -> dict:
+    """Every match's comms (what was said, by whom, when in the round, and whether the enemy's opening pick was called)
+    with what the host's app needs to find its own copy of each match. For the app's Stats tab."""
+    from server.services.comms_export import export
+    return export()
+
+
 # ── Teammate voice recordings (R6Voice) ─────────────────────────────────
 
 _VOICE_USERNAME = re.compile(r"^[A-Za-z0-9_.\-]{2,32}$")

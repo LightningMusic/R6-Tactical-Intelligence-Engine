@@ -7,6 +7,8 @@ identical.
   python scripts/reread_replays.py --db COPY_OF\\matches.db D:\\R6_Archive\\replays\\server_2026 [...] [--jobs 2]
   ... --types-only        only save the game type (ranked, custom, ...) of matches stored without one; a minute or two
   ... --bans-only         only save each round's operator bans (integration/bans.py), and any missing game type
+  ... --times-only        only save when each round started (integration/rec_header.py), which places it in the
+                          recording; a few minutes for the whole archive
 
 Point it at a COPY of the database and put the copy back afterwards; it refuses to add matches or rounds.
 
@@ -98,6 +100,23 @@ def read_bans_folder(folder: str) -> dict:
             "error": err, "bans_only": True}
 
 
+def read_times_folder(folder: str) -> dict:
+    """Just when each round started, from the rounds' own headers, plus what finding the stored match takes."""
+    import re as _re
+    from integration.rec_header import round_timestamp
+    from integration.rec_importer import RecImporter
+    recs = sorted(Path(folder).glob("*.rec"))
+    raw, err = RecImporter(log_callback=lambda _m: None)._run_dissect_with_retry(recs[0])
+    raw = raw or {}
+    rounds = []
+    for i, rec in enumerate(recs, 1):
+        m = _re.search(r"-R(\d+)\.rec$", rec.name, _re.I)
+        rounds.append({"n": int(m.group(1)) if m else i, "timestamp": round_timestamp(rec)})
+    return {"folder": Path(folder).name, "played_at": raw.get("timestamp"), "n_rounds": len(recs), "rounds": rounds,
+            "users": [p.get("username") for p in raw.get("players") or []], "match_type": raw.get("matchType"),
+            "error": err}
+
+
 def timed(events) -> bool:
     kills = (events or {}).get("kills") or []
     return bool(kills) and all(k.get("t") is not None for k in kills)
@@ -146,10 +165,11 @@ def main() -> int:
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--types-only", action="store_true")
     ap.add_argument("--bans-only", action="store_true", help="only save each round's operator bans (and missing types)")
+    ap.add_argument("--times-only", action="store_true", help="only save when each round started (and missing types)")
     ap.add_argument("sources", nargs="+", type=Path)
     args = ap.parse_args()
 
-    from analysis.match_builder import save_round_bans, save_round_positions, save_round_shots
+    from analysis.match_builder import add_round_times, save_round_bans, save_round_positions, save_round_shots
     from analysis.match_identity import Index
     from analysis.match_type import match_type_name
     from integration.positions import decode_blob
@@ -198,6 +218,14 @@ def main() -> int:
         if args.types_only:
             used[mid] = res["folder"]
             return f"match {mid}: {kind}"
+        if args.times_only:
+            used[mid] = res["folder"]
+            stored = {n for (n,) in conn.execute("SELECT round_number FROM rounds WHERE match_id = ?", (mid,))}
+            times = {r["n"]: r["timestamp"] for r in res["rounds"] if r["timestamp"] and r["n"] in stored}
+            added = 0 if args.dry_run else add_round_times(db, mid, times)
+            count["round times added"] += added
+            count["matches given round times"] += bool(added)
+            return f"match {mid}: {added} of {len(times)} round times added"
         if args.bans_only:
             used[mid] = res["folder"]
             saved = 0
@@ -270,6 +298,10 @@ def main() -> int:
                 if not args.dry_run:
                     save_round_bans(db, mid, r["n"], r["bans"])
             done += 1
+        if done and not args.dry_run:
+            stored = {n for (n,) in conn.execute("SELECT round_number FROM rounds WHERE match_id = ?", (mid,))}
+            count["round times added"] += add_round_times(
+                db, mid, {r["n"]: r["timestamp"] for r in res["rounds"] if r.get("timestamp") and r["n"] in stored})
         count["rounds refreshed"] += done
         for k, n in why.items():
             count[f"rounds skipped: {k}"] += n
@@ -279,7 +311,8 @@ def main() -> int:
         return f"match {mid}: {done} of {len(res['rounds'])} rounds" + (f"  skipped {dict(why)}" if why else "")
 
     with cf.ProcessPoolExecutor(args.jobs, initializer=low_priority) as pool:
-        reader = read_type if args.types_only else read_bans_folder if args.bans_only else read_folder
+        reader = (read_type if args.types_only else read_bans_folder if args.bans_only else
+                  read_times_folder if args.times_only else read_folder)
         jobs = {pool.submit(reader, str(f)): f for f in folders}
         for i, job in enumerate(cf.as_completed(jobs), 1):
             try:
