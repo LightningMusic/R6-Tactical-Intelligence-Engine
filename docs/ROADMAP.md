@@ -237,7 +237,7 @@ Notes:
   have replays; nothing else changed. The server keeps the old database as `matches.db.bak-bans-20261218`;
   before/after copies in D:\R6_Archive\server_bans_2026-12-18.
 
-## [ ] Step 7. Build on what only we have
+## [x] Step 7. Build on what only we have (2026-12-18)
 
 Covers: voice comms, jumping to a moment in Elijah's own recording, and shot, damage and gun tracking, all tied
 into the stats page.
@@ -266,3 +266,6 @@ Notes:
   - Same day: the server runs this branch (the comms export answers through the public address: 60 matches, 22,442
     lines, 7 s), and the app was rebuilt and copied to the stick (3,220 files, all hash-checked; its database
     untouched). Left: merge, the stick database's round times (a checked copy is ready), one real session.
+  - 2026-12-18 (live): merged to main; the stick's database has the round times (old one beside it as
+    `matches.db.bak-times-20261218`; copies in D:\R6_Archive\stick_times_2026-12-18). The companion stick build is
+    fixed (it looked for OBS on F:) and H: was updated. Still to see: one real session recording the game picture.
