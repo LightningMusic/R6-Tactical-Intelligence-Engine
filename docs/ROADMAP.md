@@ -186,6 +186,8 @@ Notes:
     under floor names the server no longer uses, so they don't load; lining up more maps is work on `/rooms`.
   - Checked: of the deaths and kills the Stats numbers count in rounds that have movement, the map places at least 97 in
     100 on Chalet and Border and never more (it follows the scoreboard when the movement disagrees).
+- 2026-12-17: merged into main and on the R6_PROJ stick (app rebuilt, all 3,181 files checked), with the 8 floor plans
+  in its data\floor_plans. The server is not updated yet, so the dashboard links wait for that.
 
 ## [ ] Step 6. Bans and map veto in opponent scouting
 
