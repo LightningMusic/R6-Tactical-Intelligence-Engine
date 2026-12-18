@@ -229,6 +229,10 @@ Notes:
 - 2026-12-18 (on the stick): rebuilt and copied to the R6_PROJ stick (3,181 files, all hash-checked); its matches.db
   and settings.json untouched. New imports on the stick save bans. Its stored matches still have none until the
   bans re-read copy (1,260 rows added, nothing else changed) is swapped in. Server still to do.
+- 2026-12-18 (live): the stick's matches.db now has the bans (old one beside it as `matches.db.bak-bans-20261218`;
+  before/after copies in D:\R6_Archive\stick_bans_2026-12-18). The server runs this code, so new uploads save
+  bans. The server's 77 stored matches have none yet; a `--bans-only` re-read of a copy plus the usual row merge
+  would add them.
 
 ## [ ] Step 7. Build on what only we have
 
