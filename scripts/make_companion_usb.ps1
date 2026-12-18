@@ -32,8 +32,15 @@ $exe = Join-Path $RepoRoot 'dist\R6Companion.exe'
 if (-not (Test-Path $exe)) { throw "Build R6Companion.exe first (pyinstaller R6Companion.spec)." }
 
 if (-not $ObsSource) {
-    foreach ($c in @('F:\OBS-Studio', (Join-Path $env:ProgramFiles 'obs-studio'))) {
-        if (Test-Path (Join-Path $c 'bin\64bit\obs64.exe')) { $ObsSource = $c; break }
+    # The main stick's own portable OBS first, found by its label: its letter drifts (it was F:, then G:). A fixed
+    # 'F:\OBS-Studio' threw "Cannot find drive" once F: was gone, so the companion stick stopped being updated.
+    $candidates = @()
+    $main = Get-Volume -ErrorAction SilentlyContinue |
+        Where-Object { $_.FileSystemLabel -eq 'R6_PROJ' -and $_.DriveLetter } | Select-Object -First 1
+    if ($main) { $candidates += "$($main.DriveLetter):\OBS-Studio" }
+    if ($env:ProgramFiles) { $candidates += (Join-Path $env:ProgramFiles 'obs-studio') }
+    foreach ($c in $candidates) {
+        if (Test-Path -LiteralPath "$c\bin\64bit\obs64.exe") { $ObsSource = $c; break }
     }
 }
 if (-not $ObsSource) { throw "No OBS to copy -- pass -ObsSource <folder containing bin\64bit\obs64.exe>." }
