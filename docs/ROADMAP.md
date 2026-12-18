@@ -226,6 +226,9 @@ Notes:
   server stores bans for new uploads once it has this code.
 - 2026-12-18 (merged): on main. The stick (rebuild, copy, bans re-read on its database) is on hold until Elijah is
   home and says go. The server hasn't been updated with it yet.
+- 2026-12-18 (on the stick): rebuilt and copied to the R6_PROJ stick (3,181 files, all hash-checked); its matches.db
+  and settings.json untouched. New imports on the stick save bans. Its stored matches still have none until the
+  bans re-read copy (1,260 rows added, nothing else changed) is swapped in. Server still to do.
 
 ## [ ] Step 7. Build on what only we have
 
