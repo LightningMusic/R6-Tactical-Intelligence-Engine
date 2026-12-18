@@ -224,6 +224,8 @@ Notes:
   Ace in 18, Thermite in 15 and Kaid in 11; we banned Mira in 21, Kaid in 16, Ace in 12 and Thermite in 9.
 - Still to do before this is live: merge to main, rebuild the stick and run the bans re-read on its database. The
   server stores bans for new uploads once it has this code.
+- 2026-12-18 (merged): on main. The stick (rebuild, copy, bans re-read on its database) is on hold until Elijah is
+  home and says go. The server hasn't been updated with it yet.
 
 ## [ ] Step 7. Build on what only we have
 
