@@ -189,7 +189,7 @@ Notes:
 - 2026-12-17: merged into main and on the R6_PROJ stick (app rebuilt, all 3,181 files checked), with the 8 floor plans
   in its data\floor_plans. The server is not updated yet, so the dashboard links wait for that.
 
-## [ ] Step 6. Bans and map veto in opponent scouting
+## [x] Step 6. Bans and map veto in opponent scouting (2026-12-18)
 
 Covers: first check whether replays record bans and map veto. If they do, add them to opponent scouting.
 
@@ -199,6 +199,25 @@ scouting.
 Notes:
 - 2026-12-15: the stats.cc overlay saves operator bans by round, so its files can check whatever we find in the
   replays.
+- 2026-12-18, the answer: **operator bans are in the replay; the map vote is not.**
+  - Bans: not in the header and not read by r6-dissect, but every round repeats its ban list as small records in the
+    replay body (operator picture, banned side, banning team). Read by `integration/bans.py`. Checked against the
+    stats.cc overlay's ban list for the ranked Villa match of 2026-12-15: all 12 bans agree, by round and by team.
+    Every archived custom game (31) and ranked or unranked game has them; quick matches have none, as in the game.
+  - How they build up: ranked adds one ban a team each round; custom games ban two a team at the start of each half
+    and one more after its third round; the list starts again when the sides swap.
+  - The map vote happens in the lobby, before the recording starts. The header only names the map that was played, and
+    stats.cc doesn't save the vote either. Nothing to show.
+- Built on branch `roadmap/step-6-bans`: the importer saves each round's bans, `scripts/reread_replays.py --bans-only`
+  fills them in for stored matches (5 minutes for the whole archive), the Stats tab has a Bans table that follows the
+  filters (who banned what, in how many games, and the rounds won while it was banned), and the opponent scouting sheet
+  (`analysis/opponent_scout.py`) lists their bans and ours.
+- Opponent scouting itself is only drawn in the old Dashboard tab, which was taken out of the app on 2026-10-26, and
+  every imported opponent is called "Imported", so a sheet per opponent never forms. The Stats tab is where bans show.
+- On a copy of the stick's database: 1,260 of 1,281 rounds read. In the 23 scrims the other team banned Mira in 19,
+  Ace in 18, Thermite in 15 and Kaid in 11; we banned Mira in 21, Kaid in 16, Ace in 12 and Thermite in 9.
+- Still to do before this is live: merge to main, rebuild the stick and run the bans re-read on its database. The
+  server stores bans for new uploads once it has this code.
 
 ## [ ] Step 7. Build on what only we have
 

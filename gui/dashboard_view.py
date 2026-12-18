@@ -219,6 +219,11 @@ from analysis.dashboard_stats import (  # noqa: E402
 )
 
 
+def _load_bans(repo) -> dict:
+    from analysis.match_builder import load_bans
+    return load_bans(repo.db)
+
+
 def _load_dashboard(force: bool, last_signature) -> dict:
     from analysis.dashboard_stats import build_dashboard
     from database.repositories import Repository
@@ -234,7 +239,8 @@ def _load_dashboard(force: bool, last_signature) -> dict:
     name_aliases = _team_name_aliases(repo)
     shots_by_match = _load_shots_by_match(repo, match_ids)
     vm = build_dashboard(matches, {pid for pid, _ in roster}, roster, events_by_match, name_aliases,
-                         shots_by_match, positions_by_match=_load_sides_by_match(repo, match_ids))
+                         shots_by_match, positions_by_match=_load_sides_by_match(repo, match_ids),
+                         bans_by_match=_load_bans(repo))
     vm["roster"] = roster
     vm["unlinked"] = repo.get_frequent_unlinked_players()
     vm["signature"] = sig
@@ -819,7 +825,12 @@ class DashboardView(QWidget):
         )
         atk = ", ".join(f"{o['operator']} ×{o['rounds']}" for o in s.get("their_attack_ops", [])) or "—"
         dfn = ", ".join(f"{o['operator']} ×{o['rounds']}" for o in s.get("their_defense_ops", [])) or "—"
-        self._scout_ops.setText(f"Their picks —  ATK: {atk}    ·    DEF: {dfn}")
+        text = f"Their picks —  ATK: {atk}    ·    DEF: {dfn}"
+        if s.get("games_with_bans_read"):
+            bans = lambda rows: ", ".join(f"{o['operator']} ×{o['games']}" for o in rows) or "—"
+            text += (f"<br>Their bans: {bans(s.get('their_bans', []))}    ·    Ours: {bans(s.get('our_bans', []))}"
+                     f"  <span style='color:{FAINT}'>({s['games_with_bans_read']} games read)</span>")
+        self._scout_ops.setText(text)
 
         maps = s.get("maps", [])
         self._fit(self._scout_maps, len(maps))

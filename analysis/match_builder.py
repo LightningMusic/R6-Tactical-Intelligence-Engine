@@ -181,6 +181,11 @@ def build_matches_from_import_results(
                         save_round_shots(repo.db, match_id, round_obj.round_number, round_obj.shots)
                     except Exception as sh_err:
                         log(f"    Could not save shots for R{round_obj.round_number}: {sh_err}")
+                if getattr(round_obj, "bans", None) is not None:
+                    try:
+                        save_round_bans(repo.db, match_id, round_obj.round_number, round_obj.bans)
+                    except Exception as ban_err:
+                        log(f"    Could not save bans for R{round_obj.round_number}: {ban_err}")
 
             # Per-round wall-clock starts, so the game VOD can be cued to each round/death later
             # (analysis/vod_index.py). One metric per match: {round_number: local-ISO}.
@@ -229,6 +234,34 @@ def save_round_positions(db, match_id: int, round_number: int, positions: dict) 
         conn.execute("INSERT INTO derived_metrics (match_id, metric_name, metric_value, is_ai_generated, metric_text) "
                      "VALUES (?, ?, 0, 0, ?)", (match_id, name, encode(positions)))
         conn.commit()
+
+
+def save_round_bans(db, match_id: int, round_number: int, bans: list) -> None:
+    """The round's operator ban list (integration/bans.py) as derived metric round_<n>_bans. An empty list is stored:
+    it says the round was read and had no bans, which a missing row does not."""
+    name = f"round_{int(round_number)}_bans"
+    with db.get_connection() as conn:
+        conn.execute("DELETE FROM derived_metrics WHERE match_id = ? AND metric_name = ?", (match_id, name))
+        conn.execute("INSERT INTO derived_metrics (match_id, metric_name, metric_value, is_ai_generated, metric_text) "
+                     "VALUES (?, ?, 0, 0, ?)", (match_id, name, json.dumps(bans, ensure_ascii=False)))
+        conn.commit()
+
+
+def load_bans(db, match_ids: Optional[list] = None) -> dict[int, dict[int, list]]:
+    """{match id: {round number: ban list}} for every match that has them (or just `match_ids`)."""
+    out: dict[int, dict[int, list]] = {}
+    with db.get_connection() as conn:
+        rows = conn.execute("SELECT match_id, metric_name, metric_text FROM derived_metrics "
+                            "WHERE metric_name LIKE 'round_%_bans' AND metric_text IS NOT NULL").fetchall()
+    keep = set(match_ids) if match_ids is not None else None
+    for mid, name, text in rows:
+        if keep is not None and int(mid) not in keep:
+            continue
+        try:
+            out.setdefault(int(mid), {})[int(str(name).split("_")[1])] = json.loads(text)
+        except (ValueError, IndexError):
+            continue
+    return out
 
 
 def save_round_sens(db, match_id: int, round_number: int, sens: dict) -> None:

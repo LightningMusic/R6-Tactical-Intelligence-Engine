@@ -190,6 +190,11 @@ Foundation_V5 §14 runs through ~Oct 14 (fast transcription, `/solo`). Since the
   match inside it to `data/replay_view/replay.html` and opens the browser (no server needed). The server's `/replay`
   takes `?match=&round=&t=`, draws the plan of the chosen floor, and the dashboards link it. Round data for both comes
   from `analysis/replay_data.py`.
+- **2026-12-18, operator bans (roadmap step 6):** `integration/bans.py` reads each round's ban list from the replay
+  body (r6-dissect doesn't; the record layout and the picture-id table are in that file). The importer stores it as
+  derived metric `round_<n>_bans` (an empty list = read, no bans; no row = not read). The Stats tab's Bans table and
+  `analysis/opponent_scout.py` count them. Stored matches get theirs with `scripts/reread_replays.py --bans-only` on a
+  copy of the database (about 5 minutes for the whole archive). The map vote is not in the replay.
 - **2026-12-17, automatic recording:** a session starts by itself while Siege is being played and ends 10 minutes after
   it closes, or after 30 minutes with nobody at the mouse and keyboard plus those 10 (`AutoRecord` in
   `app/session_status.py`; Settings > General turns it off, setting `auto_record`, on by default).

@@ -11,7 +11,8 @@ What it answers before you play them again:
   * which operators they lean on, attack and defense;
   * which bomb sites they attack (our defense rounds) and which they defend (our attack rounds), and how we
     fared there;
-  * their fraggers to watch — the enemy players who do the damage, with the operator they do it on.
+  * their fraggers to watch — the enemy players who do the damage, with the operator they do it on;
+  * which operators they ban, and which we ban (from the replay: integration/bans.py). The map vote is not recorded.
 
 Enemy players are identified by their in-game handle here (unlike the debrief, which names enemies only by
 operator): scouting a recurring team is the one place a handle is actually actionable, because it's the same
@@ -44,8 +45,29 @@ def _top(counter: dict, n: int, key_name: str) -> list[dict]:
     return out[:n]
 
 
-def scout_opponent(matches: list, top_ops: int = 6, top_fraggers: int = 5) -> dict:
+def _ban_lists(matches: list, bans: Optional[dict], top: int) -> dict:
+    """Which operators they ban and which we ban, in how many of these games; and how many games had bans read.
+    `bans` = {match id: {round number: ban list}} (analysis.match_builder.load_bans)."""
+    from integration.bans import match_bans
+    theirs: dict[str, int] = {}
+    ours: dict[str, int] = {}
+    read = 0
+    for m in matches:
+        rounds = (bans or {}).get(getattr(m, "match_id", None))
+        if rounds is None:
+            continue
+        read += 1
+        for b in match_bans(rounds):
+            if b["operator"] and b["by_us"] is not None:
+                into = ours if b["by_us"] else theirs
+                into[b["operator"]] = into.get(b["operator"], 0) + 1
+    rows = lambda d: [{"operator": k, "games": v} for k, v in sorted(d.items(), key=lambda kv: (-kv[1], kv[0]))][:top]
+    return {"their_bans": rows(theirs), "our_bans": rows(ours), "games_with_bans_read": read}
+
+
+def scout_opponent(matches: list, top_ops: int = 6, top_fraggers: int = 5, bans: Optional[dict] = None) -> dict:
     """`matches` = every Match we've played against ONE opponent. Returns the prep sheet (see module docstring).
+    `bans` adds their operator bans and ours (the replay records them; the map vote it doesn't).
     Side logic: a round's `site` is the objective location; on OUR defense rounds that's the site THEY chose to
     attack, on OUR attack rounds it's the site THEY were defending. Operators are locked to a side, so enemy
     picks split by operator.side without needing the round side."""
@@ -135,4 +157,5 @@ def scout_opponent(matches: list, top_ops: int = 6, top_fraggers: int = 5) -> di
         "sites_they_attack": _site_rows(sites_atk),
         "sites_they_defend": _site_rows(sites_def),
         "fraggers": fr_rows[:top_fraggers],
+        **_ban_lists(matches, bans, top_ops),
     }

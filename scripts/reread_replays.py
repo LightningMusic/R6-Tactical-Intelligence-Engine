@@ -1,10 +1,12 @@
 """
 Re-reads archived replays and refreshes what the stored rounds hold: the kill feed with times, who planted,
-gadget use, every player's positions, and shots. For rounds stored by an older import, or read while a decoder
-was broken. The record is built by the importer itself, so a re-read round and a fresh import are identical.
+gadget use, every player's positions, shots, and the operator bans. For rounds stored by an older import, or read
+while a decoder was broken. The record is built by the importer itself, so a re-read round and a fresh import are
+identical.
 
   python scripts/reread_replays.py --db COPY_OF\\matches.db D:\\R6_Archive\\replays\\server_2026 [...] [--jobs 2]
   ... --types-only        only save the game type (ranked, custom, ...) of matches stored without one; a minute or two
+  ... --bans-only         only save each round's operator bans (integration/bans.py), and any missing game type
 
 Point it at a COPY of the database and put the copy back afterwards; it refuses to add matches or rounds.
 
@@ -56,6 +58,7 @@ def read_folder(folder: str) -> dict:
     rounds = [{"n": r.round_number, "side": r.side, "outcome": r.outcome, "stats": r.raw_player_stats,
                "events": r.round_events.to_dict() if r.round_events else None,
                "positions": getattr(r, "positions", None), "shots": getattr(r, "shots", None),
+               "bans": getattr(r, "bans", None),
                "timestamp": getattr(r, "timestamp", None)} for r in res.rounds or []]
     return {"folder": Path(folder).name, "played_at": res.played_at, "rounds": rounds, "error": res.error_message,
             "n_rounds": len(rounds), "match_type": res.match_type,
@@ -70,6 +73,29 @@ def read_type(folder: str) -> dict:
     raw = raw or {}
     return {"folder": Path(folder).name, "played_at": raw.get("timestamp"), "n_rounds": len(recs), "rounds": [],
             "users": [p.get("username") for p in raw.get("players") or []], "match_type": raw.get("matchType"), "error": err}
+
+
+def read_bans_folder(folder: str) -> dict:
+    """Just the operator bans of every round, plus what finding the stored match takes."""
+    import re as _re
+    from integration.bans import read_bans
+    from integration.rec_importer import RecImporter
+    from integration.replay_utility import read_rec
+    imp = RecImporter(log_callback=lambda _m: None)
+    recs = sorted(Path(folder).glob("*.rec"))
+    raw, err = imp._run_dissect_with_retry(recs[0])
+    raw = raw or {}
+    team = (imp.find_recorder(raw) or {}).get("teamIndex")
+    rounds = []
+    for i, rec in enumerate(recs, 1):
+        m = _re.search(r"-R(\d+)\.rec$", rec.name, _re.I)
+        try:
+            rounds.append({"n": int(m.group(1)) if m else i, "bans": read_bans(read_rec(rec), team, raw.get("players"))})
+        except Exception:                                              # noqa: BLE001 - that round just stays unread
+            continue
+    return {"folder": Path(folder).name, "played_at": raw.get("timestamp"), "n_rounds": len(recs), "rounds": rounds,
+            "users": [p.get("username") for p in raw.get("players") or []], "match_type": raw.get("matchType"),
+            "error": err, "bans_only": True}
 
 
 def timed(events) -> bool:
@@ -119,10 +145,11 @@ def main() -> int:
     ap.add_argument("--limit", type=int, default=0, help="stop after this many replay folders (a trial run)")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--types-only", action="store_true")
+    ap.add_argument("--bans-only", action="store_true", help="only save each round's operator bans (and missing types)")
     ap.add_argument("sources", nargs="+", type=Path)
     args = ap.parse_args()
 
-    from analysis.match_builder import save_round_positions, save_round_shots
+    from analysis.match_builder import save_round_bans, save_round_positions, save_round_shots
     from analysis.match_identity import Index
     from analysis.match_type import match_type_name
     from integration.positions import decode_blob
@@ -171,6 +198,18 @@ def main() -> int:
         if args.types_only:
             used[mid] = res["folder"]
             return f"match {mid}: {kind}"
+        if args.bans_only:
+            used[mid] = res["folder"]
+            saved = 0
+            for r in res["rounds"]:
+                if conn.execute("SELECT 1 FROM rounds WHERE match_id = ? AND round_number = ?", (mid, r["n"])).fetchone():
+                    saved += 1
+                    count["ban lists saved"] += 1
+                    count["rounds with bans"] += bool(r["bans"])
+                    if not args.dry_run:
+                        save_round_bans(db, mid, r["n"], r["bans"])
+            n_bans = len({(b["operator"], b["team"]) for r in res["rounds"] for b in r["bans"]})
+            return f"match {mid}: {saved} rounds, {n_bans} bans"
         done, why = 0, collections.Counter()
         for r in res["rounds"]:
             stored = conn.execute("SELECT round_id, side, outcome FROM rounds WHERE match_id = ? AND round_number = ?",
@@ -225,6 +264,11 @@ def main() -> int:
                 count["shot records refreshed"] += 1
                 if not args.dry_run:
                     save_round_shots(db, mid, r["n"], r["shots"])
+            if r.get("bans") is not None:
+                count["ban lists saved"] += 1
+                count["rounds with bans"] += bool(r["bans"])
+                if not args.dry_run:
+                    save_round_bans(db, mid, r["n"], r["bans"])
             done += 1
         count["rounds refreshed"] += done
         for k, n in why.items():
@@ -235,7 +279,8 @@ def main() -> int:
         return f"match {mid}: {done} of {len(res['rounds'])} rounds" + (f"  skipped {dict(why)}" if why else "")
 
     with cf.ProcessPoolExecutor(args.jobs, initializer=low_priority) as pool:
-        jobs = {pool.submit(read_type if args.types_only else read_folder, str(f)): f for f in folders}
+        reader = read_type if args.types_only else read_bans_folder if args.bans_only else read_folder
+        jobs = {pool.submit(reader, str(f)): f for f in folders}
         for i, job in enumerate(cf.as_completed(jobs), 1):
             try:
                 said = store(job.result())

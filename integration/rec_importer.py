@@ -111,6 +111,7 @@ class RecImporter:
                 # Separate from positions on purpose: the ammo stream reads on rounds whose movement
                 # stream doesn't, so a failed positions decode must not cost us the shot data too.
                 self._attach_shots(rec_file, raw, round_obj, body)
+                self._attach_bans(rec_file, raw, round_obj, body)
                 if body is not None and getattr(round_obj, "shots", None):
                     try:
                         from integration.damage import round_evidence
@@ -360,6 +361,18 @@ class RecImporter:
                 round_obj.shots = shots
         except Exception as e:                                       # noqa: BLE001 - optional enrichment
             self._log(f"  (shot data unavailable for {rec_file.name}: {e})")
+
+    def _attach_bans(self, rec_file: Path, raw: dict, round_obj: Round, data: Optional[bytes] = None) -> None:
+        """The operator ban list as this round has it (integration/bans.py). Left unset when the body can't be read,
+        so 'not read' never looks like 'no bans'; an empty list means the round was read and holds none."""
+        if data is None:
+            return
+        try:
+            from integration.bans import read_bans
+            recorder = self.find_recorder(raw) or {}
+            round_obj.bans = read_bans(data, recorder.get("teamIndex"), raw.get("players"))
+        except Exception as e:                                       # noqa: BLE001 - optional enrichment
+            self._log(f"  (bans unavailable for {rec_file.name}: {e})")
 
     @classmethod
     def timeline_round(cls, data: dict, round_number: int) -> dict:

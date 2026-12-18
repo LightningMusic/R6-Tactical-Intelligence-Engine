@@ -64,6 +64,7 @@ class RoundFacts:
     first_kill_ours: Optional[bool]
     players: list[PlayerRound] = field(default_factory=list)
     round_number: int = 0
+    bans: Optional[list] = None             # [{operator, side, ours}] as the round has them; None: not read
 
 
 @dataclass(frozen=True)
@@ -129,8 +130,16 @@ def _correct_sides(match: Any, sides: dict[str, bool], positions: Optional[dict]
     return turned
 
 
+def _bans_for(listed: Optional[list], team: bool) -> Optional[list]:
+    """A round's ban list told from one team (True: the recording player's team)."""
+    if listed is None:
+        return None
+    return [{"operator": b.get("operator"), "side": b.get("side"),
+             "ours": None if b.get("by_us") is None else b["by_us"] == team} for b in listed]
+
+
 def match_rounds(match: Any, roster: set[int], events: Optional[dict], positions: Optional[dict],
-                 aliases: Optional[dict]) -> list[RoundFacts]:
+                 aliases: Optional[dict], bans: Optional[dict] = None) -> list[RoundFacts]:
     sides = match_sides(match, events, None, positions)
     _correct_sides(match, sides, positions, aliases)
     readable = {rd.round.round_number: rd for rd in readable_rounds(match, events, None, positions)}
@@ -159,7 +168,8 @@ def match_rounds(match: Any, roster: set[int], events: Optional[dict], positions
                 told[team] = RoundFacts(
                     match.match_id, played.date() if played else None, match.map or "Unknown",
                     (r.site or "").strip() or NO_SITE, r.side if team else OTHER_SIDE.get(r.side, r.side), won, kind,
-                    opening["ours"] == team if opening else None, round_number=r.round_number)
+                    opening["ours"] == team if opening else None, round_number=r.round_number,
+                    bans=_bans_for((bans or {}).get(r.round_number), team))
             alone = _alone(rd, team) if rd else None
             mine = [k for k in kills if norm(k.get("killer")) in names and norm(k.get("victim")) not in names
                     and played_on.get(norm(k.get("victim"))) != s.operator.side]        # a team kill is not a kill
@@ -208,12 +218,15 @@ def _once(matches: list, events: dict) -> list:
 def load_rounds(repo) -> list[RoundFacts]:
     """Every stored round one of the roster played, oldest first. Takes a few seconds for a season, so call it off the window's thread."""
     from analysis.dashboard_stats import load_events_by_match, load_sides_by_match, team_name_aliases
+    from analysis.match_builder import load_bans
     matches = repo.get_all_matches_full()
     ids = [m.match_id for m in matches]
     events, positions, aliases = load_events_by_match(repo, ids), load_sides_by_match(repo, ids), team_name_aliases(repo)
+    bans = load_bans(repo.db)
     roster = {p.player_id for p in repo.get_team_players()}
     out = [r for m in _once(matches, events)
-           for r in match_rounds(m, roster, events.get(m.match_id), positions.get(m.match_id), aliases)]
+           for r in match_rounds(m, roster, events.get(m.match_id), positions.get(m.match_id), aliases,
+                                 bans.get(m.match_id))]
     _tidy_sites(out)
     return out
 
@@ -321,11 +334,63 @@ class SiteRow:
 
 
 @dataclass
+class BanRow:
+    operator: str
+    side: str                               # the banned operator's side
+    games: int = 0                          # games this team banned it in
+    won: int = 0                            # of those, rounds we won after it was banned
+    decided: int = 0
+
+    @property
+    def win_rate(self) -> Optional[float]:
+        return self.won / self.decided if self.decided else None
+
+
+@dataclass
+class Bans:
+    games: int = 0                          # games in the chosen rounds
+    read: int = 0                           # of those, games whose bans were read from the replay
+    with_bans: int = 0                      # of those, games that had any
+    theirs: list[BanRow] = field(default_factory=list)      # most games first
+    ours: list[BanRow] = field(default_factory=list)
+
+
+def tally_bans(chosen: list[RoundFacts]) -> Bans:
+    """Who banned what, each ban counted once a game (a ranked ban is repeated in every round of its half). A round
+    counts toward a ban's win rate from the first round it is in. Bans of an unknown team are left out."""
+    games, read, with_bans = set(), set(), set()
+    rows: dict[tuple[bool, str, str], BanRow] = {}
+    counted: set = set()
+    for r in chosen:
+        games.add(r.match_id)
+        if r.bans is None:
+            continue
+        read.add(r.match_id)
+        for b in r.bans:
+            if b.get("ours") is None or not b.get("operator"):
+                continue
+            with_bans.add(r.match_id)
+            key = (bool(b["ours"]), b["operator"], b.get("side") or "")
+            row = rows.setdefault(key, BanRow(b["operator"], b.get("side") or ""))
+            if (key, r.match_id) not in counted:
+                counted.add((key, r.match_id))
+                row.games += 1
+            if (key, r.match_id, r.round_number) not in counted:
+                counted.add((key, r.match_id, r.round_number))
+                row.decided += r.won is not None
+                row.won += r.won is True
+    order = lambda xs: sorted(xs, key=lambda x: (-x.games, x.operator))
+    return Bans(len(games), len(read), len(with_bans),
+                order(v for (ours, *_), v in rows.items() if not ours), order(v for (ours, *_), v in rows.items() if ours))
+
+
+@dataclass
 class Summary:
     matches: int
     total: Totals
     players: list[tuple[str, Totals]]       # most rounds first
     sites: list[SiteRow]                    # most rounds first
+    bans: Bans = field(default_factory=Bans)
 
 
 def summarize(chosen: list[RoundFacts]) -> Summary:
@@ -346,4 +411,4 @@ def summarize(chosen: list[RoundFacts]) -> Summary:
             t.add_player(p)
     return Summary(len({r.match_id for r in chosen}), total,
                    sorted(players.values(), key=lambda x: (-x[1].rounds, x[0])),
-                   sorted(sites.values(), key=lambda x: (-x.both.rounds, x.map, x.site)))
+                   sorted(sites.values(), key=lambda x: (-x.both.rounds, x.map, x.site)), tally_bans(chosen))

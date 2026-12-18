@@ -26,6 +26,7 @@ DATES = [("All time", None), ("Last 7 days", 7), ("Last 30 days", 30), ("Last 90
 PLAYER_COLUMNS = ["Player", "Rounds", "Rounds won", "Rating", "Kills", "Deaths", "First kills", "First deaths",
                   "Trades", "Deaths avenged", "Clutches won", "Headshots"]
 SITE_COLUMNS = ["Map", "Site", "Rounds", "Rounds won", "Won on attack", "Won on defense", "First kills", "First deaths"]
+BAN_COLUMNS = ["Banned by", "Operator", "Side", "Games", "Rounds won while banned"]
 
 Cell = tuple[str, float]                    # what it says, and what it sorts by
 
@@ -177,6 +178,11 @@ class StatsView(QWidget):
 
         self.player_table = self._table(layout, "Players", PLAYER_COLUMNS, words=1)
         self.site_table = self._table(layout, "Sites", SITE_COLUMNS, words=2)
+        self.ban_table = self._table(layout, "Bans", BAN_COLUMNS, words=3)
+        self.ban_note = QLabel("")
+        self.ban_note.setWordWrap(True)
+        self.ban_note.setStyleSheet("color: #999;")
+        layout.addWidget(self.ban_note)
         note = QLabel(
             f"Click a column to sort by it. Grey rows have fewer than {FEW_ROUNDS} rounds, which is mostly luck. With an "
             "operator chosen, only the rounds where one of you played it count, and only that player's numbers. Random "
@@ -336,6 +342,25 @@ class StatsView(QWidget):
                                        share(r.defense.win_rate, r.defense.won, r.defense.decided),
                                        count(r.both.first_kills), count(r.both.first_deaths)], r.both.rounds)
                                      for r in s.sites])
+        b = s.bans
+        self._fill(self.ban_table, [([(who, 0), (row.operator, 0), (row.side.capitalize(), 0), count(row.games),
+                                      share(row.win_rate, row.won, row.decided)], row.decided)
+                                    for who, rows in (("Them", b.theirs), ("Us", b.ours)) for row in rows])
+        self.ban_note.setText(self._ban_note(b))
+
+    @staticmethod
+    def _ban_note(b) -> str:
+        if not b.games:
+            return ""
+        if not b.read:
+            return ("None of these games has its bans read yet. They are read from the replay when a match is imported; "
+                    "older matches need a re-read.")
+        text = (f"Bans read for {b.read} of {b.games} game{'s' * (b.games != 1)}; {b.with_bans} had bans (quick matches "
+                "have none). An operator counts once a game, however often it was banned in it. In ranked each team "
+                "bans one a round; in custom games each team bans two at the start of a half and one more after its "
+                "third round; the bans start again when the sides swap. \"Rounds won while banned\" counts the rounds "
+                "the ban was in force. The map vote isn't in the replay.")
+        return text
 
     def _watch(self, match_id: int, round_number: int, t: float, floors) -> None:
         """A dot on the map was double-clicked: that round's replay, a few seconds before the moment."""

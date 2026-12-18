@@ -182,7 +182,7 @@ def build_dashboard(matches: list, team_ids: set[int], roster: list[tuple[int, s
                     events_by_match: Optional[dict] = None, name_aliases: Optional[dict] = None,
                     shots_by_match: Optional[dict] = None,
                     competitions_only: bool = True,
-                    positions_by_match: Optional[dict] = None) -> dict:
+                    positions_by_match: Optional[dict] = None, bans_by_match: Optional[dict] = None) -> dict:
     if competitions_only:
         matches = competition_matches(matches, team_ids)
     decided = []
@@ -230,7 +230,7 @@ def build_dashboard(matches: list, team_ids: set[int], roster: list[tuple[int, s
         "operators": _operators(decided),
         "trends": _trends(decided),
         "opponents": _opponents(decided),
-        "opponent_scout": _opponent_scouts(matches),
+        "opponent_scout": _opponent_scouts(matches, bans_by_match),
         **players_data,
     }
     result["coaching"] = _coaching(players_data.get("player_detail", {}), roster)
@@ -351,7 +351,7 @@ def _opponents(decided: list) -> list[dict]:
     return out
 
 
-def _opponent_scouts(matches: list) -> dict:
+def _opponent_scouts(matches: list, bans_by_match: Optional[dict] = None) -> dict:
     """A scouting prep-sheet per RECURRING opponent (played 2+ times — a one-off isn't worth scouting).
     Keyed by opponent name. Pure; see analysis.opponent_scout."""
     from analysis.opponent_scout import scout_opponent
@@ -363,7 +363,7 @@ def _opponent_scouts(matches: list) -> dict:
         name = (getattr(m, "opponent_name", None) or "").strip()
         if name.lower() not in junk:
             groups.setdefault(name, []).append(m)
-    return {name: scout_opponent(ms) for name, ms in groups.items() if len(ms) >= 2}
+    return {name: scout_opponent(ms, bans=bans_by_match) for name, ms in groups.items() if len(ms) >= 2}
 
 
 def _operators(decided: list) -> dict[str, list[dict]]:
