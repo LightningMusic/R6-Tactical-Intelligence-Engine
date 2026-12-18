@@ -141,6 +141,16 @@ class AnalysisView(QWidget):
         self._rounds_table.setAlternatingRowColors(True)
         self._rounds_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self._rounds_table.verticalHeader().setVisible(False)
+        self._rounds_table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+        self._rounds_table.cellDoubleClicked.connect(lambda row, _col: self._watch_round(row))
+        replay_row = QHBoxLayout()
+        self._replay_btn = QPushButton("▶  Watch round replay")
+        self._replay_btn.setToolTip("Every player moving through the chosen round, on the floor plan, in your browser. "
+                                    "Double-clicking a round does the same.")
+        self._replay_btn.clicked.connect(lambda: self._watch_round(self._rounds_table.currentRow()))
+        replay_row.addWidget(self._replay_btn)
+        replay_row.addStretch()
+        rounds_layout.addLayout(replay_row)
         rounds_layout.addWidget(self._rounds_table)
         self._tabs.addTab(rounds_widget, "📋 Rounds")
 
@@ -925,6 +935,17 @@ class AnalysisView(QWidget):
                 self._rounds_table.setItem(row, 4, QTableWidgetItem(kd_text))
         except Exception as e:
             print(f"[AnalysisView] Rounds load error: {e}")
+
+    def _watch_round(self, row: int) -> None:
+        """The round replay of the chosen round (the first one with movement when none is chosen)."""
+        match_id = self.match_dropdown.currentData()
+        if match_id is None:
+            return
+        item = self._rounds_table.item(row, 0) if row is not None and row >= 0 else None
+        round_number = int(item.text()) if item and item.text().isdigit() else None
+        from database.repositories import Repository
+        from gui.replay_launch import open_replay
+        open_replay(self, Repository(), match_id, round_number)
 
     def _update_summary_bar(self, match_id: int) -> None:
         try:

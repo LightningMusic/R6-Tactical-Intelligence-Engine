@@ -164,7 +164,7 @@ Notes:
 - 2026-12-17 (later): merged to main, the stick rebuilt, and the 106 game types saved in its database (nothing else in it
   changed; the old one is beside it as `matches.db.bak-types-20261217`). Still to do: the server, once, with steps 2 and 4.
 
-## [ ] Step 5. Put it on the map
+## [x] Step 5. Put it on the map (2026-12-17)
 
 Covers: link the round replay page; add death and position heatmaps on floor plans.
 
@@ -173,6 +173,19 @@ the floor plans.
 
 Notes:
 - 2026-12-15: the server already has a working `/replay` page, but nothing links to it.
+- 2026-12-17: built on branch `roadmap/step-5-heatmaps`.
+  - The replay opens from the app: Analysis > Rounds > Watch round replay (or double-click a round), and from a dot on
+    the new map. The app writes the replay page with the match inside it, so it works offline and for solo games too.
+  - From the dashboard: both dashboards link `/replay`, and a match's page links its own rounds. That part is live only
+    once the server is updated.
+  - Heatmaps: a Map section in the Stats tab follows the filters (player, games, site, side, operator, dates) on the map
+    chosen: where we died, where we got kills, or where we spent the round, by floor and by phase. Hover a death or kill
+    to see whose it was; double-click it to watch that round from 5 seconds before.
+  - Floor plans: the 8 lined up on the server (Chalet B/1F/2F, Border 1F/2F, Coastline 1F/2F, Kanal 2F). The replay draws
+    them too. Other maps are drawn over everywhere anyone walked, which shows the rooms. Kanal's other plans were saved
+    under floor names the server no longer uses, so they don't load; lining up more maps is work on `/rooms`.
+  - Checked: of the deaths and kills the Stats numbers count in rounds that have movement, the map places at least 97 in
+    100 on Chalet and Border and never more (it follows the scoreboard when the movement disagrees).
 
 ## [ ] Step 6. Bans and map veto in opponent scouting
 

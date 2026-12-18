@@ -214,6 +214,7 @@
     <div class="sub" id="headerSub">Remote server dashboard</div>
   </div>
   <div style="display:flex; gap:8px; align-items:center;">
+    <a href="/replay" style="color:var(--accent); font-size:13px; text-decoration:none;">Round replay</a>
     <a href="/review" style="color:var(--accent); font-size:13px; text-decoration:none;">Check the comms</a>
     <button class="secondary" id="settingsBtn" style="margin:0; padding:8px 12px; font-size:12px;">⚙</button>
   </div>
@@ -522,6 +523,10 @@
     }
     html += `</div>`;
 
+    if (analysis && analysis.match_id != null) {
+      html += `<div style="margin-top:12px;"><a href="/replay?match=${encodeURIComponent(analysis.match_id)}"
+        style="color:var(--accent); font-size:13px;">▶ Watch the rounds (replay)</a></div>`;
+    }
     html += `<div style="margin-top:16px; border-top:1px solid var(--border); padding-top:12px;">
       <div style="font-weight:600; margin-bottom:6px;">AI Analysis</div>`;
     if (analysisErr) {

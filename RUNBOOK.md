@@ -182,6 +182,14 @@ Foundation_V5 §14 runs through ~Oct 14 (fast transcription, `/solo`). Since the
 - **2026-12-17, Stats tab:** every match on one page with filters. `analysis/stats_page.py` has the numbers and what each
   one means; `gui/stats_view.py` draws them. Scrim or solo needs the match's game type: for matches stored without one,
   run `scripts/reread_replays.py --types-only` on a copy of the database.
+- **2026-12-17, map and round replay (roadmap step 5):** the Stats tab has a Map section (`gui/map_view.py`,
+  `analysis/heatmap.py`): with a map chosen it draws where the picked players died, got kills or spent the round, one
+  floor at a time, on the floor plan. Plans are lined up once on the server's `/rooms` page; the app keeps a copy in
+  `data/floor_plans` (`integration/floor_plans.py`, fetched by the button or when older than a week; floors matched by
+  height). Analysis > Rounds has Watch round replay: `gui/replay_launch.py` writes `server/static/replay.html` with the
+  match inside it to `data/replay_view/replay.html` and opens the browser (no server needed). The server's `/replay`
+  takes `?match=&round=&t=`, draws the plan of the chosen floor, and the dashboards link it. Round data for both comes
+  from `analysis/replay_data.py`.
 - **2026-12-17, automatic recording:** a session starts by itself while Siege is being played and ends 10 minutes after
   it closes, or after 30 minutes with nobody at the mouse and keyboard plus those 10 (`AutoRecord` in
   `app/session_status.py`; Settings > General turns it off, setting `auto_record`, on by default).

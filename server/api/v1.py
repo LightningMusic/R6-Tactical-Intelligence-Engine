@@ -270,6 +270,7 @@ def get_session_analysis(session_id: str, _client: str = Depends(verify_api_toke
     response = {
         "session_id": session_id,
         "status": analysis_status,
+        "match_id": match_id,                       # the dashboard links the match's round replay with it
         "error": parsed.get("analysis_error"),
         "match_summary": None,
         "player_intel": {},

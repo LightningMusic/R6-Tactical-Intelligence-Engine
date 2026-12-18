@@ -170,6 +170,11 @@ class StatsView(QWidget):
             self._tiles.append((labels[1], labels[2]))
         layout.addLayout(tile_row)
 
+        from gui.map_view import MapView
+        self.map_view = MapView(make_repo=self._make_repo)
+        self.map_view.watch.connect(self._watch)
+        layout.addWidget(self.map_view)
+
         self.player_table = self._table(layout, "Players", PLAYER_COLUMNS, words=1)
         self.site_table = self._table(layout, "Sites", SITE_COLUMNS, words=2)
         note = QLabel(
@@ -255,6 +260,7 @@ class StatsView(QWidget):
         self._signature = signature
         if result is not None:
             self.rounds = result
+            self.map_view.forget()
             self._fill_choices()
             self._changed()
 
@@ -316,7 +322,9 @@ class StatsView(QWidget):
             return
         self._fill_choices()
         chosen = self.filters()
-        s = self.summary = summarize(select(self.rounds, chosen))
+        picked = select(self.rounds, chosen)
+        s = self.summary = summarize(picked)
+        self.map_view.show_for(chosen.map, picked)
         self.status.setText(self._status(s, chosen))
         for (number, under), (_title, value, basis) in zip(self._tiles, tiles(s.total)):
             number.setText(value if s.total.rounds else "–")
@@ -328,6 +336,15 @@ class StatsView(QWidget):
                                        share(r.defense.win_rate, r.defense.won, r.defense.decided),
                                        count(r.both.first_kills), count(r.both.first_deaths)], r.both.rounds)
                                      for r in s.sites])
+
+    def _watch(self, match_id: int, round_number: int, t: float, floors) -> None:
+        """A dot on the map was double-clicked: that round's replay, a few seconds before the moment."""
+        from gui.replay_launch import open_replay
+        repo = self._make_repo() if self._make_repo else None
+        if repo is None:
+            from database.repositories import Repository
+            repo = Repository()
+        open_replay(self, repo, match_id, round_number, max(0.0, t - 5.0), floors)
 
     def _status(self, s: Summary, f: Filters) -> str:
         if not s.total.rounds:

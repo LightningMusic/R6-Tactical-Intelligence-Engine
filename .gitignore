@@ -85,3 +85,7 @@ data/sensbridge.json
 # The PCs the stick has been in, and the settings "Set this PC up" replaced.
 data/pc_setups.json
 data/siege_settings_backup_*.json
+# 2026-12-17: the app's copy of the server's floor plans (r6maps pictures; not ours to publish) and the replay page
+# it writes with a match inside it (our names and positions).
+data/floor_plans/
+data/replay_view/

@@ -116,6 +116,8 @@ except ImportError:
 datas = [
     (str(PROJECT_ROOT / "database" / "schema.sql"),       "database"),
     (str(PROJECT_ROOT / "integration" / "bin" / "r6-dissect.exe"), "integration/bin"),
+    # the round replay page: the app writes it out with a match inside it (gui/replay_launch.py)
+    (str(PROJECT_ROOT / "server" / "static" / "replay.html"), "server/static"),
 ] + certifi_datas + whisper_datas + resemblyzer_datas
 
 # Hector's SensBridge: not in git, so only bundled when this checkout has it (integration/sensitivity.py).

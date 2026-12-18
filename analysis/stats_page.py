@@ -63,6 +63,7 @@ class RoundFacts:
     kind: Optional[str]                     # match_type.game_kind
     first_kill_ours: Optional[bool]
     players: list[PlayerRound] = field(default_factory=list)
+    round_number: int = 0
 
 
 @dataclass(frozen=True)
@@ -158,7 +159,7 @@ def match_rounds(match: Any, roster: set[int], events: Optional[dict], positions
                 told[team] = RoundFacts(
                     match.match_id, played.date() if played else None, match.map or "Unknown",
                     (r.site or "").strip() or NO_SITE, r.side if team else OTHER_SIDE.get(r.side, r.side), won, kind,
-                    opening["ours"] == team if opening else None)
+                    opening["ours"] == team if opening else None, round_number=r.round_number)
             alone = _alone(rd, team) if rd else None
             mine = [k for k in kills if norm(k.get("killer")) in names and norm(k.get("victim")) not in names
                     and played_on.get(norm(k.get("victim"))) != s.operator.side]        # a team kill is not a kill

@@ -97,9 +97,15 @@
   var LS_URL="r6_dashboard_server_url", LS_TOKEN="r6_dashboard_api_token";
   function lsget(k){try{return localStorage.getItem(k);}catch(e){return null;}}
   var server=(lsget(LS_URL)||location.origin).replace(/\/$/,""), KEY=lsget(LS_TOKEN);
+  // The app writes this page with one match inside it (window.R6_EMBED: {match, rounds:{n:round}, floors, plans,
+  // start:{round,t}}), so it plays without the server. On the server, ?match=ID&round=N&t=S opens a round at a moment.
+  var EMB=window.R6_EMBED||null;
+  var Q=new URLSearchParams(location.search);
+  var START=EMB?(EMB.start||{}):{match:+Q.get('match')||null,round:+Q.get('round')||null,t:Q.get('t')!=null?+Q.get('t'):null};
   var EL=function(id){return document.getElementById(id)};
   var cv=EL('cv'), ctx=cv.getContext('2d');
   var state={data:null,t:0,end:1,playing:false,speed:2,floor:'all',floors:[],bounds:null,ourTeam:1};
+  var IMG={};                                             // floor-plan pictures by map/floor: Image, or 'loading'/'none'
 
   async function api(path){
     var res=await fetch(server+path,{headers:{Authorization:'Bearer '+KEY},cache:'no-store',referrerPolicy:'no-referrer'});
@@ -125,7 +131,32 @@
     bands.push([lo,prev]); var names=['B','1F','2F','3F','4F'];
     return bands.map(function(b,i){return{lo:b[0]-1,hi:b[1]+1,name:(i<names.length?names[i]:('F'+i))};});
   }
+  function namedFloors(list){                             // [[height, name], ...] from the map's stored rounds
+    var fl=list.slice().sort(function(a,b){return a[0]-b[0];}), seen={};
+    return fl.map(function(f,i){var nm=f[1]; if(seen[nm])nm=nm+' '+Math.round(f[0])+'m'; seen[nm]=1;
+      return {name:nm,z:f[0],lo:i?(fl[i-1][0]+f[0])/2:-1e9,hi:i<fl.length-1?(f[0]+fl[i+1][0])/2:1e9};});
+  }
   function floorOf(z){for(var i=0;i<state.floors.length;i++){if(z>=state.floors[i].lo&&z<=state.floors[i].hi)return state.floors[i].name;}return state.floors.length?state.floors[0].name:'?';}
+  function planFor(name){                                 // the lined-up plan of the floor being watched, if any
+    var d=state.data, f=state.floors.filter(function(x){return x.name===name;})[0]; if(!d||!f)return null;
+    var best=null; (d.plans||[]).forEach(function(p){
+      var gap=p.z!=null&&f.z!=null?Math.abs(p.z-f.z):(p.floor===name?0:99);
+      if(gap<=1.5&&(!best||gap<best.gap))best={p:p,gap:gap};});
+    return best&&best.p;
+  }
+  function planImage(p){
+    var key=state.data.map+'/'+p.floor, have=IMG[key];
+    if(have)return have instanceof Image?have:null;
+    IMG[key]='loading';
+    var img=new Image(); img.onload=function(){IMG[key]=img;draw();}; img.onerror=function(){IMG[key]='none';};
+    if(p.src){img.src=p.src;return null;}
+    if(!KEY){IMG[key]='none';return null;}
+    fetch(server+'/api/v1/rooms/backdrop/image?map='+encodeURIComponent(state.data.map)+'&floor='+encodeURIComponent(p.floor),
+      {headers:{Authorization:'Bearer '+KEY},cache:'no-store',referrerPolicy:'no-referrer'})
+      .then(function(r){if(!r.ok)throw 0;return r.blob();}).then(function(b){img.src=URL.createObjectURL(b);})
+      .catch(function(){IMG[key]='none';});
+    return null;
+  }
 
   function posAt(p,t){
     var pts=p.pts; if(!pts.length)return null; if(t<pts[0][0]-0.01)return null;
@@ -140,16 +171,28 @@
   function fit(){var r=cv.getBoundingClientRect(),dpr=Math.min(2,window.devicePixelRatio||1);
     cv.width=Math.max(1,Math.round(r.width*dpr));cv.height=Math.max(1,Math.round(r.height*dpr));
     ctx.setTransform(dpr,0,0,dpr,0,0);draw();}
-  function project(x,y,W,H){var b=state.bounds,pad=46;
+  function view(W,H){var b=state.bounds,pad=46;
     var s=Math.min((W-2*pad)/Math.max(1,(b.maxX-b.minX)),(H-2*pad)/Math.max(1,(b.maxY-b.minY)));
-    var ox=pad+((W-2*pad)-(b.maxX-b.minX)*s)/2, oy=pad+((H-2*pad)-(b.maxY-b.minY)*s)/2;
-    return [ox+(x-b.minX)*s, H-(oy+(y-b.minY)*s)];}
+    return {s:s,ox:pad+((W-2*pad)-(b.maxX-b.minX)*s)/2,oy:pad+((H-2*pad)-(b.maxY-b.minY)*s)/2};}
+  function project(x,y,W,H){var b=state.bounds,v=view(W,H);
+    return [v.ox+(x-b.minX)*v.s, H-(v.oy+(y-b.minY)*v.s)];}
+  function drawPlan(W,H){
+    if(state.floor==='all')return false;
+    var p=planFor(state.floor), img=p&&planImage(p); if(!img)return false;
+    var b=state.bounds,v=view(W,H),t=p.transform,sc=+t.scale||1;
+    ctx.save(); ctx.translate(v.ox-b.minX*v.s,H-v.oy+b.minY*v.s); ctx.scale(v.s,-v.s);
+    ctx.translate(+t.tx||0,+t.ty||0); ctx.rotate(+t.rot||0); ctx.scale(sc*(t.flip?-1:1),-sc);
+    ctx.globalAlpha=t.opacity!=null?Math.min(0.8,+t.opacity):0.65; ctx.drawImage(img,0,0); ctx.restore();
+    return true;
+  }
 
   function draw(){
     var W=cv.clientWidth,H=cv.clientHeight; ctx.clearRect(0,0,W,H); if(!state.data)return;
-    ctx.strokeStyle=getCSS('--grid');ctx.lineWidth=1;
-    for(var gx=0;gx<=W;gx+=42){ctx.beginPath();ctx.moveTo(gx,0);ctx.lineTo(gx,H);ctx.stroke();}
-    for(var gy=0;gy<=H;gy+=42){ctx.beginPath();ctx.moveTo(0,gy);ctx.lineTo(W,gy);ctx.stroke();}
+    if(!drawPlan(W,H)){
+      ctx.strokeStyle=getCSS('--grid');ctx.lineWidth=1;
+      for(var gx=0;gx<=W;gx+=42){ctx.beginPath();ctx.moveTo(gx,0);ctx.lineTo(gx,H);ctx.stroke();}
+      for(var gy=0;gy<=H;gy+=42){ctx.beginPath();ctx.moveTo(0,gy);ctx.lineTo(W,gy);ctx.stroke();}
+    }
     var players=state.data.players,T=state.t;
     (state.data.gadgets||[]).forEach(function(gd){
       if(gd.t==null||gd.t>T)return;
@@ -213,38 +256,63 @@
     var tally={}; d.players.forEach(function(p){if(p.ours)tally[p.team]=(tally[p.team]||0)+1;});
     var keys=Object.keys(tally); state.ourTeam=keys.length?+keys.sort(function(a,b){return tally[b]-tally[a];})[0]:(d.our_team!=null?d.our_team:(d.def_team!=null?d.def_team:1));
     state.end=Math.max.apply(null,d.players.map(function(p){return p.pts.length?p.pts[p.pts.length-1][0]:0;}).concat([1]));
-    state.floors=computeFloors(d.players);
+    state.floors=(d.floors&&d.floors.length)?namedFloors(d.floors):computeFloors(d.players);
     var xs=[],ys=[];d.players.forEach(function(p){p.pts.forEach(function(q){xs.push(q[1]);ys.push(q[2]);});});
     state.bounds={minX:Math.min.apply(null,xs),maxX:Math.max.apply(null,xs),minY:Math.min.apply(null,ys),maxY:Math.max.apply(null,ys)};
+    if((d.plans||[]).length){                             // open on the floor most of the round happened on
+      var busy={}; d.players.forEach(function(p){p.pts.forEach(function(q){var f=floorOf(q[3]);busy[f]=(busy[f]||0)+1;});});
+      var top=Object.keys(busy).sort(function(a,b){return busy[b]-busy[a];})[0]; if(top&&planFor(top))state.floor=top;
+    }
+    if(START.t!=null&&(START.round==null||START.round===d.round)){state.t=Math.max(0,Math.min(state.end,START.t));START.t=null;}
     var mm=d.match||{};
     EL('meta').innerHTML=esc(d.map)+' <span class="sep">/</span> R'+d.round+' <span class="sep">/</span> '+esc(d.site||'site')
       +' <span class="sep">/</span> vs '+esc(mm.opponent||'?')+' '+esc(mm.score||'')
       +' <span class="sep">/</span> <span class="side">we '+(state.ourTeam==d.def_team?'defend':'attack')+'</span>';
-    EL('srcnote').textContent='positions @~1Hz · facing from decoded yaw · '+(d.drones||[]).length+' drones ('+(d.drones_linked||0)+' owner-linked) · '+((d.gadgets||[]).length)+' gadgets placed';
-    seek.value=0; buildSpeeds(); buildFloors(); buildTicks(); fit(); draw();
+    EL('srcnote').textContent='positions @~1Hz · facing from decoded yaw · '+(d.drones||[]).length+' drones ('+(d.drones_linked||0)+' owner-linked) · '+((d.gadgets||[]).length)+' gadgets placed'
+      +((d.plans||[]).length?' · floor plan shown when one floor is picked':' · no floor plan lined up for this map yet');
+    seek.value=1000*state.t/state.end; buildSpeeds(); buildFloors(); buildTicks(); fit(); draw();
     EL('stage').hidden=false; EL('controls').hidden=false;
   }
 
   var MATCHES=[];
+  function embedded(rn){                                  // one round of the match the app put in this page
+    var d=EMB.rounds[String(rn)]; if(!d)return null;
+    d.rounds=Object.keys(EMB.rounds).map(Number).sort(function(a,b){return a-b;});
+    d.match=EMB.match; d.floors=EMB.floors||[]; d.plans=EMB.plans||[]; return d;
+  }
   async function loadMatches(){
+    if(EMB){
+      var m=EMB.match||{}; MATCHES=[m];
+      EL('match').innerHTML='<option value="0">'+esc(m.date||'')+' · '+esc(m.map)+' · vs '+esc(m.opponent||'?')+' · '+esc(m.result||'')+'</option>';
+      EL('round').onchange=onRound; onMatch(); return;
+    }
     if(!KEY){setStatus('No API key saved on this device. Open the dashboard first and enter your key.',true);return;}
     try{MATCHES=(await api('/api/v1/film/matches')).matches||[];}catch(e){setStatus('Could not load matches: '+e.message,true);return;}
     if(!MATCHES.length){setStatus('No matches have position traces yet.',true);return;}
     EL('match').innerHTML=MATCHES.map(function(m,i){return '<option value="'+i+'">'+esc((m.datetime||'').slice(0,10))+' · '+esc(m.map)+' · vs '+esc(m.opponent||'?')+' · '+esc(m.result||'')+'</option>';}).join('');
-    EL('match').onchange=onMatch; EL('round').onchange=onRound;
+    var at=START.match?MATCHES.findIndex(function(m){return m.match_id===START.match;}):-1;
+    if(START.match&&at<0){setStatus('Match '+START.match+' has no position traces; pick another.',true);}
+    EL('match').value=String(Math.max(0,at));
+    EL('match').onchange=function(){START={};onMatch();}; EL('round').onchange=onRound;
     onMatch();
+  }
+  function roundPicker(d){
+    EL('round').innerHTML=(d.rounds||[d.round]).map(function(r){return '<option value="'+r+'"'+(r===d.round?' selected':'')+'>Round '+r+'</option>';}).join('');
   }
   async function onMatch(){
     var m=MATCHES[+EL('match').value]; setStatus('Loading round…'); EL('stage').hidden=true; EL('controls').hidden=true;
-    var d; try{d=await api('/api/v1/replay?match_id='+m.match_id);}catch(e){setStatus('Could not load replay: '+e.message,true);return;}
+    var d, rn=START.round;
+    if(EMB){d=(rn&&embedded(rn))||embedded(Object.keys(EMB.rounds).map(Number).sort(function(a,b){return a-b;})[0]);
+      if(!d){setStatus('This match has no position traces.',true);return;}}
+    else{try{d=await api('/api/v1/replay?match_id='+m.match_id+(rn?'&round='+rn:''));}catch(e){setStatus('Could not load replay: '+e.message,true);return;}}
     if(d.error){setStatus(d.error,true);return;}
-    EL('round').innerHTML=(d.rounds||[d.round]).map(function(r){return '<option value="'+r+'"'+(r===d.round?' selected':'')+'>Round '+r+'</option>';}).join('');
-    setStatus(''); initRound(d);
+    roundPicker(d); setStatus(''); initRound(d);
   }
   async function onRound(){
-    var m=MATCHES[+EL('match').value], rn=EL('round').value; setStatus('Loading round…');
-    var d; try{d=await api('/api/v1/replay?match_id='+m.match_id+'&round='+rn);}catch(e){setStatus('Could not load round: '+e.message,true);return;}
-    if(d.error){setStatus(d.error,true);return;}
+    var m=MATCHES[+EL('match').value], rn=EL('round').value, d; setStatus('Loading round…');
+    if(EMB){d=embedded(rn);}
+    else{try{d=await api('/api/v1/replay?match_id='+m.match_id+'&round='+rn);}catch(e){setStatus('Could not load round: '+e.message,true);return;}}
+    if(!d||d.error){setStatus((d&&d.error)||'Round '+rn+' has no traces.',true);return;}
     setStatus(''); initRound(d);
   }
   window.addEventListener('resize',function(){if(state.data)fit();});
