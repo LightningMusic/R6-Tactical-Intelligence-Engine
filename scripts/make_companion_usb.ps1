@@ -9,24 +9,51 @@
     (OBS-Studio\config) and any recordings are left alone. Refuses to touch
     the main R6_PROJ stick.
 
+    The sticks are found and checked by their volume labels, never trusted by
+    drive letter (letters drift: the main stick has been F: and G:). The
+    companion stick must be labeled R6_COMPANION; label a new one that first.
+
 .EXAMPLE
+    powershell -ExecutionPolicy Bypass -File scripts\make_companion_usb.ps1
     powershell -ExecutionPolicy Bypass -File scripts\make_companion_usb.ps1 -Drive H:
 #>
 param(
-    [Parameter(Mandatory = $true)][string] $Drive,
+    # Optional: without it the stick labeled R6_COMPANION is found. With it, that drive must still carry the label.
+    [string] $Drive = "",
     # The teammate's in-game name, set up now so they never see a setup screen.
     [string] $Username = "",
     [string] $ObsSource = "",
     [string] $RepoRoot = ""
 )
 $ErrorActionPreference = 'Stop'
+$Label = 'R6_COMPANION'
 # Windows PowerShell 5 doesn't have $PSScriptRoot yet while evaluating
 # parameter defaults, so the repo root is worked out here instead.
 if (-not $RepoRoot) { $RepoRoot = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path) }
+
+function Get-LabeledDrives([string] $name) {
+    # Win32_LogicalDisk sees local, removable and RDP-redirected drives alike (see build_scripts\verify_usb_drive.ps1).
+    @(Get-CimInstance -ClassName Win32_LogicalDisk -ErrorAction SilentlyContinue |
+        Where-Object { $_.VolumeName -eq $name } | ForEach-Object { $_.DeviceID })
+}
+
+if (-not $Drive) {
+    $found = @(Get-LabeledDrives $Label)          # @(): a single drive would come back as a bare string
+    if ($found.Count -eq 0) { throw "No drive labeled $Label is plugged in." }
+    if ($found.Count -gt 1) { throw "$($found.Count) drives are labeled $Label ($($found -join ', ')); pass -Drive to pick one." }
+    $Drive = $found[0]
+}
 $Drive = $Drive.TrimEnd('\').TrimEnd(':') + ':'
 
-$vol = Get-Volume -DriveLetter $Drive.TrimEnd(':') -ErrorAction Stop
-if ($vol.FileSystemLabel -eq 'R6_PROJ') { throw "$Drive is the main R6_PROJ stick -- refusing to make it a companion stick." }
+# The same identity check the main stick gets before anything is written: the label, and a size no project stick
+# exceeds, so a large disk that happens to share a letter or a name is never written to.
+$check = & (Join-Path $RepoRoot 'build_scripts\verify_usb_drive.ps1') -DriveLetter $Drive.TrimEnd(':') -ExpectedLabel $Label
+$status, $seenLabel, $sizeGb = "$check".Split('|')
+if ($status -ne 'OK') {
+    if ($seenLabel -eq 'R6_PROJ') { throw "$Drive is the main R6_PROJ stick -- refusing to make it a companion stick." }
+    throw "Refusing to write to $Drive ($status): it is labeled '$seenLabel', $sizeGb GB. A companion stick is labeled $Label."
+}
+Write-Host "[OK] Confirmed: $Drive is $Label ($sizeGb GB)."
 
 $exe = Join-Path $RepoRoot 'dist\R6Companion.exe'
 if (-not (Test-Path $exe)) { throw "Build R6Companion.exe first (pyinstaller R6Companion.spec)." }
@@ -34,10 +61,10 @@ if (-not (Test-Path $exe)) { throw "Build R6Companion.exe first (pyinstaller R6C
 if (-not $ObsSource) {
     # The main stick's own portable OBS first, found by its label: its letter drifts (it was F:, then G:). A fixed
     # 'F:\OBS-Studio' threw "Cannot find drive" once F: was gone, so the companion stick stopped being updated.
+    # Only when exactly one drive carries the label: two can't be told apart.
     $candidates = @()
-    $main = Get-Volume -ErrorAction SilentlyContinue |
-        Where-Object { $_.FileSystemLabel -eq 'R6_PROJ' -and $_.DriveLetter } | Select-Object -First 1
-    if ($main) { $candidates += "$($main.DriveLetter):\OBS-Studio" }
+    $main = @(Get-LabeledDrives 'R6_PROJ')
+    if ($main.Count -eq 1) { $candidates += "$($main[0])\OBS-Studio" }
     if ($env:ProgramFiles) { $candidates += (Join-Path $env:ProgramFiles 'obs-studio') }
     foreach ($c in $candidates) {
         if (Test-Path -LiteralPath "$c\bin\64bit\obs64.exe") { $ObsSource = $c; break }
@@ -49,7 +76,10 @@ $dest = Join-Path $Drive 'R6Companion'
 foreach ($d in @($dest, "$dest\recordings", "$dest\data")) { New-Item -ItemType Directory -Force $d | Out-Null }
 
 Write-Host "Copying OBS from $ObsSource (program files only; its settings on the stick are kept)..."
-robocopy $ObsSource "$dest\OBS-Studio" /E /XD config /XF portable_mode.txt /NFL /NDL /NJH /NJS /NP /R:2 /W:2 | Out-Null
+# /MIR, not /E: the program files become an exact copy, so a different OBS version is replaced rather than laid over
+# the old one (2026-12-18 a mix of 32.1.1 and 32.2.2 files). config\ and portable_mode.txt are excluded, which also
+# keeps /MIR from deleting them.
+robocopy $ObsSource "$dest\OBS-Studio" /MIR /XD config /XF portable_mode.txt /NFL /NDL /NJH /NJS /NP /R:2 /W:2 | Out-Null
 if ($LASTEXITCODE -ge 8) { throw "Copying OBS failed (robocopy $LASTEXITCODE)." }
 
 Copy-Item $exe "$dest\R6Companion.exe" -Force

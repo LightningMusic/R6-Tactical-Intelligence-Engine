@@ -36,11 +36,15 @@ def say(level: str, what: str, detail: str = "") -> None:
 
 
 def drive_for(label: str) -> str | None:
+    """The root of the one drive carrying this volume label ("G:\\"), or None when no drive does or more than one does:
+    the sticks are found by label, never by letter, and a label two drives share identifies neither. Win32_LogicalDisk
+    sees local, removable and RDP-redirected drives alike."""
     try:
         out = subprocess.run(["powershell", "-NoProfile", "-Command",
-                              f"(Get-Volume -FileSystemLabel '{label}' -ErrorAction SilentlyContinue).DriveLetter"],
-                             capture_output=True, text=True, timeout=20).stdout.strip()
-        return f"{out[0]}:\\" if out else None
+                              "Get-CimInstance -ClassName Win32_LogicalDisk -ErrorAction SilentlyContinue | "
+                              f"Where-Object {{ $_.VolumeName -eq '{label}' }} | ForEach-Object {{ $_.DeviceID }}"],
+                             capture_output=True, text=True, timeout=20).stdout.split()
+        return f"{out[0]}\\" if len(out) == 1 else None
     except Exception:
         return None
 

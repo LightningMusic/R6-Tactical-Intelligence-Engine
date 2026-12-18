@@ -480,7 +480,7 @@ if defined FFMPEG_SRC (
         set "DEPLOY_WARNINGS=1"
     )
 ) else (
-    echo [WARN] ffmpeg.exe not found — server-side transcription will not run
+    echo [WARN] ffmpeg.exe not found ? server-side transcription will not run
     echo        until ffmpeg.exe is placed next to %SERVER_APP_NAME%.exe.
     set "DEPLOY_WARNINGS=1"
 )
@@ -503,7 +503,7 @@ if exist "%SERVER_DIST_DIR%\server_data\models\whisper-base.pt" (
         echo [OK] Seeded server Whisper model from %MODEL_SRC%\whisper-base.pt
     )
 ) else (
-    echo [WARN] No Whisper model at %MODEL_SRC%\whisper-base.pt to seed the server with —
+    echo [WARN] No Whisper model at %MODEL_SRC%\whisper-base.pt to seed the server with ?
     echo        server-side transcription will not work until one is placed at
     echo        %SERVER_DIST_DIR%\server_data\models\whisper-base.pt
     set "DEPLOY_WARNINGS=1"
@@ -529,7 +529,7 @@ if exist "%SERVER_DIST_DIR%\server_data\ollama\ollama.exe" (
         echo [OK] Seeded server Ollama install from %OLLAMA_SRC%\
     )
 ) else (
-    echo [WARN] No portable Ollama at %OLLAMA_SRC%\ollama.exe to seed the server with —
+    echo [WARN] No portable Ollama at %OLLAMA_SRC%\ollama.exe to seed the server with ?
     echo        AI analysis will not run until ollama-windows-amd64.zip's contents
     echo        (from https://github.com/ollama/ollama/releases^) are extracted to
     echo        %SERVER_DIST_DIR%\server_data\ollama\
@@ -573,6 +573,20 @@ if "%USB_DRIVE%"=="" (
     for /f "tokens=1" %%d in ('powershell -NoProfile -Command "Get-CimInstance -ClassName Win32_LogicalDisk -ErrorAction SilentlyContinue | Where-Object { $_.VolumeName -eq '%TARGET_LABEL%' } | Select-Object -First 1 -ExpandProperty DeviceID"') do (
         set "USB_DRIVE=%%d"
     )
+)
+
+REM The stick is found by its label, never by its letter -- so a label that two drives carry identifies nothing.
+REM The lookups above would quietly take one of them; refuse instead (2026-12-18).
+set "R6_LABEL_COUNT=0"
+for /f "tokens=1" %%n in ('powershell -NoProfile -Command "(Get-CimInstance -ClassName Win32_LogicalDisk -ErrorAction SilentlyContinue | Where-Object { $_.VolumeName -eq '%TARGET_LABEL%' } | Measure-Object).Count"') do set "R6_LABEL_COUNT=%%n"
+if %R6_LABEL_COUNT% GTR 1 (
+    echo.
+    echo [ERROR] %R6_LABEL_COUNT% drives are labeled "%TARGET_LABEL%" -- refusing to guess which one is the stick.
+    echo         Rename the other one ^(File Explorer, right-click the drive, Rename^) and run this again.
+    echo         Nothing has been written.
+    set "EXIT_CODE=1"
+    set "FINAL_MESSAGE=Refused to deploy: more than one drive is labeled %TARGET_LABEL%."
+    goto :finish
 )
 
 REM Last resort: ask for the drive letter directly. This is the reliable

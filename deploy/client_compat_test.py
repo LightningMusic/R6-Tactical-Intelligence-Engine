@@ -1,7 +1,9 @@
 """Checks that the USB client, R6Companion and R6Voice work against a RUNNING server.
 
     python deploy/client_compat_test.py --base https://r6-server.<tailnet>.ts.net [--package file.r6session]
-                                        [--client-settings F:\\R6Analyzer\\data\\settings.json]
+                                        [--client-settings <stick>\\R6Analyzer\\data\\settings.json]
+
+Without --client-settings it uses the stick labeled R6_PROJ, wherever it is mounted.
 
 It drives the real client classes (app.uploader.SessionUploader, app.companion_link.CompanionLink,
 voice_recorder.uploader.Uploader) with the same keys the deployed apps carry: the API key from the
@@ -35,9 +37,15 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--base", required=True)
     ap.add_argument("--package", default="")
-    ap.add_argument("--client-settings", default=r"F:\R6Analyzer\data\settings.json")
+    ap.add_argument("--client-settings", default="", help="default: the R6_PROJ stick's, found by its label")
     a = ap.parse_args()
     base = a.base.rstrip("/")
+    if not a.client_settings:
+        from preflight_connections import drive_for
+        root = drive_for("R6_PROJ")
+        if not root:
+            sys.exit("No single drive labeled R6_PROJ is plugged in; pass --client-settings.")
+        a.client_settings = str(Path(root) / "R6Analyzer" / "data" / "settings.json")
 
     api_key = json.loads(Path(a.client_settings).read_text(encoding="utf-8"))["api_key"]
     from sync_deployed_server_config import _read_docker_config
