@@ -20,8 +20,8 @@ How the list builds up differs by game (from 234 archived matches):
 A ban is in every round's list until the list starts again.
 Each record is written twice or three times in a round (start and end); the reader keeps the first of each.
 
-The map vote is NOT in the replay: it happens in the lobby before recording starts, and the header only has the map
-that was played. stats.cc doesn't have it either.
+The map vote hasn't been found in the replay so far: it happens in the lobby before recording starts, the header only
+has the map that was played, and stats.cc doesn't save it either. Still open (docs/RESEARCH_FINDINGS.md).
 """
 from __future__ import annotations
 
