@@ -278,6 +278,33 @@ OBS recording (OBS file names are local start times). Checked on video: a stored
 clock shows it; recordings run about a second off the replay. Recordings from 11–16 December have no picture (the game
 capture was missing from the recorded scene; fixed, not yet seen in a real session).
 
+**2026-12-18, step 7 check over the stick's database (226 matches).** Scripts, readings and pictures in
+`D:\R6_Archive\reports\step7_check_2026-12-18`.
+- Stored round starts against the replay files: 216 matches (96%) have a replay; all 1,260 of their stored round
+  starts equal the header's `datetime` exactly (`s7_collect.py`).
+- Moments against the recordings (`s7_frames3.py`, `s7_ocr3.py`, `s7_final.py`): every kill before a plant with 11 s
+  or more on the clock was placed the way the app places it (`spot`, no lead), the frame at that second was taken, and
+  the round timer read from it. The timer was read by cutting out its digits and matching them against examples
+  labelled by eye (no OCR library is installed); a digit that matched nothing clearly made the frame "unreadable",
+  never a guess. The kill feed's own clock string is the expected value.
+  - 74 matches (33%) fall inside a recording; 7 of those are in the four no-picture recordings (11, 15 and 16
+    December), so 67 matches (30% of the database, every recorded match with a picture) were checked.
+  - Up to two kills a round: 842 frames, 558 read. **495 of 558 (88.7%) within 1 second of the kill's clock, 309
+    exact.** 58 of 67 matches (87%) had every reading within 1 second.
+  - The rest are a steady offset per recording, not scatter: the 20 and 22 October recordings (matches 72–77) show
+    the clock 2–3 s ahead of the kill (the frame lands 2–3 s early); 6 October (match 54) and 3 November (matches 92,
+    93) 1–2 s. Inside one match the readings vary by at most 1 s in 62 of 66 matches with 3 or more reads. The app
+    opens a moment 5 s early, so the kill is on screen in every case checked. Why those recordings are offset is open:
+    untested ideas are the gap between the time OBS names the file and its first frame, and clock drift on the PC.
+  - Unread frames: 77 in the no-picture recordings; the others either had no HUD bar on screen (9 of a sample of 16)
+    or the reader missed a visible timer (7 of 16, all agreeing by eye: 2:11/2:08 in the 22 October recording,
+    otherwise within 1 s).
+  - Found on the way: the recorded game picture is not always in the same place. In the 12 November and 2 December
+    recordings the HUD is drawn about 210 px right and a little larger, in 5 October slightly left; the reader looks
+    along the whole top strip for "d:dd".
+- **Not checkable yet: the fix for the black recordings.** It only affects recordings made after it (2026-12-18), so it
+  needs one real session.
+
 ## Damage nobody is credited for (roadmap steps 8 to 10)
 
 **Open** (started 2026-12-18). Over 1,239 stored rounds: 88.2% of health lost is credited to a gun, 3.9% to a killer

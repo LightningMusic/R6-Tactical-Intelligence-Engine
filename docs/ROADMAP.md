@@ -269,6 +269,13 @@ Notes:
   - 2026-12-18 (live): merged to main; the stick's database has the round times (old one beside it as
     `matches.db.bak-times-20261218`; copies in D:\R6_Archive\stick_times_2026-12-18). The companion stick build is
     fixed (it looked for OBS on F:) and H: was updated. Still to see: one real session recording the game picture.
+  - 2026-12-18 (checked over the database, before step 8 goes on): all 1,260 stored round starts in the 216 matches
+    with a replay equal the replay header. On video, 67 matches (30% of the database, every recorded match that has
+    a picture) were checked by reading the round timer in the frame the app opens for each kill: 495 of 558 kills
+    (88.7%) within 1 second of the kill's clock, and 58 of 67 matches entirely within 1 second. The other 9 matches
+    sit 1–3 seconds early because of a steady offset in their recordings (20 and 22 October worst); the 5-second
+    lead still puts the kill on screen. Details in `docs/RESEARCH_FINDINGS.md`. Not checkable until the next
+    session: the fix for the black recordings.
 
 ## [~] Step 8. Link every gadget to its operator and owner
 
