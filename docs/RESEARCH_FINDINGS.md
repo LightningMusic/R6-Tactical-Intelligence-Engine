@@ -98,7 +98,7 @@ someone labelled them on `/rooms` (Border, Chalet, Coastline, Kanal). The game i
 
 ## Map state and map data
 
-**Partial** (cameras and hatches: 2026-10-21, 524eb7d). Map data is an open research question** (Elijah, 2026-12-18: the replay viewer rebuilds the map as it was,
+**Partial** (cameras and hatches: 2026-10-21, 524eb7d). **Map data is an open research question, roadmap step 11** (Elijah, 2026-12-18: the replay viewer rebuilds the map as it was,
 and things like gas pipes and default cameras seemed identifiable, so the replay should hold map state).
 
 What has been found (2026-10-19 to 10-21, `integration/walls.py`):
@@ -167,7 +167,7 @@ gives each to the nearest player at the moment it appears; the type is taken fro
   that, so the owner or the type is wrong.
 - The type of a thrown gadget isn't read yet. Thrower = whoever the projectile appears next to (0–0.7 m), which is
   reliable.
-- **Open (roadmap step 8a):** name every gadget by its own record, not by its owner's operator; use the rule that
+- **Open (roadmap step 8):** name every gadget by its own record, not by its owner's operator; use the rule that
   abilities belong to one operator and each operator carries only certain secondaries (`database/seed_operators.py`,
   to be checked against the current game).
 
@@ -177,7 +177,7 @@ gives each to the nearest player at the moment it appears; the type is taken fro
   at the round end. A counter-drop check on 216 throws found no drop within 2.5 s of a throw.
 - **Untested:** timing those counter records with `late_clock`. That clock was only found on 2026-12-11, after these
   tries, and it is the one that correctly times shots and health in the same part of the file. This is the first
-  thing to try in step 8b.
+  thing to try in roadmap step 9.
 - Also untested: detonation or trigger records for Razorbloom Shells, Gu mines, Kapkan traps, Fuze cluster pellets,
   grenades, C4 and Flores's drones (not in the placed-gadget list at all).
 
@@ -220,7 +220,7 @@ OBS recording (OBS file names are local start times). Checked on video: a stored
 clock shows it; recordings run about a second off the replay. Recordings from 11–16 December have no picture (the game
 capture was missing from the recorded scene; fixed, not yet seen in a real session).
 
-## Damage nobody is credited for (roadmap step 8)
+## Damage nobody is credited for (roadmap steps 8 to 10)
 
 **Open** (started 2026-12-18). Over 1,239 stored rounds: 88.2% of health lost is credited to a gun, 3.9% to a killer
 with no shot behind it, 7.9% to nobody. First look at the 25 uncredited drops in the nine player-report rounds

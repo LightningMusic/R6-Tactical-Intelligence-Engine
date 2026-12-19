@@ -270,41 +270,53 @@ Notes:
     `matches.db.bak-times-20261218`; copies in D:\R6_Archive\stick_times_2026-12-18). The companion stick build is
     fixed (it looked for OBS on F:) and H: was updated. Still to see: one real session recording the game picture.
 
-## [ ] Step 8. Credit every point of damage to its source (three parts)
+## [ ] Step 8. Link every gadget to its operator and owner
 
-Agreed 2026-12-18. Over the 1,239 stored rounds with damage, 88.2% of the health lost is credited to a gun, 3.9% goes
-to the killer with no shot behind it, and 7.9% is credited to nobody. This step is research first: find what the
-replay records about gadgets, then use it. Each part gets its own branch.
+Agreed 2026-12-18 (first as one three-part step, split into steps 8 to 11 the same evening at Elijah's OK). Steps 8,
+9 and 10 build on each other and go in that order; step 11 stands alone and can run any time. Every finding from all
+four goes into `docs/RESEARCH_FINDINGS.md` as it is found.
 
-### [ ] 8a. Link every gadget to its operator and owner
+Why: over the 1,239 stored rounds with damage, 88.2% of the health lost is credited to a gun, 3.9% goes to the killer
+with no shot behind it, and 7.9% is credited to nobody. Steps 8 to 10 close that, research first.
 
 Covers: every gadget and ability in a round named by type and tied to the player who owns it. Abilities are unique
 to one operator, and each operator can only carry certain secondary gadgets, so the operator rules out most wrong
 answers. The list of which secondary gadgets each operator can carry (`database/seed_operators.py`) is checked against
 the current game first.
 
-**Done when:** for the archived rounds, the share of gadget records with a known type and owner is measured and
-written here. No gadget is given to an operator who can't carry it. A sample is checked against Elijah's recordings.
+**Done when:** no gadget sits on an operator who can't carry it (like the Kanal "Doc" record below), the share of
+gadget records with a known type and owner is measured and written here, and a sample is checked against Elijah's
+recordings.
 
-### [ ] 8b. Explosions and gadget damage
+## [ ] Step 9. Explosions and gadget damage
 
-Covers: when a gadget goes off, not only when it was placed, and crediting the health it took to its owner: breach
-charges, cluster charges, frag and impact grenades, C4, Razorbloom Shells, Gu mines, Kapkan traps, Flores's drones,
-Goyo, Smoke and the rest. A gadget only gets credit for damage it can actually do.
+Covers: when each gadget actually goes off, not only when it was placed, trying the newer clock (`damage.late_clock`)
+first, and crediting the health it took to its owner: breach charges, cluster charges, frag and impact grenades, C4,
+Razorbloom Shells, Gu mines, Kapkan traps, Flores's drones, Goyo, Smoke and the rest. A gadget only gets credit for
+damage it can actually do.
 
 **Done when:** the share of damage credited to nobody (7.9% today) and to a killer with no shot behind it (3.9%) are
-measured again and written here, with how often the credit is right, checked against recordings or the stats.cc files.
+measured again and written here, with how often the credit is right, checked against recordings and the stats.cc
+files.
 
-### [ ] 8c. Friendly fire and late health updates
+## [ ] Step 10. Friendly fire and late hits
 
 Covers: damage from teammates (today it is never credited to anyone), and shots that land a few seconds before the
-health update shows up (today only shots within a second count). Then re-read the stick's and the server's
-databases, and rebuild the player report.
+health change shows up (today only shots within a second count). Then re-read the stick's and the server's databases,
+and rebuild the player report.
 
-**Done when:** both are credited, and the share of wrongly credited damage against the stats.cc matches (7% a round
-today) does not go up. The stick, the server and the report use it.
+**Done when:** both are credited, and the share of wrongly credited damage against the stats.cc matches stays at or
+under today's 7% a round. The stick, the server and the report use it.
 
-Notes:
+## [ ] Step 11. Map data
+
+Covers: catalogue every object type the replays hold, per map. Confirm the cameras, the unconfirmed type that sits in
+doorways (8 on every map), and things like gas pipes. Then draw real floor plans under the heatmaps.
+
+**Done when:** each map has a checked object list in `docs/RESEARCH_FINDINGS.md`, and the floor plans drawn from it
+show under the Stats tab's heatmaps.
+
+Notes (steps 8 to 10):
 - 2026-12-18, first look at the 25 uncredited hits in the nine player-report rounds (scripts and data in
   D:\R6_Archive\reports\replay_re\uncredited_damage_2026-12-18):
   - Villa (match 208, round 3): Fuze's cluster-charge pellets show as breach records 1 to 3 seconds before, 2 to 5 m
@@ -312,9 +324,9 @@ Notes:
   - Calypso (match 224, round 4): Thorn placed a Razorbloom Shell 1.3 s before Elijah lost 27 and 36, 7 m away.
   - Kanal (match 104, round 6): a gadget the replay gives to Doc went down in the second the Ash and Elijah each lost
     about 30. Doc's secondaries are Bulletproof Camera and Barbed Wire, which do no damage, so that record's owner or
-    type is wrong. A case for 8a.
-  - Four times an enemy was shooting 2 to 4 seconds before a large single drop: health updates seem to lag (8c).
+    type is wrong. A case for step 8.
+  - Four times an enemy was shooting 2 to 4 seconds before a large single drop: health updates seem to lag (step 10).
   - Skyscraper (match 164, round 4): Doc lost 31 three times in the second his teammate Castle fired 4 shots,
-    probably friendly fire (8c).
+    probably friendly fire (step 10).
   - What we store today is when a gadget was placed, not when it went off. Elijah's own Razorbloom killed Brava on
-    Outback long after he placed it, and Flores's drones aren't in the gadget list at all. That is the research in 8b.
+    Outback long after he placed it, and Flores's drones aren't in the gadget list at all. That is the research in step 9.
