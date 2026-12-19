@@ -171,6 +171,64 @@ gives each to the nearest player at the moment it appears; the type is taken fro
   abilities belong to one operator and each operator carries only certain secondaries (`database/seed_operators.py`,
   to be checked against the current game).
 
+**2026-12-18, roadmap step 8 (in progress). Every object has an introduction packet that names its type.**
+Scripts and outputs: `D:\R6_Archive\reports\replay_re\step8_gadgets_2026-12-18` (g8_*.py, g8_scan*.jsonl).
+- Each object (gadget, drone, map object, death drop) is introduced once by a `61 73 85 FE` packet: `[00][ref u32]
+  [00 00 00 00][packet length u32]` then `61 73 85 FE [ref]`, a transform block ending in float 1.0 (`00 00 80 3F`),
+  a flag byte, the parent ref, 4 zero bytes, then **a count and a list of 4-byte component ids**, then more fields.
+  These sit near the start of the file even for things placed later; the object's first position packet gives the
+  time it appears.
+- Tried: the component-id list as the type, over 240 random archived rounds (`g8_scan.py`, `g8_gadget_assoc.py`):
+  for each list, which gadget's carriers (abilities and the Ubisoft-synced secondary options in the database) are
+  present in every round it appears. **Showed: 21 unique abilities named with no ambiguity**, e.g. Twitch's Shock
+  Drone list appears in 78 of the 79 rounds with a Twitch and never without one; Black Eye 32/32, Kludge Drone 30/30,
+  RCE-Ratero 18/18, Argus 14/14, Yokai 9/9, Kiba Barrier 45/45, Surya Gate 21/21, plus Evil Eye, Black Mirror, Candela,
+  Talon-8, Breaching Torch, E.G.S. Disruptor, ERC-7, Cardiac Sensor, Electronics Detector, Eyenox, HEL, SPEC-IO,
+  Soliton Radar. Counts per round fit (about 4 cameras for Valkyrie and Zero, 4.4 drones for Flores, 5 barriers for
+  Azami); x1.0 ones are the carried ability item itself.
+- Component `0x725A7F58` is in every camera-type object: Valkyrie and Zero cameras, Maestro's turret, the Twitch,
+  Brava, Echo and Flores drones. It is also the id `walls.py` reads as the map's fixed security cameras.
+- The component list alone does not separate many other gadgets (Kapkan, Mute, Bandit, Kaid, Lesion, Thorn, the
+  secondaries...): several kinds share one list.
+- **The 8-byte values shaped like resource ids (top 3 bytes zero) inside the packet do separate them** (`g8_assets.py`):
+  all three Surya gates on Kanal 104/6 carry `0x41BDCE5F3C`, both Dread mines `0x5BA42DDF84`.
+- **Showed (rescan of the same 240 rounds keeping the first resource id, `g8_scan2.py`, `g8_asset_assoc.py`): 75
+  operator abilities each have their own resource-id types**, matched with carriers in fewer than half of rounds, so
+  not by chance (`g8_asset_assoc.json`; list in `g8_specific.py`'s output). Each operator has a family: a carried item
+  (x1.0 a round, 94-byte intro, ids `0x6973xxxxxx`), and for placed gadgets the deployable itself, several a round.
+  Examples: Razorbloom Shell `0x55192E34C1` (x7.5), Dread Mine `0x5BA42DDF84` (x8.5), Shock Wire `0x5917D2F8F3`
+  (x7.5), Gu `0x512B6EFE33` (x10.9), Kapkan's Entry Denial Device `0x5580BC9622` (x8.2), Signal Disruptor
+  `0x37802D1E3A` (x7.4), Cluster Charge `0x37802D1AE8` (x6.2), Exothermic Charge `0x37802D20B9` (x5.6), Kiba Barrier
+  `0x56EC57FCA8`, Black Eye `0x37802D213D`, Mag-NET `0x37802D1719`. Counts are about twice the charges; why is open.
+  A family can also hold something only that operator carries that isn't the ability (e.g. `0x5CDEC87CB3`, in
+  Fenrir's family, is one of his death drops), so each member still needs checking before use.
+- Secondary gadgets (Barbed Wire, Bulletproof Camera, Deployable Shield, grenades, C4...) are carried by many
+  operators, so round co-occurrence can't name them: their best matches sit at 82–96% by chance. **Open.** Next to try:
+  the owner (the intro's parent ref, or the nearest player when it appears) plus the carry rules, i.e. which gadget's
+  carriers cover every owner of a type.
+- Weapons and attachments are objects too (`0x37802C...` ids, 94/98-byte intros, in most rounds on both sides).
+
+**Elijah's barbed-wire lead for Kanal 104/6** (the Ash lost 30 at 193 s and Elijah 31 at 195 s, `g8_kanal_wire.py`,
+`g8_kanal_fire.py`):
+- Each was one drop (the Ash 62 to 32; Elijah 110 to 79), not a run of small ones.
+- No object at all was placed within 5 m of Elijah; near the Ash only a Fenrir-family object at exactly 5.0 m
+  (`0x5CDEC87CB3`, seen at the start of the round). No unnamed object that could be wire was near either of them.
+- Every gun that fired from 186 to 198 s, owned or not: only Elijah's 417, 4 shots at 194 s (the Doc kill).
+- So neither wire nor a shot the attribution missed explains it. **Still open.** Untested: fall damage, damage from a
+  teammate's gun the stream credits late, an explosion that leaves no placed object.
+- **The Kanal "Doc gadget" was not a gadget.** The 250-byte-intro objects appear 0.0–0.5 s after a death, 0.1–1.5 m
+  from the body: 47 of 49 on three rounds (`g8_deaths.py`), two per death, one when the dead player was a Blackbeard.
+  The old decoder (`integration/gadgets.py`) kept them as gadgets named after the nearest operator: the dead one.
+  Their resource ids match the dead player's guns (Doc and Lion both carried a P9 and share ids; Fenrir and Ash both
+  carried a 5.7 USG and share ids), so they look like dropped weapons. That part is still a lead, untested.
+- Old decoder problems found on the way: the owner is the nearest player when the object appears, which gave one of
+  Aruni's Surya gates to Thorn on Kanal; and its operator lookup keys on the lowercased username but looks up with
+  every non-letter stripped, so players with `_` or `-` in their name get no operator and their gadgets are typed
+  "gadget".
+- Loadout check: the database's gadget options were synced from Ubisoft's operator pages on 2026-12-17 (no errors).
+  The seed table in `database/seed_operators.py` is out of date for Dokkaebi, Jackal, Skopós, Smoke and Wamai. Doc's
+  official secondaries are Barbed Wire and Bulletproof Camera.
+
 **When a gadget is used or goes off: open.**
 - Tried (2026-11-29, 2026-12-07): the gadget charge counters (primary `0x4FBDD114`) have the right values (how many
   were used), but all their records sit at 99%+ of the stream, and timing them with the movement clock put every one
@@ -219,6 +277,33 @@ body for the other maps' world ids.
 OBS recording (OBS file names are local start times). Checked on video: a stored death lands on the second the round
 clock shows it; recordings run about a second off the replay. Recordings from 11–16 December have no picture (the game
 capture was missing from the recorded scene; fixed, not yet seen in a real session).
+
+**2026-12-18, step 7 check over the stick's database (226 matches).** Scripts, readings and pictures in
+`D:\R6_Archive\reports\step7_check_2026-12-18`.
+- Stored round starts against the replay files: 216 matches (96%) have a replay; all 1,260 of their stored round
+  starts equal the header's `datetime` exactly (`s7_collect.py`).
+- Moments against the recordings (`s7_frames3.py`, `s7_ocr3.py`, `s7_final.py`): every kill before a plant with 11 s
+  or more on the clock was placed the way the app places it (`spot`, no lead), the frame at that second was taken, and
+  the round timer read from it. The timer was read by cutting out its digits and matching them against examples
+  labelled by eye (no OCR library is installed); a digit that matched nothing clearly made the frame "unreadable",
+  never a guess. The kill feed's own clock string is the expected value.
+  - 74 matches (33%) fall inside a recording; 7 of those are in the four no-picture recordings (11, 15 and 16
+    December), so 67 matches (30% of the database, every recorded match with a picture) were checked.
+  - Up to two kills a round: 842 frames, 558 read. **495 of 558 (88.7%) within 1 second of the kill's clock, 309
+    exact.** 58 of 67 matches (87%) had every reading within 1 second.
+  - The rest are a steady offset per recording, not scatter: the 20 and 22 October recordings (matches 72–77) show
+    the clock 2–3 s ahead of the kill (the frame lands 2–3 s early); 6 October (match 54) and 3 November (matches 92,
+    93) 1–2 s. Inside one match the readings vary by at most 1 s in 62 of 66 matches with 3 or more reads. The app
+    opens a moment 5 s early, so the kill is on screen in every case checked. Why those recordings are offset is open:
+    untested ideas are the gap between the time OBS names the file and its first frame, and clock drift on the PC.
+  - Unread frames: 77 in the no-picture recordings; the others either had no HUD bar on screen (9 of a sample of 16)
+    or the reader missed a visible timer (7 of 16, all agreeing by eye: 2:11/2:08 in the 22 October recording,
+    otherwise within 1 s).
+  - Found on the way: the recorded game picture is not always in the same place. In the 12 November and 2 December
+    recordings the HUD is drawn about 210 px right and a little larger, in 5 October slightly left; the reader looks
+    along the whole top strip for "d:dd".
+- **Not checkable yet: the fix for the black recordings.** It only affects recordings made after it (2026-12-18), so it
+  needs one real session.
 
 ## Damage nobody is credited for (roadmap steps 8 to 10)
 
