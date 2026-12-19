@@ -225,6 +225,8 @@ Scripts and outputs: `D:\R6_Archive\reports\replay_re\step8_gadgets_2026-12-18` 
 - Checked on video: 11 of Elijah's named placements, frame at the moment each appeared. 6 show that gadget in his hands
   (Rtila claw launcher twice, Shock Drone twice with the Deploy prompt, Talon-8 shield, Welcome Mat), 5 don't show the
   gadget at that frame (three thrown Gu mines, one claw, one RCE drone), none show something else.
+- Live 2026-12-19 on the stick and the server. Over all stored rounds: stick 5,219 of 11,301 gadget records named
+  (46%), server 1,868 of 3,892 (48%); the old lists had 23,620 and 8,880 records, death drops included.
 - **Open:** secondary gadgets (Barbed Wire, Bulletproof Camera, Deployable Shield, Proximity Alarm, Claymore, C4,
   breach charges, grenades) are in the 57% unidentified; few have an owner close by when they appear (one type placed by
   Valkyrie and Warden fits C4, one by Valkyrie and Azami fits Impact Grenade; too few to name). Untested next: the
