@@ -277,7 +277,7 @@ Notes:
     lead still puts the kill on screen. Details in `docs/RESEARCH_FINDINGS.md`. Not checkable until the next
     session: the fix for the black recordings.
 
-## [~] Step 8. Link every gadget to its operator and owner
+## [x] Step 8. Link every gadget to its operator and owner (2026-12-18)
 
 Agreed 2026-12-18 (first as one three-part step, split into steps 8 to 11 the same evening at Elijah's OK). Steps 8,
 9 and 10 build on each other and go in that order; step 11 stands alone and can run any time. Every finding from all
@@ -305,9 +305,23 @@ Notes:
     body (47 of 49 checked), and the old decoder named them after the dead player. They look like the dropped guns.
   - Elijah's barbed-wire idea for that Kanal damage: no wire or any other object was near him, each hit was a single
     drop, and the only gun firing then was his own. The cause is still open.
-  - Still to do: name the secondary gadgets (carried by many operators) by owner plus the carry rules; replace
-    `integration/gadgets.py`'s nearest-player typing with the ids (also fixing its username lookup, which drops
-    anyone with `_` or `-` in their name); measure the share named; check a sample against recordings.
+  - (later the same day, after the step 7 check) Built: `integration/gadget_types.py` names 55 object types (40
+    operators' gadgets) that both scans agree on and lists 143 death-drop types; `integration/gadgets.py` types every
+    object by its own id, gives a named type to the player on that operator, leaves death drops out, and marks
+    anything else "unidentified" with its nearest player as owner instead of guessing from their operator. The
+    username lookup now works with `_`, `-` and accents. `tests/test_gadgets.py` (10 tests).
+  - Measured on 58 rounds neither scan used: 1,539 placed objects, 659 death drops (the old decoder kept all of them as
+    gadgets), 582 gadget records: 249 named (43%), and in all 249 the operator who carries it was in the round. No
+    gadget is put on an operator who can't carry it: a named type always goes to its carrier, an unnamed one is never
+    named.
+  - Checked on Elijah's recordings: 11 of his named placements at the moment each appeared. 6 show that gadget in his
+    hands (Rtila claw twice, Shock Drone twice, Talon-8, Welcome Mat), 5 don't show the gadget in that frame (three
+    thrown Gu mines, a claw, an RCE drone), none show anything else.
+  - Still open (written up in the findings): the secondary gadgets (Barbed Wire, Bulletproof Camera, shields, alarms,
+    claymores, C4, breach charges, grenades) are among the 57% unidentified; too few of them have an owner close by to
+    name them yet.
+  - Still to do before this is live: merge to main, rebuild the stick and the server, and re-read the stored rounds'
+    gadget lists (stored matches keep the old list until then). Full test suite: the same 13 known failures as before.
 
 ## [ ] Step 9. Explosions and gadget damage
 

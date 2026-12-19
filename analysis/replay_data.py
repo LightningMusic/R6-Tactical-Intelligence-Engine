@@ -49,7 +49,7 @@ def round_data(match: Any, rn: int, pos_round: dict, ours: set, ev: dict) -> dic
     linked = sum(1 for d in (pos_round.get("drones") or []) if d.get("who"))
     gadgets = [{"t": g.get("t"), "x": g.get("x"), "y": g.get("y"), "z": g.get("z"),
                 "type": g.get("type") or "gadget", "ours": _norm(g.get("who")) in ours}
-               for g in (pos_round.get("gadgets") or [])]          # owner handle dropped; type is operator-derived
+               for g in (pos_round.get("gadgets") or [])]          # owner handle dropped; type is the object's own (integration/gadget_types.py)
     rnd = next((r for r in match.rounds if int(r.round_number) == rn), None)
     return {"map": match.map, "round": rn, "site": getattr(rnd, "site", "") or "",
             "outcome": getattr(rnd, "outcome", None), "def_team": pos_round.get("def_team"),
