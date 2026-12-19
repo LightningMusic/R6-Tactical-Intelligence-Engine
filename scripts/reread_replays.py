@@ -9,6 +9,8 @@ identical.
   ... --bans-only         only save each round's operator bans (integration/bans.py), and any missing game type
   ... --times-only        only save when each round started (integration/rec_header.py), which places it in the
                           recording; a few minutes for the whole archive
+  ... --gadgets-only      only replace each stored round's gadget list (integration/gadgets.py) inside its stored
+                          positions; rounds without stored positions are left alone
 
 Point it at a COPY of the database and put the copy back afterwards; it refuses to add matches or rounds.
 
@@ -117,6 +119,38 @@ def read_times_folder(folder: str) -> dict:
             "error": err}
 
 
+def read_gadgets_folder(folder: str) -> dict:
+    """Just every round's placed gadgets (integration/gadgets.py), plus what finding the stored match takes."""
+    from integration.gadgets import decode_gadgets
+    from integration.positions import decode_round_timed
+    from integration.rec_importer import RecImporter
+    imp = RecImporter(log_callback=lambda _m: None)
+    recs = sorted(Path(folder).glob("*.rec"))
+    first, err, rounds = None, None, []
+    for rec in recs:
+        raw, e = imp._run_dissect_with_retry(rec)
+        if not raw:
+            err = err or e
+            continue
+        first = first or raw
+        try:
+            data = imp._read_rec_body(rec)
+            pos, t_at = decode_round_timed(data, raw, hz=4.0)
+            op_of = {}
+            for p in raw.get("players") or []:
+                op = p.get("roleName") or p.get("operator") or ""
+                op_of[p.get("username")] = op.get("name", "") if isinstance(op, dict) else op
+            gadgets = decode_gadgets(data, pos, t_at, op_of)
+        except Exception:                                              # noqa: BLE001 - that round just stays unread
+            continue
+        if gadgets is not None:
+            rounds.append({"n": int(raw.get("roundNumber", -1)) + 1, "gadgets": gadgets})
+    first = first or {}
+    return {"folder": Path(folder).name, "played_at": first.get("timestamp"), "n_rounds": len(recs), "rounds": rounds,
+            "users": [p.get("username") for p in first.get("players") or []], "match_type": first.get("matchType"),
+            "error": err}
+
+
 def timed(events) -> bool:
     kills = (events or {}).get("kills") or []
     return bool(kills) and all(k.get("t") is not None for k in kills)
@@ -166,6 +200,7 @@ def main() -> int:
     ap.add_argument("--types-only", action="store_true")
     ap.add_argument("--bans-only", action="store_true", help="only save each round's operator bans (and missing types)")
     ap.add_argument("--times-only", action="store_true", help="only save when each round started (and missing types)")
+    ap.add_argument("--gadgets-only", action="store_true", help="only replace each stored round's gadget list")
     ap.add_argument("sources", nargs="+", type=Path)
     args = ap.parse_args()
 
@@ -226,6 +261,25 @@ def main() -> int:
             count["round times added"] += added
             count["matches given round times"] += bool(added)
             return f"match {mid}: {added} of {len(times)} round times added"
+        if args.gadgets_only:
+            used[mid] = res["folder"]
+            saved = 0
+            for r in res["rounds"]:
+                text = metric(mid, f"round_{r['n']}_positions")
+                pos = decode_blob(text) if text else None
+                if not pos:
+                    count["rounds without stored positions"] += 1
+                    continue
+                old = pos.get("gadgets") or []
+                pos["gadgets"] = r["gadgets"]
+                saved += 1
+                count["gadget lists replaced"] += 1
+                count["gadgets before"] += len(old)
+                count["gadgets after"] += len(r["gadgets"])
+                count["gadgets named"] += sum(1 for g in r["gadgets"] if g.get("type") != "unidentified")
+                if not args.dry_run:
+                    save_round_positions(db, mid, r["n"], pos)
+            return f"match {mid}: {saved} rounds' gadgets replaced"
         if args.bans_only:
             used[mid] = res["folder"]
             saved = 0
@@ -312,7 +366,7 @@ def main() -> int:
 
     with cf.ProcessPoolExecutor(args.jobs, initializer=low_priority) as pool:
         reader = (read_type if args.types_only else read_bans_folder if args.bans_only else
-                  read_times_folder if args.times_only else read_folder)
+                  read_times_folder if args.times_only else read_gadgets_folder if args.gadgets_only else read_folder)
         jobs = {pool.submit(reader, str(f)): f for f in folders}
         for i, job in enumerate(cf.as_completed(jobs), 1):
             try:
