@@ -270,7 +270,7 @@ Notes:
     `matches.db.bak-times-20261218`; copies in D:\R6_Archive\stick_times_2026-12-18). The companion stick build is
     fixed (it looked for OBS on F:) and H: was updated. Still to see: one real session recording the game picture.
 
-## [ ] Step 8. Link every gadget to its operator and owner
+## [~] Step 8. Link every gadget to its operator and owner
 
 Agreed 2026-12-18 (first as one three-part step, split into steps 8 to 11 the same evening at Elijah's OK). Steps 8,
 9 and 10 build on each other and go in that order; step 11 stands alone and can run any time. Every finding from all
@@ -287,6 +287,20 @@ the current game first.
 **Done when:** no gadget sits on an operator who can't carry it (like the Kanal "Doc" record below), the share of
 gadget records with a known type and owner is measured and written here, and a sample is checked against Elijah's
 recordings.
+
+Notes:
+- 2026-12-18 (started, branch `roadmap/step-8-gadget-owners`; details in `docs/RESEARCH_FINDINGS.md`, Gadgets):
+  - Every object has an introduction packet with resource ids that name its type. Over 240 archived rounds, 75
+    operator abilities each have their own ids. That covers placed gadgets (Razorbloom, Dread Mine, Shock Wire, Gu,
+    Kapkan's trap, Signal Disruptor, Cluster and Exothermic charges and more), drones and cameras. The type comes from
+    the gadget itself, not from whoever stood nearest.
+  - The Kanal "Doc" record was not a gadget: objects appear in pairs within half a second of every death, next to the
+    body (47 of 49 checked), and the old decoder named them after the dead player. They look like the dropped guns.
+  - Elijah's barbed-wire idea for that Kanal damage: no wire or any other object was near him, each hit was a single
+    drop, and the only gun firing then was his own. The cause is still open.
+  - Still to do: name the secondary gadgets (carried by many operators) by owner plus the carry rules; replace
+    `integration/gadgets.py`'s nearest-player typing with the ids (also fixing its username lookup, which drops
+    anyone with `_` or `-` in their name); measure the share named; check a sample against recordings.
 
 ## [ ] Step 9. Explosions and gadget damage
 
