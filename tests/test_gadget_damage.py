@@ -1,0 +1,85 @@
+"""
+Gadget damage (roadmap step 9): a health drop no shot explains goes to the enemy whose gadget did it, by a trap sitting
+at the victim or a charge used just before, and only when the amount fits what that gadget does.
+"""
+from integration import damage as D
+from integration import gadget_damage as GD
+
+
+def _ev(**kw):
+    ev = {"users": ["Thorn_P", "Ash_P", "Kapkan_P", "Fuze_P", "Smoke_P", "Valk_P"],
+          "team": {"Thorn_P": 1, "Kapkan_P": 1, "Smoke_P": 1, "Valk_P": 1, "Ash_P": 0, "Fuze_P": 0},
+          "ops": {"Thorn_P": "THORN", "Kapkan_P": "KAPKAN", "Smoke_P": "SMOKE", "Valk_P": "VALKYRIE",
+                  "Ash_P": "ASH", "Fuze_P": "FUZE"},
+          "tracks": {"Ash_P": [(t, 10.0, 0.0, 5.0) for t in range(0, 230)],
+                     "Thorn_P": [(t, 30.0, 0.0, 5.0) for t in range(0, 230)]},
+          "gadgets": [], "uses": []}
+    ev.update(kw)
+    return ev
+
+
+def test_a_trap_at_the_victim_belongs_to_its_owner():
+    ev = _ev(gadgets=[{"t": 20.0, "x": 12.0, "y": 0.0, "z": 5.0, "who": "Thorn_P", "type": "Razorbloom Shell"}])
+    assert GD.credit("Ash_P", 100, 20, ev) == ("Thorn_P", "Razorbloom Shell", "trap")
+
+
+def test_a_trap_only_gets_the_damage_it_can_do():
+    # Kapkan's device does about 62; a 5-point tick near it is something else
+    ev = _ev(gadgets=[{"t": 20.0, "x": 11.0, "y": 0.0, "z": 5.0, "who": "Kapkan_P", "type": "Entry Denial Device"}])
+    assert GD.credit("Ash_P", 100, 5, ev) is None
+    assert GD.credit("Ash_P", 100, 62, ev) == ("Kapkan_P", "Entry Denial Device", "trap")
+
+
+def test_a_trap_too_far_away_or_placed_later_gets_nothing():
+    far = _ev(gadgets=[{"t": 20.0, "x": 40.0, "y": 0.0, "z": 5.0, "who": "Thorn_P", "type": "Razorbloom Shell"}])
+    later = _ev(gadgets=[{"t": 150.0, "x": 11.0, "y": 0.0, "z": 5.0, "who": "Thorn_P", "type": "Razorbloom Shell"}])
+    assert GD.credit("Ash_P", 100, 20, far) is None
+    assert GD.credit("Ash_P", 100, 20, later) is None
+
+
+def test_a_thrown_explosive_used_just_before_belongs_to_the_thrower():
+    ev = _ev(uses=[(98, "Valk_P", "secondary")])            # Valkyrie carries C4 and impact grenades
+    assert GD.credit("Ash_P", 100, 120, ev) == ("Valk_P", "Impact Grenade or Nitro Cell", "use")
+    assert GD.credit("Ash_P", 110, 120, ev) is None         # ten seconds on, that charge is long gone
+    assert GD.credit("Ash_P", 100, 5, ev) is None           # and a 5-point tick isn't an explosion
+
+
+def test_fuzes_cluster_charge_lands_seconds_after_it_is_set():
+    ev = _ev(uses=[(90, "Fuze_P", "ability")])
+    assert GD.credit("Thorn_P", 101, 65, ev) == ("Fuze_P", "Cluster Charge", "use")
+    assert GD.credit("Thorn_P", 101, 10, ev) is None
+
+
+def test_an_unnamed_object_of_a_wire_carrier_stands_for_barbed_wire():
+    ev = _ev(gadgets=[{"t": 10.0, "x": 11.0, "y": 0.0, "z": 5.0, "who": "Smoke_P", "type": "unidentified"}])
+    assert GD.credit("Ash_P", 100, 5, ev) == ("Smoke_P", "Barbed Wire", "trap")
+    assert GD.credit("Ash_P", 100, 40, ev) is None          # wire takes 5 a tick
+
+
+def test_smokes_five_point_ticks_are_his_wire_not_his_gas():
+    ev = _ev(uses=[(90, "Smoke_P", "ability")])
+    assert GD.credit("Ash_P", 95, 15, ev) == ("Smoke_P", "Remote Gas Grenade", "use")
+    assert GD.credit("Ash_P", 95, 5, ev) == ("Smoke_P", "Barbed Wire", "use")
+
+
+def test_own_and_teammates_gadgets_are_not_credited_here():
+    # friendly fire is roadmap step 10
+    ev = _ev(uses=[(98, "Fuze_P", "ability")])
+    assert GD.credit("Ash_P", 101, 65, ev) is None
+
+
+def test_attribution_credits_gadget_damage_apart_from_gun_damage():
+    ev = _ev(gadgets=[{"t": 20.0, "x": 12.0, "y": 0.0, "z": 5.0, "who": "Thorn_P", "type": "Razorbloom Shell"}],
+             feed=[], bursts=[], clock_ticks=200,
+             health={0xF0000001: [(0, 100, 10), (100, 80, 500)]})
+    out = D.attribute_evidence(ev, {0xF0000001: "Ash_P"})
+    thorn = out["players"]["Thorn_P"]
+    assert thorn["gadget_damage"] == 20 and thorn["by_gadget"] == {"Razorbloom Shell": 20}
+    assert thorn["damage"] == 0                              # damage a shot stays a measure of shooting
+    assert out["damage_gadget"] == 20 and out["damage_attributed"] == 20
+
+
+def test_without_gadget_evidence_nothing_changes():
+    ev = _ev(feed=[], bursts=[], clock_ticks=200, health={0xF0000001: [(0, 100, 10), (100, 80, 500)]})
+    out = D.attribute_evidence(ev, {0xF0000001: "Ash_P"})
+    assert out["damage_attributed"] == 0 and out["damage_gadget"] == 0

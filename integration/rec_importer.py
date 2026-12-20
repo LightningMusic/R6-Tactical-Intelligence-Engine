@@ -115,7 +115,8 @@ class RecImporter:
                 if body is not None and getattr(round_obj, "shots", None):
                     try:
                         from integration.damage import round_evidence
-                        fire_rounds.append((round_obj.shots, round_evidence(body, raw)))
+                        fire_rounds.append((round_obj.shots,
+                                            round_evidence(body, raw, getattr(round_obj, "positions", None))))
                     except Exception as dmg_err:                     # noqa: BLE001 - optional enrichment
                         self._log(f"  (damage evidence unavailable for {rec_file.name}: {dmg_err})")
                 try:

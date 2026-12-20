@@ -130,6 +130,7 @@ def main() -> int:
     from analysis.match_identity import Index
     from integration.damage import round_evidence
     from integration.fire_enrich import refine_match, round_fire
+    from integration.positions import decode_blob
     from integration.replay_utility import read_rec
 
     be_polite()
@@ -180,7 +181,11 @@ def main() -> int:
             try:
                 data = read_rec(rec)
                 shots = round_fire(data, raw)
-                evidence = round_evidence(data, raw) if shots.get("total_shots") else None
+                # the stored positions carry step 8's gadget list, which gadget damage credit needs
+                pos_row = conn.execute("SELECT metric_text FROM derived_metrics WHERE match_id = ? AND metric_name = ? "
+                                       "ORDER BY metric_id DESC LIMIT 1", (match_id, f"round_{stored}_positions")).fetchone()
+                positions = decode_blob(pos_row[0]) if pos_row and pos_row[0] else None
+                evidence = round_evidence(data, raw, positions) if shots.get("total_shots") else None
             except Exception as e:                                     # noqa: BLE001
                 failed += 1
                 print(f"  {rec.name}: decode failed: {type(e).__name__}: {e}")

@@ -131,19 +131,28 @@ def _feed(dissect: dict) -> list[tuple[int, str, str]]:
             and m.get("target") is not None and m.get("elapsedSeconds") is not None]
 
 
-def round_evidence(data: bytes, dissect: dict) -> dict:
-    """What attribution needs from one round, small enough to keep until the whole match is read."""
+def round_evidence(data: bytes, dissect: dict, positions: Optional[dict] = None) -> dict:
+    """What attribution needs from one round, small enough to keep until the whole match is read.
+
+    `positions` (the round's decoded positions, with step 8's "gadgets") lets gadget damage be credited
+    (integration/gadget_damage.py); without it only gadget uses are kept and traps can't be placed."""
     clock, ticks = late_clock(data)
     players = dissect.get("players") or []
     users = [p["username"] for p in players if p.get("username")]
-    return {"users": users,
-            "team": {p["username"]: p["teamIndex"] for p in players
-                     if p.get("username") and p.get("teamIndex") is not None},
-            "feed": _feed(dissect),
-            "bursts": _bursts(data, users, clock),
-            "health": {ref: [(clock(o), v, o) for o, v in s["points"]]
-                       for ref, s in _health.round_health(data).items()},
-            "clock_ticks": ticks}
+    ev = {"users": users,
+          "team": {p["username"]: p["teamIndex"] for p in players
+                   if p.get("username") and p.get("teamIndex") is not None},
+          "feed": _feed(dissect),
+          "bursts": _bursts(data, users, clock),
+          "health": {ref: [(clock(o), v, o) for o, v in s["points"]]
+                     for ref, s in _health.round_health(data).items()},
+          "clock_ticks": ticks}
+    try:
+        from integration.gadget_damage import evidence as _gadget_evidence
+        ev.update(_gadget_evidence(data, dissect, clock, positions))
+    except Exception:                                                  # noqa: BLE001 - gadget credit is optional
+        pass
+    return ev
 
 
 def name_slots(evidence: Iterable[dict]) -> dict[int, str]:
@@ -189,8 +198,16 @@ def attribute_evidence(ev: dict, slots: Optional[dict[int, str]] = None) -> dict
     times = [b[0] for b in full]
     death = {victim: (when, killer) for when, killer, victim in ev["feed"]}
 
+    from integration.gadget_damage import credit as _gadget_credit
+
     def _blank() -> dict:
-        return {"damage": 0, "other_damage": 0, "shots": 0, "hits": 0, "weapons": {}}
+        return {"damage": 0, "other_damage": 0, "shots": 0, "hits": 0, "weapons": {},
+                "gadget_damage": 0, "gadget_hits": 0, "by_gadget": {}}
+
+    def _gadget(row: dict, gadget: str, drop: int) -> None:
+        row["gadget_damage"] += drop
+        row["gadget_hits"] += 1
+        row["by_gadget"][gadget] = row["by_gadget"].get(gadget, 0) + drop
 
     per: dict[str, dict] = {u: _blank() for u in ev["users"]}
     for _t, who, n, eid, _off in full:
@@ -202,7 +219,7 @@ def attribute_evidence(ev: dict, slots: Optional[dict[int, str]] = None) -> dict
     def _enemy(who: str, victim: Optional[str]) -> bool:
         return who != victim and (team.get(victim) is None or team.get(who) != team.get(victim))
 
-    total = attributed = checked = correct = 0
+    total = attributed = checked = correct = gadget_total = 0
     for ref, pts in ev["health"].items():
         victim = slots.get(ref)
         died, killer = death.get(victim, (None, None)) if victim else (None, None)
@@ -227,6 +244,13 @@ def attribute_evidence(ev: dict, slots: Optional[dict[int, str]] = None) -> dict
             else:
                 who = voted
             if who is None:
+                # no shot explains it: a gadget may (integration/gadget_damage.py)
+                g = _gadget_credit(victim, t, drop, ev) if victim else None
+                if g is None:
+                    continue
+                _gadget(per.setdefault(g[0], _blank()), g[1], drop)
+                attributed += drop
+                gadget_total += drop
                 continue
             row = per.setdefault(who, _blank())
             attributed += drop
@@ -237,7 +261,13 @@ def attribute_evidence(ev: dict, slots: Optional[dict[int, str]] = None) -> dict
                         guns[(who, eid)] += n
                 own = [k for k in guns if k[0] == who]
             if not own:
-                row["other_damage"] += drop
+                # the feed's killer, with no shot of theirs behind it: their gadget if the replay says so
+                g = _gadget_credit(victim, t, drop, ev) if victim else None
+                if g is not None and g[0] == who:
+                    _gadget(row, g[1], drop)
+                    gadget_total += drop
+                else:
+                    row["other_damage"] += drop
                 continue
             row["damage"] += drop
             row["hits"] += 1
@@ -248,7 +278,7 @@ def attribute_evidence(ev: dict, slots: Optional[dict[int, str]] = None) -> dict
 
     for row in per.values():
         row["damage_per_shot"] = round(row["damage"] / row["shots"], 2) if row["shots"] else None
-    return {"players": per, "damage_total": total, "damage_attributed": attributed,
+    return {"players": per, "damage_total": total, "damage_attributed": attributed, "damage_gadget": gadget_total,
             "shots_total": sum(r["shots"] for r in per.values()),
             "clock_ticks": ev["clock_ticks"],
             "victims_identified": sum(1 for _w, _k, v in ev["feed"] if v in set(slots.values())),

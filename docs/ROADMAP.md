@@ -329,7 +329,7 @@ Notes:
     Only the positions rows changed on either. Old databases kept as `matches.db.bak-gadgets-20261219` beside each;
     copies in D:\R6_Archive\stick_gadgets_2026-12-19 and D:\R6_Archive\server_gadgets_2026-12-19.
 
-## [ ] Step 9. Explosions and gadget damage
+## [x] Step 9. Explosions and gadget damage (2026-12-20)
 
 Covers: when each gadget actually goes off, not only when it was placed, trying the newer clock (`damage.late_clock`)
 first, and crediting the health it took to its owner: breach charges, cluster charges, frag and impact grenades, C4,
@@ -339,6 +339,31 @@ damage it can actually do.
 **Done when:** the share of damage credited to nobody (7.9% today) and to a killer with no shot behind it (3.9%) are
 measured again and written here, with how often the credit is right, checked against recordings and the stats.cc
 files.
+
+Notes:
+- 2026-12-20 (branch `roadmap/step-9-gadget-damage`; details in `docs/RESEARCH_FINDINGS.md`):
+  - When a gadget is used is in the replay after all: each player's gadget-charge counters, timed with the late-stream
+    clock, drop at the moment a charge is used (Kaid's claws, Fuze's cluster charges and others line up to the
+    second). The old note that this couldn't be timed came from using the wrong clock.
+  - The stats.cc overlay's saved database labels every hit with its type (bullet, explosive, barbed wire, laser, gas,
+    toxic, fire...), who caused it and the item, so gadget credit can be checked hit by hit: 10 matches with replays,
+    161 labelled non-bullet hits lined up with the replay.
+  - `integration/gadget_damage.py`: a hit no shot explains goes to the enemy whose damaging trap is at the victim, or
+    whose damaging charge was used just before, when the amount fits that gadget. It is stored as each player's
+    `gadget_damage` (with a per-gadget breakdown), apart from gun damage, so damage a shot stays a measure of shooting.
+  - Against stats.cc: labelled gadget hits credited to the right player 41 → 85 of 161, to nobody 78 → 28; bullet
+    credit unchanged (1,061 → 1,062 right). Of the hits it moves from nobody to a player, 80% go to the right one.
+    Damage credited to the wrong player over the 11 checked matches: 7.3% → 6.5% (`tests/test_statscc_check.py`).
+  - Measured again over the stick's 1,239 stored rounds (a re-read copy): gun 88.2% → 88.2%, gadget 0% → 3.0%, killer
+    with no shot behind it 3.9% → 2.7%, nobody 7.9% → 6.2%.
+  - Checked on Elijah's recordings: a cluster charge going off fills the frame at the hit credited to Fuze; 5-point
+    hits once given to Smoke's gas are wire (gas ticks 15), now labelled so. Most gadget hits don't show in one frame.
+  - Still open: gadget damage that lands while someone is shooting the same player stays with the shooter (taking it
+    away cost 79 good bullet credits for 9 gadget ones), and when a placed trap goes off isn't read yet (the trap at the
+    victim stands in for it). Damage from your own side is step 10.
+  - Still to do before this is live: merge to main, rebuild the stick and the server, and re-credit the stored rounds
+    (`scripts/backfill_fire.py`, about 45 minutes for the stick's archive). Full test suite: the same 13 known
+    failures as before.
 
 ## [ ] Step 10. Friendly fire and late hits
 

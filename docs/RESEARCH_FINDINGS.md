@@ -254,15 +254,23 @@ Scripts and outputs: `D:\R6_Archive\reports\replay_re\step8_gadgets_2026-12-18` 
   The seed table in `database/seed_operators.py` is out of date for Dokkaebi, Jackal, Skopós, Smoke and Wamai. Doc's
   official secondaries are Barbed Wire and Bulletproof Camera.
 
-**When a gadget is used or goes off: open.**
+**When a gadget is used: solved (2026-12-20, roadmap step 9). When it goes off: partial.**
 - Tried (2026-11-29, 2026-12-07): the gadget charge counters (primary `0x4FBDD114`) have the right values (how many
   were used), but all their records sit at 99%+ of the stream, and timing them with the movement clock put every one
   at the round end. A counter-drop check on 216 throws found no drop within 2.5 s of a throw.
-- **Untested:** timing those counter records with `late_clock`. That clock was only found on 2026-12-11, after these
-  tries, and it is the one that correctly times shots and health in the same part of the file. This is the first
-  thing to try in roadmap step 9.
-- Also untested: detonation or trigger records for Razorbloom Shells, Gu mines, Kapkan traps, Fuze cluster pellets,
-  grenades, C4 and Flores's drones (not in the placed-gadget list at all).
+- **Showed (2026-12-20, `g9_counters.py`): timed with `late_clock` instead, every counter drop lands where the charge
+  was used.** Kaid's claw counter dropped at 44 s and 46 s and his claws appear at 44.3 s and 46.2 s; Fuze's dropped at
+  138 s and 153 s and his cluster pellets appear at 138.8–139.9 s and 152.6–153.5 s; Villa 208/3: Fuze's drops at 96 s
+  and 112 s are 5 and 3 s before Thorn (101 s) and Castle (115 s) took the damage nobody was credited with. The ability
+  item and the secondary item each have their own counter (`replay_utility.OWNER_ITEM_HASH`, `SECONDARY_ITEM_HASH`).
+  Read by `integration/gadget_damage.gadget_uses`.
+- When a placed gadget goes off is still **open**: no detonation record found yet. Tried: entity refs and resource-id
+  shaped values in the 400 bytes before each health drop in the late stream (`g9_adj.py`, `g9_adj2.py`): typed objects
+  are almost never written there, and the "ids" found were property hashes read at the wrong offset. Step 9 instead
+  uses the trap sitting at the victim when the hit lands. Untested: the object's last position packet as its trigger
+  time, and the destruction stream (`62 73 85 FE` updates carry a resource id per weapon or gadget).
+- Also untested: the type of a thrown gadget from its own record (step 9 names thrown explosives from the owner's
+  carry options: "Impact Grenade or Nitro Cell").
 
 ## Walls, breaches and charges
 
@@ -345,6 +353,37 @@ with no shot behind it, 7.9% to nobody. First look at the 25 uncredited drops in
   is never credited today.
 - The stored gadget time is when it was placed, not when it went off.
 
+**2026-12-20, roadmap step 9 (branch `roadmap/step-9-gadget-damage`; scripts `g9_*.py` in
+`D:\R6_Archive\reports\replay_re\step9_gadget_damage_2026-12-20`).**
+- **Ground truth found: the stats.cc overlay's `siege.db` labels every hit.** `damage_events` has the victim, the
+  instigator, a damage type (bullet, explosive, barbed_wire, laser, fire, gas, toxic, melee, projectile, paralyzed,
+  ...), an item, the amount, health before and after, friendly fire, and where it came from and landed; `items.object_id`
+  uses the same resource ids as the replay (e.g. T.R.I.P. `0x62BFAA46B3`, Razorbloom `0x55192E3449`). Times are whole
+  seconds. Only its saved file is read, never how it gets the data. 12 matches, 1,687 hits; 10 have their replays
+  archived (`g9_truth.py` lines each hit up with the replay's health drop, time-aligned per round on the deaths both
+  record): 1,153 of 1,418 bullet hits and 161 of 199 other hits line up.
+- Barbed wire does hurt: 5 a tick (Elijah, 2026-12-18). Other typical amounts: Kapkan's device 62, Surya gate 30,
+  T.R.I.P. 22, Razorbloom 20 or more, Smoke's gas 15 a tick, Gu 3 or 12, Twitch's drone laser 5.
+- Before step 9, of the 161 labelled non-bullet hits: 41 credited to the right player, 42 to someone who happened to be
+  shooting, 78 to nobody.
+- What the replay shows at those hits (`g9_features.py`): thrown and fused explosives come 0–3 s after the thrower's
+  secondary (or ability) counter drops; Fuze's cluster charge 5–15 s, Flores's drone 6–13 s, Smoke's gas for several
+  seconds after his ability counter; traps sit at the victim: Frost's mat 0 m, Gu 1–2 m, T.R.I.P. 2 m, Surya gate
+  2–3 m, Razorbloom 2–7 m.
+- Built `integration/gadget_damage.py`: a drop no shot explains goes to the enemy whose damaging trap is at the victim
+  or whose damaging charge was used just before, when the amount fits that gadget. Scored on the 10 matches
+  (`g9_rules2.py`): labelled non-bullet hits credited right 41 → 85 of 161, to nobody 78 → 28; bullet hits right
+  1,061 → 1,062, wrongly credited 52 → 57. Of the labelled hits it moves from nobody to a player, 80% go to the right
+  one. Health lost credited to nobody in those matches: 7.3% → 4.0%. The step 2 test over all 11 checked matches
+  (`tests/test_statscc_check.py`, `R6_ALL_STATSCC=1`): damage credited to the wrong player 7.3% → 6.5%.
+- Tried and dropped: also taking a hit away from a shooter when gadget evidence is strong (variant B): 9 more gadget
+  hits right but 79 bullet hits lost. Gadget damage that lands while someone shoots the same player stays the
+  shooter's. Still **open**: separating those.
+- Checked on Elijah's recordings (`g9_video.py`, 12 hits on him the rules give to a gadget): Fuze's cluster charge
+  going off fills the frame at the credited hit; two 5-point hits credited to Smoke's gas showed blood but no gas, and
+  wire ticks 5 where gas ticks 15, so a 5-point use-credit for a wire carrier is now labelled Barbed Wire; the rest
+  don't show the gadget in a single frame.
+
 ---
 
 ## Overturned: things once written down as not possible
@@ -358,4 +397,4 @@ Kept so the pattern is visible. Each was found after a note said otherwise.
 | Damage attribution impossible (every shot at the round end) | Wrong clock; `late_clock` times the late stream | 2026-12-11 |
 | Attackers' weapons can't be linked to players | `chain_owners` reaches both teams, 96–97% (0b6c6ab) | 2026-12-10 |
 | "Caught reloading" not possible from the ammo stream | Possible with `late_clock` | 2026-12-11 |
-| Gadget use can't be timed | Only tried with the wrong clock; reopened | 2026-12-18 |
+| Gadget use can't be timed | `late_clock` times the charge counters: each drop lands where the charge was used | 2026-12-20 |

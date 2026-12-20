@@ -6,6 +6,15 @@ fixed it. Merge repeats instead of adding them again, and keep the whole file sh
 
 Format: `date - what went wrong - what fixed it - rule`.
 
+## 2026-12-20 - two measurements were wrong before they were right
+- stats.cc's timestamps were read as milliseconds; they are whole seconds, so only 120 of 1,418 hits lined up until
+  one round's raw values were printed.
+- A "before" number was taken by setting aside two changed files but not a third that calls them: the old code failed
+  quietly and the baseline came out 15.1% instead of 7.3%.
+- Rule: look at the raw values of any new data source before using it, and when measuring before and after by setting
+  changes aside, set aside every file that calls the changed code, then check the before number against the last one
+  on record.
+
 ## 2026-12-19 - a scripted edit emptied the roadmap
 - Commit 8764e10 deleted all 367 lines of `docs/ROADMAP.md`; 0847559 restored it from the commit before.
 - Rule: after any scripted edit of a document, look at `git diff --stat` before committing. A big drop in line count

@@ -66,6 +66,12 @@ def apply_damage(shots: dict, dmg: dict) -> None:
             p["other_damage"] = row["other_damage"]
         else:
             p.pop("other_damage", None)
+        if row.get("gadget_damage"):                         # damage their gadgets did (integration/gadget_damage.py)
+            p.update(gadget_damage=row["gadget_damage"], gadget_hits=row.get("gadget_hits", 0),
+                     by_gadget=dict(row.get("by_gadget") or {}))
+        else:
+            for k in ("gadget_damage", "gadget_hits", "by_gadget"):
+                p.pop(k, None)
         if not row.get("shots"):
             continue
         p.update(damage=row["damage"], hits=row["hits"], damage_shots=row["shots"],
@@ -76,7 +82,7 @@ def apply_damage(shots: dict, dmg: dict) -> None:
             if wd and wd.get("shots"):
                 w.update(damage=wd["damage"], hits=wd["hits"], damage_shots=wd["shots"])
     shots["damage"] = {k: dmg.get(k) for k in
-                       ("damage_total", "damage_attributed", "shots_total",
+                       ("damage_total", "damage_attributed", "damage_gadget", "shots_total",
                         "victims_identified", "checked", "correct")}
 
 

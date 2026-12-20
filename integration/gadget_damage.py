@@ -1,0 +1,185 @@
+"""
+Damage from gadgets: whose it was (roadmap step 9).
+
+`integration/damage.py` credits a health drop to the enemy shooting at that moment. A drop with no shot behind it
+was credited to nobody. Two things in the replay say whose gadget it was:
+
+  USE   the player's gadget-charge counter (replay_utility: the 0x4FBDD114 count on their ability or secondary item)
+        dropped shortly before. Those counter records sit in the late stream, so `damage.late_clock` times them;
+        timed that way the drops land where the charges were used (Kaid's claws at 44 s and 46 s appear at 44.3 s and
+        46.2 s; Fuze's cluster pellets appear within a second of his counter dropping). Thrown and fused explosives
+        hit 0-4 s after their counter drops, Fuze's cluster charge up to 16 s, Flores's drone up to 25 s, Smoke's gas
+        for up to 18 s.
+  TRAP  a placed object that hurts whoever is at it (step 8's gadget list: Razorbloom, Kapkan's device, Gu, Frost's
+        mat, Surya gate, T.R.I.P., ...) sits right at the victim when the hit lands. Barbed wire is not named by the
+        step 8 table; an unnamed object belonging to someone who can carry wire stands for it.
+
+Each kind also does a typical amount a hit, which keeps a 5-damage wire tick from being given to Kapkan's 62-damage
+device. All of it was measured against the stats.cc overlay's labelled hits on 10 matches (2026-12-15..17): of the
+labelled gadget hits this moves from "nobody" to a player, 80% go to the right one, and gun credit is unchanged.
+Evidence and scripts: docs/RESEARCH_FINDINGS.md, "Damage nobody is credited for".
+
+A gadget only gets credit for damage it can do, and only for drops no shot explains: a gadget hit that lands while
+someone is shooting the same player stays with the shooter (taking those over cost far more gun hits than it fixed).
+"""
+from __future__ import annotations
+
+import bisect
+import collections
+import math
+from typing import Any, Callable, Iterable, Optional
+
+from integration.gadgets import _norm
+
+# Which operators can carry each damaging secondary gadget: from the database's operator options, which are synced
+# from Ubisoft's operator pages (checked 2026-12-17). Copy again when a season changes loadouts.
+SECONDARY_CARRIERS: dict[str, frozenset[str]] = {
+    "Barbed Wire": frozenset(["Aruni", "Azami", "Bandit", "Clash", "Doc", "Ela", "Kaid", "Kapkan", "Maestro", "Mozzie",
+                              "Noor", "Oryx", "Sentry", "Smoke", "Tachanka", "Thorn", "Thunderbird"]),
+    "Frag Grenade": frozenset(["Blackbeard", "Deimos", "Finka", "Glaz", "Gridlock", "IQ", "Jackal", "Lion", "Maverick",
+                               "Nøkk", "Osa", "Sens", "Sledge", "Solid Snake", "Striker"]),
+    "Impact Grenade": frozenset(["Azami", "Caveira", "Clash", "Echo", "Ela", "Goyo", "Maestro", "Melusi", "Mozzie",
+                                 "Rook", "Sentry", "Skopós", "Solis", "Valkyrie", "Vigil"]),
+    "Nitro Cell": frozenset(["Bandit", "Kaid", "Mira", "Mozzie", "Mute", "Pulse", "Rook", "Sentry", "Tubarão",
+                             "Valkyrie", "Wamai", "Warden"]),
+    "Claymore": frozenset(["Ace", "Ash", "Blackbeard", "Brava", "Buck", "Capitão", "Flores", "Glaz", "Grim", "Hibana",
+                           "IQ", "Jackal", "Kali", "Lion", "Maverick", "Osa", "Sens", "Striker", "Thatcher", "Twitch",
+                           "Zero", "Zofia"]),
+    "Breach Charge": frozenset(["Ash", "Blitz", "Dokkaebi", "Fuze", "Hibana", "IQ", "Kali", "Nomad", "Rauora",
+                                "Solid Snake", "Striker", "Thatcher"]),
+}
+THROWN = ("Frag Grenade", "Impact Grenade", "Nitro Cell", "Claymore", "Breach Charge")
+THROWN_BEFORE = 4.0            # seconds from a secondary charge being used to its hit
+AFTER = 0.5                    # the counter can be written a moment after the hit
+
+# abilities whose damage lands a while after the charge is used: operator -> (seconds before the hit, gadget)
+ABILITY_USE: dict[str, tuple[float, str]] = {
+    "fuze": (16, "Cluster Charge"), "flores": (25, "RCE-Ratero Charge"), "smoke": (18, "Remote Gas Grenade"),
+    "ram": (8, "BU-GI Auto Breacher"), "ash": (6, "Breaching Round"), "zofia": (6, "KS79 LIFELINE"),
+    "capitao": (12, "Tactical Crossbow"), "tachanka": (20, "Shumikha Launcher"), "hibana": (12, "X-KAIROS"),
+    "twitch": (60, "Shock Drone"), "sledge": (3, "Breaching Hammer"),
+}
+# placed objects that hurt whoever is at them: gadget -> metres
+TRAPS: dict[str, float] = {
+    "Razorbloom Shell": 7.0, "Entry Denial Device": 4.0, "Welcome Mat": 2.5, "GU": 3.0, "Surya Gate": 4.0,
+    "T.R.I.P. Connector": 4.0, "Volcán Canister": 6.0, "Shumikha Launcher": 6.0, '"Rtila" Electroclaw': 3.0,
+    "Shock Wire": 3.0,
+}
+WIRE_M = 3.0
+# what one hit does (stats.cc's labelled hits): gadget -> (least, most); None is no limit
+AMOUNT: dict[str, tuple[Optional[int], Optional[int]]] = {
+    "Entry Denial Device": (50, 75), "Surya Gate": (20, None), "Razorbloom Shell": (15, None), "GU": (None, 15),
+    "T.R.I.P. Connector": (15, None), "Volcán Canister": (10, 20), "Shumikha Launcher": (10, 20),
+    '"Rtila" Electroclaw': (None, 15), "Shock Wire": (None, 15), "Cluster Charge": (30, None),
+    "Remote Gas Grenade": (None, 20), "Shock Drone": (None, 6), "Barbed Wire": (None, 6), "thrown": (15, None),
+}
+_CARRIES: dict[str, set[str]] = collections.defaultdict(set)
+for _g, _ops in SECONDARY_CARRIERS.items():
+    for _o in _ops:
+        _CARRIES[_norm(_o)].add(_g)
+
+
+def _fits(gadget: str, amount: int) -> bool:
+    lo, hi = AMOUNT.get(gadget, (None, None))
+    return (lo is None or amount >= lo) and (hi is None or amount <= hi)
+
+
+def gadget_uses(data: bytes, usernames: Iterable[str], clock: Callable[[int], int]) -> list[tuple[int, str, str]]:
+    """[(second, username, "ability" | "secondary")] for every charge a player used, timed with the late-stream clock."""
+    from integration import replay_utility as RU
+    users = list(usernames)
+    owners = RU.loadout_owners(data, users)
+    out: list[tuple[int, str, str]] = []
+    for slot, hash_ in (("ability", RU.OWNER_ITEM_HASH), ("secondary", RU.SECONDARY_ITEM_HASH)):
+        items = RU.operator_gadget_items(data, owners, hash_)
+        ref_user = {ref: u for u, refs in items.items() for ref in refs}
+        if not ref_user:
+            continue
+        series: dict[int, list[tuple[int, int]]] = collections.defaultdict(list)
+        i = data.find(RU.PRIMARY_GADGET_COUNT)
+        while i != -1:
+            if data[i + 4:i + 5] == b"\x04" and i + 9 <= len(data):
+                ref = RU._record_ref(data, i)
+                if ref in ref_user:
+                    series[ref].append((i, RU._u32(data, i + 5)))
+            i = data.find(RU.PRIMARY_GADGET_COUNT, i + 4)
+        for ref, s in series.items():
+            for (_o0, a), (o, b) in zip(s, s[1:]):
+                if b < a <= RU.MAX_COUNT:
+                    out.append((clock(o), ref_user[ref], slot))
+    return sorted(out)
+
+
+def tracks(positions: Optional[dict], step: float = 1.0) -> dict[str, list[tuple[float, float, float, float]]]:
+    """{username: [(t, x, y, z)]} at about one sample a second: enough to say where a victim was when hit."""
+    out: dict[str, list[tuple[float, float, float, float]]] = {}
+    for name, pl in ((positions or {}).get("players") or {}).items():
+        last, keep = -1e9, []
+        for p in pl.get("pts") or []:
+            if p[0] - last >= step:
+                keep.append((round(p[0], 2), round(p[1], 2), round(p[2], 2), round(p[3], 2)))
+                last = p[0]
+        out[name] = keep
+    return out
+
+
+def _where(track: list, t: float) -> Optional[tuple[float, float, float]]:
+    if not track:
+        return None
+    k = bisect.bisect_left([p[0] for p in track], t)
+    best = min((track[j] for j in (k - 1, k) if 0 <= j < len(track)), key=lambda p: abs(p[0] - t))
+    return (best[1], best[2], best[3]) if abs(best[0] - t) <= 2.5 else None
+
+
+def credit(victim: str, t: float, amount: int, ev: dict) -> Optional[tuple[str, str, str]]:
+    """(username, gadget, "trap" | "use") for a drop no shot explains, or None.
+
+    `ev` is a damage.round_evidence record holding "uses", "ops", "gadgets", "tracks" and "team"."""
+    ops = ev.get("ops") or {}
+    team = ev.get("team") or {}
+    cands: list[tuple[int, float, str, str, str]] = []
+    vp = _where((ev.get("tracks") or {}).get(victim) or [], t)
+    if vp is not None:
+        for g in ev.get("gadgets") or []:
+            who = g.get("who")
+            if not who or g.get("t") is None or g["t"] > t + AFTER:
+                continue
+            d = math.dist((g["x"], g["y"], g["z"]), vp)
+            kind = g.get("type")
+            if kind in TRAPS and d <= TRAPS[kind] and _fits(kind, amount):
+                cands.append((0, d, who, kind, "trap"))
+            elif kind == "unidentified" and "Barbed Wire" in _CARRIES[_norm(ops.get(who))] and d <= WIRE_M \
+                    and _fits("Barbed Wire", amount):
+                cands.append((0, d, who, "Barbed Wire", "trap"))
+    for tu, who, slot in ev.get("uses") or []:
+        if not (t - 25 <= tu <= t + AFTER):
+            continue
+        op = _norm(ops.get(who))
+        if slot == "secondary":
+            thrown = sorted(_CARRIES[op] & set(THROWN))
+            if thrown and tu >= t - THROWN_BEFORE and _fits("thrown", amount):
+                cands.append((1, t - tu, who, " or ".join(thrown), "use"))
+        elif op in ABILITY_USE:
+            before, gadget = ABILITY_USE[op]
+            if tu >= t - before and _fits(gadget, amount):
+                if gadget != "Shock Drone" and "Barbed Wire" in _CARRIES[op] and _fits("Barbed Wire", amount):
+                    gadget = "Barbed Wire"         # a 5-point tick is wire (stats.cc: Smoke's gas ticks 15, his wire 5)
+                cands.append((2, t - tu, who, gadget, "use"))
+    # only the other side's gadgets here: a player's own or a teammate's is friendly fire (roadmap step 10)
+    enemies = [c for c in cands if c[2] != victim and team.get(c[2]) != team.get(victim)]
+    if not enemies:
+        return None
+    pick = min(enemies)
+    return pick[2], pick[3], pick[4]
+
+
+def evidence(data: bytes, dissect: dict, clock: Callable[[int], int], positions: Optional[dict]) -> dict[str, Any]:
+    """The extra fields damage.round_evidence keeps for gadget credit."""
+    players = dissect.get("players") or []
+    users = [p["username"] for p in players if p.get("username")]
+    ops = {}
+    for p in players:
+        op = p.get("roleName") or p.get("operator") or ""
+        ops[p.get("username")] = op.get("name", "") if isinstance(op, dict) else str(op)
+    return {"uses": gadget_uses(data, users, clock), "ops": ops,
+            "gadgets": (positions or {}).get("gadgets") or [], "tracks": tracks(positions)}

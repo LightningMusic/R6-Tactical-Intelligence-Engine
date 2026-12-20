@@ -224,7 +224,8 @@ def test_damage_is_credited_to_the_right_player(real):
         fire = rnd.shots["players"]
         for who in {p["username"] for p in rnd.raw_player_stats}:
             p = fire.get(who) or {}
-            wrong += abs(truth[who] - (p.get("damage") or 0) - (p.get("other_damage") or 0))
+            wrong += abs(truth[who] - (p.get("damage") or 0) - (p.get("other_damage") or 0)
+                         - (p.get("gadget_damage") or 0))           # gadget hits count since step 9
         truth_total += sum(truth.values())
     share = wrong / 2 / truth_total
     print(f"damage credited to the wrong player: {share:.1%} of {truth_total}")
