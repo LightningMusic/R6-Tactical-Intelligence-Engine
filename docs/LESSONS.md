@@ -1,0 +1,47 @@
+# Lessons
+
+What went wrong in this project, what fixed it, and what not to repeat. Read this at the start of a session, after
+ROADMAP.md. At the end of a session, append the day's lessons: dated, one to three lines each, with the commit that
+fixed it. Merge repeats instead of adding them again, and keep the whole file short.
+
+Format: `date - what went wrong - what fixed it - rule`.
+
+## 2026-12-19 - a scripted edit emptied the roadmap
+- Commit 8764e10 deleted all 367 lines of `docs/ROADMAP.md`; 0847559 restored it from the commit before.
+- Rule: after any scripted edit of a document, look at `git diff --stat` before committing. A big drop in line count
+  is a mistake until shown otherwise.
+
+## 2026-12-18 - a drive letter picked the wrong drive
+- A one-drive lookup returned a bare string, so indexing it gave a single letter, and the PC's OBS 32.2.2 was copied
+  over the stick's 32.1.1 (476ae4c). The companion stick was put back file for file.
+- Rule: find the sticks by label and size, require exactly one match, and refuse otherwise. Never rely on a drive
+  letter such as F:.
+
+## 2026-12-18 - recordings were a black picture with sound
+- From 2026-12-11 every recording the stick's portable OBS made had no game picture: the recorded scene held only
+  the two voices (b74fd38, found by checking frames).
+- Rule: judge a recording by looking at frames, not by the file existing. The Start self-check now warns when the
+  game capture is missing from the recorded scene.
+
+## 2026-12-17 - the deploy skipped too much
+- The deploy skipped every folder named `data`, so library folders such as sklearn and torch never reached the stick
+  (8c2f9c4).
+- Rule: exclude by full path (the stick's own data and exports), never by a folder name.
+
+## 2026-12-16 - a session recorded nothing
+- "Set up OBS scenes" had put the R6 scenes in the user's own collection, so Start stayed on a profile whose folder
+  does not exist on that PC (09a1b4a).
+- Rule: after Start, confirm OBS really is recording and say so. The status line shows NOT RECORDING otherwise.
+
+## 2026-12-16 - a game update broke the attacker lookup
+- The bytes between an attacker's id and body changed (21 04 FF to 21 01 FF), no attacker was named, and the
+  fallback threw the attacking team away as gadgets: 7 of 11 rounds on 2026-12-15 were wrong (aafc131).
+- Rule: after any Siege update, check one known match against the stats.cc overlay, then run
+  `scripts/reread_replays.py` over the stored matches.
+
+## 2026-12-15 - headline numbers were wrong
+- Man-advantage read 38 rounds of the server's 463 because the sides came from who was linked in Settings, not from
+  the replay (3ce53f4). Damage was credited to the wrong player 26% of the time before it was checked against two
+  real matches (0a16776).
+- Rule: take sides and credit from the replay itself, check new numbers against a known source, and show "not
+  measured" instead of a 0% that looks like a result.
