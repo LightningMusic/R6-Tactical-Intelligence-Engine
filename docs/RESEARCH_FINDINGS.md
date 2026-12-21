@@ -386,6 +386,22 @@ with no shot behind it, 7.9% to nobody. First look at the 25 uncredited drops in
 
 ---
 
+**2026-12-21, roadmap step 10: friendly fire and late hits. Open** (branch `roadmap/step-10-friendly-fire`; script
+`g10_eval.py` in `D:\R6_Archive\reports\replay_re\step10_friendly_fire_2026-12-21`; `damage.attribute_evidence`
+now takes a `trace` list that says how each drop was credited).
+- Scored against stats.cc's labelled hits on the 10 matches with replays (47 friendly-fire hits, `is_friendly_fire`):
+  - A teammate firing when an otherwise unexplained drop lands: 16 right, 18 wrong (they're usually shooting an enemy
+    near the victim). Adding "and facing the victim within 25°" (`gadget_damage.facing`, from the stored yaw): 7 right,
+    7 wrong.
+  - An enemy shot up to 3 s before such a drop (the health write lagging): 5 bullet hits right but 14 other hits
+    taken wrongly; with the facing check 4 right, 5 wrong.
+  - A gadget of the victim's own side (their own included) at the drop: 6 right of 8, then 6 of 11.
+- None of these is right often enough to show, so all are **off** (`damage.LATE_WINDOW = 0`, `damage.FRIENDLY =
+  False`); the stored numbers are step 9's.
+- Untested next: aim at the moment of each shot rather than the nearest yaw sample (the positions' 4 Hz yaw is coarse,
+  and pitch isn't decoded); stats.cc's `hit_zone`, `source_x/y/z` for each friendly hit, to see what separates them; more
+  labelled matches (only 47 friendly-fire hits so far: Elijah playing with the overlay running adds more).
+
 ## Overturned: things once written down as not possible
 
 Kept so the pattern is visible. Each was found after a note said otherwise.
