@@ -132,6 +132,13 @@ icons_dir = PROJECT_ROOT / "resources" / "icons"
 if icons_dir.exists():
     datas.append((str(icons_dir), "resources/icons"))
 
+# The floor plans drawn from the replays (scripts/draw_floor_plans.py)
+plans_dir = PROJECT_ROOT / "resources" / "floor_plans"
+if plans_dir.exists():
+    datas.append((str(plans_dir), "resources/floor_plans"))
+else:
+    print("[spec] WARNING: resources/floor_plans not found -- the maps will have no floor plans")
+
 # ── Hidden imports ────────────────────────────────────────────
 hiddenimports = [
     "PySide6.QtCore",

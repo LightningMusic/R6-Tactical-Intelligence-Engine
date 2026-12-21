@@ -1,0 +1,2440 @@
+{
+ "drawn": true,
+ "maps": {
+  "Bank": {
+   "plans": [
+    {
+     "floor": "B",
+     "z": -4.0,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": -105.59935833740235,
+      "ty": 42.09935858154299,
+      "flip": false
+     },
+     "file": "Bank_m4_0.png",
+     "steps": 40129
+    },
+    {
+     "floor": "1F",
+     "z": 0.0,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": -140.25999450683594,
+      "ty": 55.53721894454965,
+      "flip": false
+     },
+     "file": "Bank_0_0.png",
+     "steps": 58640
+    },
+    {
+     "floor": "2F",
+     "z": 4.0,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": -129.6581432647705,
+      "ty": 36.38722039031948,
+      "flip": false
+     },
+     "file": "Bank_4_0.png",
+     "steps": 66373
+    },
+    {
+     "floor": "3F?",
+     "z": 8.5,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": -98.5199966430664,
+      "ty": 39.95000076293945,
+      "flip": false
+     },
+     "file": "Bank_8_5.png",
+     "steps": 3877
+    }
+   ],
+   "rooms": [],
+   "rounds": 57
+  },
+  "Border": {
+   "plans": [
+    {
+     "floor": "1F",
+     "z": 0.0,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": 40.529998779296875,
+      "ty": -49.75,
+      "flip": false
+     },
+     "file": "Border_0_0.png",
+     "steps": 193423
+    },
+    {
+     "floor": "2F",
+     "z": 4.0,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": 68.5,
+      "ty": -43.03726836776601,
+      "flip": false
+     },
+     "file": "Border_4_0.png",
+     "steps": 240607
+    }
+   ],
+   "rooms": [],
+   "rounds": 138
+  },
+  "Calypso Casino": {
+   "plans": [
+    {
+     "floor": "B",
+     "z": 27.0,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": -29.649999618530273,
+      "ty": 27.219999313354492,
+      "flip": false
+     },
+     "file": "Calypso_Casino_27_0.png",
+     "steps": 11485
+    },
+    {
+     "floor": "1F",
+     "z": 31.0,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": -73.19999694824219,
+      "ty": 26.229999542236328,
+      "flip": false
+     },
+     "file": "Calypso_Casino_31_0.png",
+     "steps": 10576
+    },
+    {
+     "floor": "2F",
+     "z": 35.5,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": -41.77000045776367,
+      "ty": 26.239999771118164,
+      "flip": false
+     },
+     "file": "Calypso_Casino_35_5.png",
+     "steps": 12660
+    },
+    {
+     "floor": "3F?",
+     "z": 40.0,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": -23.760000228881836,
+      "ty": 2.7100000083446503,
+      "flip": false
+     },
+     "file": "Calypso_Casino_40_0.png",
+     "steps": 405
+    }
+   ],
+   "rooms": [
+    {
+     "name": "Barista",
+     "floor": "2F",
+     "kind": "room",
+     "x": -6.82,
+     "y": 4.68,
+     "z": 35.5
+    },
+    {
+     "name": "Tequila",
+     "floor": "2F",
+     "kind": "room",
+     "x": -22.5,
+     "y": 13.85,
+     "z": 35.5
+    },
+    {
+     "name": "Aquarium",
+     "floor": "2F",
+     "kind": "room",
+     "x": -11.5,
+     "y": -16.24,
+     "z": 35.5
+    },
+    {
+     "name": "Cigar Room",
+     "floor": "2F",
+     "kind": "room",
+     "x": -14.26,
+     "y": -1.61,
+     "z": 35.5
+    },
+    {
+     "name": "Tequila Stairs",
+     "floor": "2F",
+     "kind": "room",
+     "x": -21.38,
+     "y": 18.76,
+     "z": 35.5
+    },
+    {
+     "name": "Betting",
+     "floor": "1F",
+     "kind": "room",
+     "x": -22.56,
+     "y": 6.84,
+     "z": 31.0
+    },
+    {
+     "name": "Service Stairs",
+     "floor": "1F",
+     "kind": "room",
+     "x": 12.13,
+     "y": -14.06,
+     "z": 31.0
+    },
+    {
+     "name": "Open Lobby",
+     "floor": "1F",
+     "kind": "room",
+     "x": 5.2,
+     "y": -11.0,
+     "z": 31.0
+    },
+    {
+     "name": "Break Room",
+     "floor": "B",
+     "kind": "room",
+     "x": -18.65,
+     "y": 10.79,
+     "z": 27.0
+    },
+    {
+     "name": "CCTV",
+     "floor": "B",
+     "kind": "room",
+     "x": -13.48,
+     "y": 0.34,
+     "z": 27.0
+    },
+    {
+     "name": "Weapon Cache",
+     "floor": "B",
+     "kind": "room",
+     "x": -17.15,
+     "y": -2.82,
+     "z": 27.0
+    },
+    {
+     "name": "Cash Counting",
+     "floor": "B",
+     "kind": "room",
+     "x": -15.01,
+     "y": 8.18,
+     "z": 27.0
+    },
+    {
+     "name": "Ventilation Hallway",
+     "floor": "B",
+     "kind": "room",
+     "x": -13.26,
+     "y": -8.44,
+     "z": 27.0
+    },
+    {
+     "name": "Janitor",
+     "floor": "1F",
+     "kind": "room",
+     "x": 1.87,
+     "y": 11.92,
+     "z": 31.0
+    },
+    {
+     "name": "Poker",
+     "floor": "1F",
+     "kind": "room",
+     "x": -0.89,
+     "y": -14.52,
+     "z": 31.0
+    },
+    {
+     "name": "Kitchen",
+     "floor": "2F",
+     "kind": "room",
+     "x": -11.62,
+     "y": 6.43,
+     "z": 35.5
+    },
+    {
+     "name": "Humidor",
+     "floor": "2F",
+     "kind": "room",
+     "x": -17.22,
+     "y": -9.79,
+     "z": 35.5
+    },
+    {
+     "name": "Pool",
+     "floor": "2F",
+     "kind": "room",
+     "x": -3.13,
+     "y": -2.96,
+     "z": 35.5
+    },
+    {
+     "name": "Mezzanine Entrance",
+     "floor": "2F",
+     "kind": "room",
+     "x": 0.9,
+     "y": 11.13,
+     "z": 35.5
+    },
+    {
+     "name": "Roulette",
+     "floor": "1F",
+     "kind": "room",
+     "x": -12.92,
+     "y": -4.21,
+     "z": 31.0
+    },
+    {
+     "name": "Vault Checkpoint",
+     "floor": "B",
+     "kind": "room",
+     "x": -5.38,
+     "y": -3.35,
+     "z": 27.0
+    },
+    {
+     "name": "Bathroom",
+     "floor": "1F",
+     "kind": "room",
+     "x": -20.38,
+     "y": -0.29,
+     "z": 31.0
+    },
+    {
+     "name": "Registration Hallway",
+     "floor": "1F",
+     "kind": "room",
+     "x": -26.33,
+     "y": 3.45,
+     "z": 31.0
+    }
+   ],
+   "rounds": 12
+  },
+  "Chalet": {
+   "plans": [
+    {
+     "floor": "B",
+     "z": -3.5,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": -18.6899995803833,
+      "ty": 37.45207890319867,
+      "flip": false
+     },
+     "file": "Chalet_m3_5.png",
+     "steps": 172793
+    },
+    {
+     "floor": "1F",
+     "z": 0.0,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": -51.12745084762573,
+      "ty": 50.40914999008187,
+      "flip": false
+     },
+     "file": "Chalet_0_0.png",
+     "steps": 150171
+    },
+    {
+     "floor": "2F",
+     "z": 4.5,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": -43.37668908500672,
+      "ty": 44.52000045776367,
+      "flip": false
+     },
+     "file": "Chalet_4_5.png",
+     "steps": 271332
+    }
+   ],
+   "rooms": [
+    {
+     "name": "Bar Stock",
+     "floor": "1F",
+     "kind": "room",
+     "x": -8.76,
+     "y": -24.68,
+     "z": 0.0
+    },
+    {
+     "name": "Gaming Room",
+     "floor": "1F",
+     "kind": "room",
+     "x": -13.83,
+     "y": -16.48,
+     "z": 0.0
+    },
+    {
+     "name": "Mudroom",
+     "floor": "1F",
+     "kind": "room",
+     "x": -7.92,
+     "y": -5.4,
+     "z": 0.0
+    },
+    {
+     "name": "Gaming Room Hallway",
+     "floor": "1F",
+     "kind": "room",
+     "x": -8.09,
+     "y": -13.86,
+     "z": 0.0
+    },
+    {
+     "name": "Bar",
+     "floor": "1F",
+     "kind": "room",
+     "x": -1.63,
+     "y": -23.62,
+     "z": 0.0
+    },
+    {
+     "name": "Fireplace",
+     "floor": "1F",
+     "kind": "room",
+     "x": 4.43,
+     "y": -18.3,
+     "z": 0.0
+    },
+    {
+     "name": "Office Balcony",
+     "floor": "2F",
+     "kind": "room",
+     "x": 14.01,
+     "y": -10.38,
+     "z": 4.5
+    },
+    {
+     "name": "Office",
+     "floor": "2F",
+     "kind": "room",
+     "x": 8.92,
+     "y": -5.8,
+     "z": 4.5
+    },
+    {
+     "name": "Piano Room",
+     "floor": "2F",
+     "kind": "room",
+     "x": 1.36,
+     "y": 2.73,
+     "z": 4.5
+    },
+    {
+     "name": "Mezzanine",
+     "floor": "2F",
+     "kind": "room",
+     "x": 1.69,
+     "y": -15.28,
+     "z": 4.5
+    },
+    {
+     "name": "Master Bathroom",
+     "floor": "2F",
+     "kind": "room",
+     "x": 1.21,
+     "y": 8.31,
+     "z": 4.5
+    },
+    {
+     "name": "Library Hallway",
+     "floor": "2F",
+     "kind": "room",
+     "x": -2.57,
+     "y": -10.02,
+     "z": 4.5
+    },
+    {
+     "name": "Dining Hallway",
+     "floor": "1F",
+     "kind": "room",
+     "x": 4.57,
+     "y": -4.17,
+     "z": 0.0
+    },
+    {
+     "name": "Fireplace Stairs",
+     "floor": "B",
+     "kind": "room",
+     "x": 1.42,
+     "y": -25.32,
+     "z": 0.0
+    },
+    {
+     "name": "Library Stairs",
+     "floor": "2F",
+     "kind": "room",
+     "x": -11.32,
+     "y": -8.35,
+     "z": 4.5
+    },
+    {
+     "name": "Dining Room",
+     "floor": "1F",
+     "kind": "room",
+     "x": 5.97,
+     "y": -2.82,
+     "z": 0.0
+    },
+    {
+     "name": "West Main Entrance",
+     "floor": "1F",
+     "kind": "room",
+     "x": 4.98,
+     "y": 11.5,
+     "z": 0.0
+    },
+    {
+     "name": "Kitchen Hallway",
+     "floor": "1F",
+     "kind": "room",
+     "x": 7.54,
+     "y": 7.46,
+     "z": 0.0
+    },
+    {
+     "name": "Trophy Room",
+     "floor": "1F",
+     "kind": "room",
+     "x": 10.81,
+     "y": 18.35,
+     "z": 0.0
+    },
+    {
+     "name": "Kitchen",
+     "floor": "1F",
+     "kind": "room",
+     "x": 12.45,
+     "y": 11.09,
+     "z": 0.0
+    },
+    {
+     "name": "Wine Cellar",
+     "floor": "B",
+     "kind": "room",
+     "x": 11.49,
+     "y": -14.45,
+     "z": -3.5
+    },
+    {
+     "name": "Basement Hallway",
+     "floor": "B",
+     "kind": "room",
+     "x": 12.32,
+     "y": -1.68,
+     "z": -3.5
+    },
+    {
+     "name": "Storage Room",
+     "floor": "B",
+     "kind": "room",
+     "x": 8.17,
+     "y": -19.04,
+     "z": -3.5
+    },
+    {
+     "name": "Blue Hallway",
+     "floor": "B",
+     "kind": "room",
+     "x": 0.56,
+     "y": -3.7,
+     "z": -3.5
+    },
+    {
+     "name": "Snowmobile Garage",
+     "floor": "B",
+     "kind": "room",
+     "x": 1.51,
+     "y": -15.3,
+     "z": -3.5
+    },
+    {
+     "name": "Master Bedroom",
+     "floor": "2F",
+     "kind": "room",
+     "x": 7.71,
+     "y": 12.94,
+     "z": 4.5
+    },
+    {
+     "name": "Closet",
+     "floor": "2F",
+     "kind": "room",
+     "x": 8.47,
+     "y": 9.31,
+     "z": 4.5
+    }
+   ],
+   "rounds": 194
+  },
+  "Clubhouse": {
+   "plans": [
+    {
+     "floor": "B",
+     "z": -4.5,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": -83.6500015258789,
+      "ty": 122.12953750610353,
+      "flip": false
+     },
+     "file": "Clubhouse_m4_5.png",
+     "steps": 24093
+    },
+    {
+     "floor": "1F?",
+     "z": 0.5,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": -133.3699951171875,
+      "ty": 135.6999969482422,
+      "flip": false
+     },
+     "file": "Clubhouse_0_5.png",
+     "steps": 47425
+    },
+    {
+     "floor": "2F",
+     "z": 4.5,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": -109.4800033569336,
+      "ty": 109.91000366210938,
+      "flip": false
+     },
+     "file": "Clubhouse_4_5.png",
+     "steps": 143724
+    },
+    {
+     "floor": "3F?",
+     "z": 8.0,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": -90.97033129119873,
+      "ty": 110.23999786376953,
+      "flip": false
+     },
+     "file": "Clubhouse_8_0.png",
+     "steps": 11935
+    }
+   ],
+   "rooms": [],
+   "rounds": 77
+  },
+  "Coastline": {
+   "plans": [
+    {
+     "floor": "1F",
+     "z": 3.0,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": -4.257044993281364,
+      "ty": 94.83000183105469,
+      "flip": false
+     },
+     "file": "Coastline_3_0.png",
+     "steps": 78198
+    },
+    {
+     "floor": "2F",
+     "z": 6.5,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": -4.293434958577156,
+      "ty": 73.33000183105469,
+      "flip": false
+     },
+     "file": "Coastline_6_5.png",
+     "steps": 123314
+    },
+    {
+     "floor": "3F?",
+     "z": 10.0,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": -1.4600000381469727,
+      "ty": 73.33000183105469,
+      "flip": false
+     },
+     "file": "Coastline_10_0.png",
+     "steps": 9004
+    }
+   ],
+   "rooms": [],
+   "rounds": 70
+  },
+  "Consulate": {
+   "plans": [
+    {
+     "floor": "B",
+     "z": 0.0,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": -35.39186020851135,
+      "ty": 43.67296380233776,
+      "flip": false
+     },
+     "file": "Consulate_0_0.png",
+     "steps": 89408
+    },
+    {
+     "floor": "1F",
+     "z": 3.5,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": -40.579921813964845,
+      "ty": 61.37992105102538,
+      "flip": false
+     },
+     "file": "Consulate_3_5.png",
+     "steps": 72017
+    },
+    {
+     "floor": "2F",
+     "z": 8.0,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": -21.600000381469727,
+      "ty": 32.420000076293945,
+      "flip": false
+     },
+     "file": "Consulate_8_0.png",
+     "steps": 101240
+    },
+    {
+     "floor": "3F?",
+     "z": 12.0,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": -21.65516973686218,
+      "ty": 33.93551043128967,
+      "flip": false
+     },
+     "file": "Consulate_12_0.png",
+     "steps": 4967
+    }
+   ],
+   "rooms": [
+    {
+     "name": "Consul Office",
+     "floor": "2F",
+     "kind": "room",
+     "x": -15.11,
+     "y": 3.51,
+     "z": 8.0
+    },
+    {
+     "name": "Yellow Stairs",
+     "floor": "2F",
+     "kind": "room",
+     "x": -16.95,
+     "y": 20.98,
+     "z": 8.0
+    },
+    {
+     "name": "Exit Stairs",
+     "floor": "2F",
+     "kind": "room",
+     "x": -13.43,
+     "y": 18.57,
+     "z": 8.0
+    },
+    {
+     "name": "Meeting Room",
+     "floor": "2F",
+     "kind": "room",
+     "x": -1.82,
+     "y": 4.55,
+     "z": 8.0
+    },
+    {
+     "name": "Secretary",
+     "floor": "2F",
+     "kind": "room",
+     "x": -9.58,
+     "y": 11.79,
+     "z": 8.0
+    },
+    {
+     "name": "Garage",
+     "floor": "B",
+     "kind": "room",
+     "x": -7.78,
+     "y": 16.53,
+     "z": 0.0
+    },
+    {
+     "name": "Construction",
+     "floor": "B",
+     "kind": "room",
+     "x": 7.85,
+     "y": 5.72,
+     "z": 0.0
+    },
+    {
+     "name": "Servers",
+     "floor": "B",
+     "kind": "room",
+     "x": 18.45,
+     "y": 16.09,
+     "z": 0.0
+    },
+    {
+     "name": "Coffee Room",
+     "floor": "B",
+     "kind": "room",
+     "x": 14.05,
+     "y": 15.91,
+     "z": 0.0
+    },
+    {
+     "name": "Spiral Stairs",
+     "floor": "B",
+     "kind": "room",
+     "x": 7.99,
+     "y": 20.55,
+     "z": 0.0
+    },
+    {
+     "name": "Locker Hallway",
+     "floor": "B",
+     "kind": "room",
+     "x": 8.93,
+     "y": 17.54,
+     "z": 0.0
+    },
+    {
+     "name": "Yellow Stairs",
+     "floor": "B",
+     "kind": "room",
+     "x": -16.36,
+     "y": 14.51,
+     "z": 0.0
+    },
+    {
+     "name": "Exposition Room",
+     "floor": "1F",
+     "kind": "room",
+     "x": -4.25,
+     "y": 8.24,
+     "z": 3.5
+    },
+    {
+     "name": "Piano Room",
+     "floor": "1F",
+     "kind": "room",
+     "x": -14.05,
+     "y": 7.81,
+     "z": 3.5
+    },
+    {
+     "name": "Cafeteria",
+     "floor": "B",
+     "kind": "room",
+     "x": 3.0,
+     "y": 3.16,
+     "z": 0.0
+    },
+    {
+     "name": "Hallway",
+     "floor": "2F",
+     "kind": "room",
+     "x": 11.69,
+     "y": 4.21,
+     "z": 8.0
+    },
+    {
+     "name": "Catering",
+     "floor": "2F",
+     "kind": "room",
+     "x": 2.49,
+     "y": 1.18,
+     "z": 8.0
+    },
+    {
+     "name": "Lounge",
+     "floor": "1F",
+     "kind": "room",
+     "x": 7.32,
+     "y": 13.94,
+     "z": 3.5
+    },
+    {
+     "name": "Spiral Stairs",
+     "floor": "1F",
+     "kind": "room",
+     "x": 2.23,
+     "y": 21.55,
+     "z": 3.5
+    },
+    {
+     "name": "Consul Side Room",
+     "floor": "2F",
+     "kind": "room",
+     "x": -15.66,
+     "y": 11.81,
+     "z": 8.0
+    },
+    {
+     "name": "Reception",
+     "floor": "2F",
+     "kind": "room",
+     "x": 1.36,
+     "y": 15.57,
+     "z": 8.0
+    },
+    {
+     "name": "Spiral Stairs",
+     "floor": "2F",
+     "kind": "room",
+     "x": 4.33,
+     "y": 21.21,
+     "z": 8.0
+    }
+   ],
+   "rounds": 89
+  },
+  "Favela": {
+   "plans": [
+    {
+     "floor": "1F",
+     "z": 2.5,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": 71.0199966430664,
+      "ty": 69.18000030517578,
+      "flip": false
+     },
+     "file": "Favela_2_5.png",
+     "steps": 8602
+    },
+    {
+     "floor": "2F",
+     "z": 6.0,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": 78.86000061035156,
+      "ty": 82.5,
+      "flip": false
+     },
+     "file": "Favela_6_0.png",
+     "steps": 8883
+    },
+    {
+     "floor": "3F?",
+     "z": 9.0,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": 83.43000030517578,
+      "ty": 72.91999816894531,
+      "flip": false
+     },
+     "file": "Favela_9_0.png",
+     "steps": 1445
+    }
+   ],
+   "rooms": [],
+   "rounds": 7
+  },
+  "Fortress": {
+   "plans": [
+    {
+     "floor": "1F",
+     "z": 22.5,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": -107.18000030517578,
+      "ty": 155.51858041381928,
+      "flip": false
+     },
+     "file": "Fortress_22_5.png",
+     "steps": 15788
+    },
+    {
+     "floor": "1F?",
+     "z": 24.5,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": -99.61915023803711,
+      "ty": 124.77450046539333,
+      "flip": false
+     },
+     "file": "Fortress_24_5.png",
+     "steps": 3391
+    },
+    {
+     "floor": "2F",
+     "z": 27.0,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": -97.77244004821777,
+      "ty": 123.69999694824219,
+      "flip": false
+     },
+     "file": "Fortress_27_0.png",
+     "steps": 104757
+    },
+    {
+     "floor": "3F?",
+     "z": 30.5,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": -97.30000305175781,
+      "ty": 123.72000122070312,
+      "flip": false
+     },
+     "file": "Fortress_30_5.png",
+     "steps": 7344
+    }
+   ],
+   "rooms": [],
+   "rounds": 42
+  },
+  "House": {
+   "plans": [
+    {
+     "floor": "B?",
+     "z": 0.5,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": -8.699999809265137,
+      "ty": 50.29999923706055,
+      "flip": false
+     },
+     "file": "House_0_5.png",
+     "steps": 1006
+    },
+    {
+     "floor": "1F",
+     "z": 3.5,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": -8.389999866485596,
+      "ty": 36.61000061035156,
+      "flip": false
+     },
+     "file": "House_3_5.png",
+     "steps": 3068
+    },
+    {
+     "floor": "2F",
+     "z": 7.0,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": -6.5,
+      "ty": 30.600000381469727,
+      "flip": false
+     },
+     "file": "House_7_0.png",
+     "steps": 4988
+    },
+    {
+     "floor": "3F?",
+     "z": 11.5,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": 2.5999999046325684,
+      "ty": 30.600000381469727,
+      "flip": false
+     },
+     "file": "House_11_5.png",
+     "steps": 342
+    }
+   ],
+   "rooms": [],
+   "rounds": 4
+  },
+  "Kafe Dostoyevsky": {
+   "plans": [
+    {
+     "floor": "1F",
+     "z": 0.0,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": -72.33000183105469,
+      "ty": 38.52704936218264,
+      "flip": false
+     },
+     "file": "Kafe_Dostoyevsky_0_0.png",
+     "steps": 43319
+    },
+    {
+     "floor": "1F?",
+     "z": 2.0,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": -49.314070220947265,
+      "ty": 14.199999809265137,
+      "flip": false
+     },
+     "file": "Kafe_Dostoyevsky_2_0.png",
+     "steps": 2695
+    },
+    {
+     "floor": "2F",
+     "z": 4.5,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": -37.400001525878906,
+      "ty": 14.199999809265137,
+      "flip": false
+     },
+     "file": "Kafe_Dostoyevsky_4_5.png",
+     "steps": 27595
+    },
+    {
+     "floor": "2F?",
+     "z": 6.5,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": -28.100000381469727,
+      "ty": 14.199999809265137,
+      "flip": false
+     },
+     "file": "Kafe_Dostoyevsky_6_5.png",
+     "steps": 4398
+    },
+    {
+     "floor": "3F",
+     "z": 9.0,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": -28.15999984741211,
+      "ty": 14.199999809265137,
+      "flip": false
+     },
+     "file": "Kafe_Dostoyevsky_9_0.png",
+     "steps": 58008
+    },
+    {
+     "floor": "4F?",
+     "z": 12.5,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": -28.21213913345337,
+      "ty": 14.199999809265137,
+      "flip": false
+     },
+     "file": "Kafe_Dostoyevsky_12_5.png",
+     "steps": 9573
+    }
+   ],
+   "rooms": [],
+   "rounds": 45
+  },
+  "Kanal": {
+   "plans": [
+    {
+     "floor": "B?",
+     "z": 0.5,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": -108.0018403930664,
+      "ty": -84.06999969482422,
+      "flip": false
+     },
+     "file": "Kanal_0_5.png",
+     "steps": 19633
+    },
+    {
+     "floor": "1F",
+     "z": 4.0,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": -100.74918013763428,
+      "ty": -90.65082138824458,
+      "flip": false
+     },
+     "file": "Kanal_4_0.png",
+     "steps": 34083
+    },
+    {
+     "floor": "2F",
+     "z": 7.5,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": -77.80000305175781,
+      "ty": -95.80000305175781,
+      "flip": false
+     },
+     "file": "Kanal_7_5.png",
+     "steps": 31394
+    }
+   ],
+   "rooms": [],
+   "rounds": 28
+  },
+  "Lair": {
+   "plans": [
+    {
+     "floor": "B",
+     "z": 27.0,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": 38.301291173934935,
+      "ty": 29.30306538391112,
+      "flip": false
+     },
+     "file": "Lair_27_0.png",
+     "steps": 33130
+    },
+    {
+     "floor": "1F",
+     "z": 31.0,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": 19.756935158729554,
+      "ty": 58.7422598228457,
+      "flip": false
+     },
+     "file": "Lair_31_0.png",
+     "steps": 49388
+    },
+    {
+     "floor": "2F",
+     "z": 35.0,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": -10.39616997051239,
+      "ty": 41.50389994049115,
+      "flip": false
+     },
+     "file": "Lair_35_0.png",
+     "steps": 110923
+    },
+    {
+     "floor": "3F?",
+     "z": 39.0,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": 36.128000915527345,
+      "ty": 38.291840393066416,
+      "flip": false
+     },
+     "file": "Lair_39_0.png",
+     "steps": 4705
+    }
+   ],
+   "rooms": [
+    {
+     "name": "Mask Room",
+     "floor": "2F",
+     "kind": "room",
+     "x": 54.37,
+     "y": 3.25,
+     "z": 35.0
+    },
+    {
+     "name": "Master Office",
+     "floor": "2F",
+     "kind": "room",
+     "x": 62.8,
+     "y": 5.4,
+     "z": 35.0
+    },
+    {
+     "name": "Blue Stairs",
+     "floor": "1F",
+     "kind": "room",
+     "x": 43.48,
+     "y": 16.51,
+     "z": 31.0
+    },
+    {
+     "name": "Blue Stairs",
+     "floor": "2F",
+     "kind": "room",
+     "x": 50.33,
+     "y": 14.01,
+     "z": 35.0
+    },
+    {
+     "name": "R6 Room Hallway",
+     "floor": "2F",
+     "kind": "room",
+     "x": 74.64,
+     "y": 15.89,
+     "z": 35.0
+    },
+    {
+     "name": "Storage Hall",
+     "floor": "2F",
+     "kind": "room",
+     "x": 67.29,
+     "y": 15.31,
+     "z": 35.0
+    },
+    {
+     "name": "R6 Room",
+     "floor": "2F",
+     "kind": "room",
+     "x": 75.44,
+     "y": 5.02,
+     "z": 35.0
+    },
+    {
+     "name": "Storage",
+     "floor": "2F",
+     "kind": "room",
+     "x": 69.22,
+     "y": 13.4,
+     "z": 35.0
+    },
+    {
+     "name": "Mezzanine",
+     "floor": "2F",
+     "kind": "room",
+     "x": 56.08,
+     "y": -4.45,
+     "z": 35.0
+    },
+    {
+     "name": "Main Stairs",
+     "floor": "1F",
+     "kind": "room",
+     "x": 59.41,
+     "y": -12.91,
+     "z": 31.0
+    },
+    {
+     "name": "Server",
+     "floor": "2F",
+     "kind": "room",
+     "x": 75.67,
+     "y": -1.9,
+     "z": 35.0
+    },
+    {
+     "name": "Security Hallway",
+     "floor": "1F",
+     "kind": "room",
+     "x": 65.22,
+     "y": -10.99,
+     "z": 31.0
+    },
+    {
+     "name": "Reception",
+     "floor": "1F",
+     "kind": "room",
+     "x": 61.35,
+     "y": -7.22,
+     "z": 31.0
+    },
+    {
+     "name": "Bunk Corridor",
+     "floor": "1F",
+     "kind": "room",
+     "x": 73.67,
+     "y": 16.7,
+     "z": 31.0
+    },
+    {
+     "name": "Briefing",
+     "floor": "1F",
+     "kind": "room",
+     "x": 69.12,
+     "y": 6.31,
+     "z": 31.0
+    },
+    {
+     "name": "Lab Support",
+     "floor": "B",
+     "kind": "room",
+     "x": 48.74,
+     "y": 1.31,
+     "z": 27.0
+    },
+    {
+     "name": "Armory",
+     "floor": "1F",
+     "kind": "room",
+     "x": 46.27,
+     "y": 0.51,
+     "z": 31.0
+    },
+    {
+     "name": "Missile Hallway",
+     "floor": "B",
+     "kind": "room",
+     "x": 70.33,
+     "y": -4.18,
+     "z": 27.0
+    },
+    {
+     "name": "Filtration",
+     "floor": "B",
+     "kind": "room",
+     "x": 45.15,
+     "y": 9.27,
+     "z": 27.0
+    },
+    {
+     "name": "Lockers",
+     "floor": "B",
+     "kind": "room",
+     "x": 69.5,
+     "y": 3.19,
+     "z": 27.0
+    },
+    {
+     "name": "Display Room",
+     "floor": "2F",
+     "kind": "room",
+     "x": 82.17,
+     "y": 0.83,
+     "z": 35.0
+    },
+    {
+     "name": "Server Hallway",
+     "floor": "2F",
+     "kind": "room",
+     "x": 72.42,
+     "y": -7.89,
+     "z": 35.0
+    },
+    {
+     "name": "Armory Hallway",
+     "floor": "1F",
+     "kind": "room",
+     "x": 38.94,
+     "y": 11.56,
+     "z": 31.0
+    },
+    {
+     "name": "Bunks",
+     "floor": "1F",
+     "kind": "room",
+     "x": 76.87,
+     "y": 6.01,
+     "z": 31.0
+    },
+    {
+     "name": "Medical Hallway",
+     "floor": "1F",
+     "kind": "room",
+     "x": 62.18,
+     "y": 10.25,
+     "z": 31.0
+    },
+    {
+     "name": "Security",
+     "floor": "1F",
+     "kind": "room",
+     "x": 65.4,
+     "y": 0.44,
+     "z": 31.0
+    },
+    {
+     "name": "Operational",
+     "floor": "2F",
+     "kind": "room",
+     "x": 51.38,
+     "y": -9.62,
+     "z": 35.0
+    },
+    {
+     "name": "Stock Room",
+     "floor": "B",
+     "kind": "room",
+     "x": 50.53,
+     "y": -5.49,
+     "z": 27.0
+    },
+    {
+     "name": "Toxin",
+     "floor": "B",
+     "kind": "room",
+     "x": 56.47,
+     "y": -9.38,
+     "z": 27.0
+    },
+    {
+     "name": "Lab",
+     "floor": "B",
+     "kind": "room",
+     "x": 61.25,
+     "y": 4.87,
+     "z": 27.0
+    },
+    {
+     "name": "Missile",
+     "floor": "B",
+     "kind": "room",
+     "x": 69.62,
+     "y": -10.92,
+     "z": 27.0
+    }
+   ],
+   "rounds": 57
+  },
+  "Nighthaven Labs": {
+   "plans": [
+    {
+     "floor": "B",
+     "z": 28.0,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": 23.1299991607666,
+      "ty": 10.550000190734863,
+      "flip": false
+     },
+     "file": "Nighthaven_Labs_28_0.png",
+     "steps": 93283
+    },
+    {
+     "floor": "B?",
+     "z": 30.0,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": -17.005209784507752,
+      "ty": 10.550000190734863,
+      "flip": false
+     },
+     "file": "Nighthaven_Labs_30_0.png",
+     "steps": 4884
+    },
+    {
+     "floor": "1F",
+     "z": 32.5,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": -10.062795076847078,
+      "ty": 54.4900016784668,
+      "flip": false
+     },
+     "file": "Nighthaven_Labs_32_5.png",
+     "steps": 97148
+    },
+    {
+     "floor": "2F",
+     "z": 36.5,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": 16.414544951438902,
+      "ty": 28.450909743309168,
+      "flip": false
+     },
+     "file": "Nighthaven_Labs_36_5.png",
+     "steps": 152910
+    }
+   ],
+   "rooms": [
+    {
+     "name": "Warehouse",
+     "floor": "2F",
+     "kind": "room",
+     "x": 34.13,
+     "y": -11.79,
+     "z": 36.5
+    },
+    {
+     "name": "CC Stairs",
+     "floor": "2F",
+     "kind": "room",
+     "x": 26.67,
+     "y": 8.81,
+     "z": 36.5
+    },
+    {
+     "name": "Command Center",
+     "floor": "2F",
+     "kind": "room",
+     "x": 27.44,
+     "y": -2.83,
+     "z": 36.5
+    },
+    {
+     "name": "CC Hallway",
+     "floor": "2F",
+     "kind": "room",
+     "x": 28.24,
+     "y": 4.65,
+     "z": 36.5
+    },
+    {
+     "name": "Electrical",
+     "floor": "2F",
+     "kind": "room",
+     "x": 54.24,
+     "y": -3.92,
+     "z": 36.5
+    },
+    {
+     "name": "Servers",
+     "floor": "2F",
+     "kind": "room",
+     "x": 46.9,
+     "y": -9.39,
+     "z": 36.5
+    },
+    {
+     "name": "Connector",
+     "floor": "2F",
+     "kind": "room",
+     "x": 53.25,
+     "y": 3.04,
+     "z": 36.5
+    },
+    {
+     "name": "Animus",
+     "floor": "B",
+     "kind": "room",
+     "x": 30.11,
+     "y": -16.61,
+     "z": 28.0
+    },
+    {
+     "name": "Vending",
+     "floor": "1F",
+     "kind": "room",
+     "x": 56.46,
+     "y": -5.14,
+     "z": 32.5
+    },
+    {
+     "name": "Exosuit",
+     "floor": "B",
+     "kind": "room",
+     "x": 55.27,
+     "y": -2.12,
+     "z": 28.0
+    },
+    {
+     "name": "Assembly",
+     "floor": "B",
+     "kind": "room",
+     "x": 47.93,
+     "y": -13.35,
+     "z": 28.0
+    },
+    {
+     "name": "Nanotech",
+     "floor": "B",
+     "kind": "room",
+     "x": 46.76,
+     "y": -5.64,
+     "z": 28.0
+    },
+    {
+     "name": "Tank",
+     "floor": "B",
+     "kind": "room",
+     "x": 36.82,
+     "y": -13.49,
+     "z": 28.0
+    },
+    {
+     "name": "Warehouse",
+     "floor": "1F",
+     "kind": "room",
+     "x": 30.1,
+     "y": -16.2,
+     "z": 32.5
+    },
+    {
+     "name": "Cargo",
+     "floor": "1F",
+     "kind": "room",
+     "x": 30.57,
+     "y": 4.62,
+     "z": 32.5
+    },
+    {
+     "name": "Nanotech Hallway",
+     "floor": "B",
+     "kind": "room",
+     "x": 47.9,
+     "y": 3.81,
+     "z": 28.0
+    },
+    {
+     "name": "Cargo Stairs",
+     "floor": "B",
+     "kind": "room",
+     "x": 31.5,
+     "y": 6.35,
+     "z": 30.0
+    },
+    {
+     "name": "Cargo Room",
+     "floor": "B",
+     "kind": "room",
+     "x": 36.59,
+     "y": 4.38,
+     "z": 28.0
+    }
+   ],
+   "rounds": 106
+  },
+  "Oregon": {
+   "plans": [
+    {
+     "floor": "B",
+     "z": -3.5,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": -26.649999618530273,
+      "ty": 4.627439997673095,
+      "flip": false
+     },
+     "file": "Oregon_m3_5.png",
+     "steps": 32257
+    },
+    {
+     "floor": "1F",
+     "z": 0.5,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": -84.80999755859375,
+      "ty": 0.05975994300837417,
+      "flip": false
+     },
+     "file": "Oregon_0_5.png",
+     "steps": 41009
+    },
+    {
+     "floor": "2F",
+     "z": 4.0,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": -51.63999938964844,
+      "ty": -6.439999580383301,
+      "flip": false
+     },
+     "file": "Oregon_4_0.png",
+     "steps": 53514
+    }
+   ],
+   "rooms": [],
+   "rounds": 44
+  },
+  "Outback": {
+   "plans": [
+    {
+     "floor": "1F",
+     "z": 31.5,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": -13.252449989318848,
+      "ty": 68.10139850616454,
+      "flip": false
+     },
+     "file": "Outback_31_5.png",
+     "steps": 17931
+    },
+    {
+     "floor": "2F",
+     "z": 35.5,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": 11.270000457763672,
+      "ty": 50.76341002273604,
+      "flip": false
+     },
+     "file": "Outback_35_5.png",
+     "steps": 71852
+    }
+   ],
+   "rooms": [],
+   "rounds": 31
+  },
+  "Plane": {
+   "plans": [
+    {
+     "floor": "1F?",
+     "z": -5.0,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": -61.56999969482422,
+      "ty": 37.650001525878906,
+      "flip": false
+     },
+     "file": "Plane_m5_0.png",
+     "steps": 1725
+    },
+    {
+     "floor": "1F?",
+     "z": 0.5,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": -21.690000534057617,
+      "ty": 23.59000015258789,
+      "flip": false
+     },
+     "file": "Plane_0_5.png",
+     "steps": 6494
+    },
+    {
+     "floor": "2F",
+     "z": 4.0,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": -16.22000026702881,
+      "ty": 30.18000030517578,
+      "flip": false
+     },
+     "file": "Plane_4_0.png",
+     "steps": 12251
+    },
+    {
+     "floor": "3F?",
+     "z": 9.0,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": -6.75,
+      "ty": 23.6200008392334,
+      "flip": false
+     },
+     "file": "Plane_9_0.png",
+     "steps": 607
+    }
+   ],
+   "rooms": [
+    {
+     "name": "Cargo Front Entrance",
+     "floor": "1F",
+     "kind": "room",
+     "x": 1.81,
+     "y": 6.8,
+     "z": 0.5
+    },
+    {
+     "name": "First Aid Station",
+     "floor": "1F",
+     "kind": "room",
+     "x": 0.57,
+     "y": -4.13,
+     "z": 0.5
+    },
+    {
+     "name": "Luggage Hold",
+     "floor": "1F",
+     "kind": "room",
+     "x": -2.67,
+     "y": -10.09,
+     "z": 0.5
+    },
+    {
+     "name": "Service Corridor",
+     "floor": "1F",
+     "kind": "room",
+     "x": -2.26,
+     "y": -19.47,
+     "z": 0.5
+    },
+    {
+     "name": "Exterior",
+     "floor": "Exterior",
+     "kind": "room",
+     "x": -7.55,
+     "y": 18.58,
+     "z": 4.0
+    },
+    {
+     "name": "Executive Office",
+     "floor": "2F",
+     "kind": "room",
+     "x": 1.55,
+     "y": 25.43,
+     "z": 4.0
+    },
+    {
+     "name": "Front Hallway",
+     "floor": "2F",
+     "kind": "room",
+     "x": -3.64,
+     "y": 17.54,
+     "z": 4.0
+    },
+    {
+     "name": "Meeting Room",
+     "floor": "2F",
+     "kind": "room",
+     "x": -1.0,
+     "y": 9.88,
+     "z": 4.0
+    },
+    {
+     "name": "Pantry",
+     "floor": "2F",
+     "kind": "room",
+     "x": 1.53,
+     "y": 2.3,
+     "z": 4.0
+    }
+   ],
+   "rounds": 8
+  },
+  "Skyscraper": {
+   "plans": [
+    {
+     "floor": "B?",
+     "z": -3.5,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": 10.470000267028809,
+      "ty": 3.5899999737739563,
+      "flip": false
+     },
+     "file": "Skyscraper_m3_5.png",
+     "steps": 2501
+    },
+    {
+     "floor": "B?",
+     "z": -1.0,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": 40.310001373291016,
+      "ty": 16.27999973297119,
+      "flip": false
+     },
+     "file": "Skyscraper_m1_0.png",
+     "steps": 2153
+    },
+    {
+     "floor": "1F",
+     "z": 1.0,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": 44.7599983215332,
+      "ty": 12.460000038146973,
+      "flip": false
+     },
+     "file": "Skyscraper_1_0.png",
+     "steps": 18193
+    },
+    {
+     "floor": "2F",
+     "z": 5.5,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": 47.099998474121094,
+      "ty": -4.0,
+      "flip": false
+     },
+     "file": "Skyscraper_5_5.png",
+     "steps": 37018
+    }
+   ],
+   "rooms": [],
+   "rounds": 22
+  },
+  "Theme Park": {
+   "plans": [
+    {
+     "floor": "1F",
+     "z": 0.0,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": -53.27000045776367,
+      "ty": 40.45000076293945,
+      "flip": false
+     },
+     "file": "Theme_Park_0_0.png",
+     "steps": 20549
+    },
+    {
+     "floor": "2F",
+     "z": 4.5,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": -19.31999969482422,
+      "ty": 5.200000047683716,
+      "flip": false
+     },
+     "file": "Theme_Park_4_5.png",
+     "steps": 39895
+    },
+    {
+     "floor": "3F?",
+     "z": 8.0,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": -17.020000457763672,
+      "ty": 5.200000047683716,
+      "flip": false
+     },
+     "file": "Theme_Park_8_0.png",
+     "steps": 1459
+    }
+   ],
+   "rooms": [],
+   "rounds": 21
+  },
+  "Tower": {
+   "plans": [
+    {
+     "floor": "1F",
+     "z": -2.0,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": -24.010000228881836,
+      "ty": 32.28000068664551,
+      "flip": false
+     },
+     "file": "Tower_m2_0.png",
+     "steps": 2266
+    },
+    {
+     "floor": "2F",
+     "z": 2.0,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": -22.450000762939453,
+      "ty": 29.530000686645508,
+      "flip": false
+     },
+     "file": "Tower_2_0.png",
+     "steps": 4970
+    },
+    {
+     "floor": "3F?",
+     "z": 6.5,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": -8.260000228881836,
+      "ty": 25.280000686645508,
+      "flip": false
+     },
+     "file": "Tower_6_5.png",
+     "steps": 374
+    },
+    {
+     "floor": "3F?",
+     "z": 14.0,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": -25.600000381469727,
+      "ty": 24.950000762939453,
+      "flip": false
+     },
+     "file": "Tower_14_0.png",
+     "steps": 543
+    }
+   ],
+   "rooms": [],
+   "rounds": 4
+  },
+  "Villa": {
+   "plans": [
+    {
+     "floor": "B",
+     "z": 6.0,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": 16.31999969482422,
+      "ty": 22.243424849510255,
+      "flip": false
+     },
+     "file": "Villa_6_0.png",
+     "steps": 39106
+    },
+    {
+     "floor": "1F",
+     "z": 10.0,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": 24.348410345077514,
+      "ty": 21.925795208930968,
+      "flip": false
+     },
+     "file": "Villa_10_0.png",
+     "steps": 58842
+    },
+    {
+     "floor": "1F?",
+     "z": 12.5,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": 32.93783031845093,
+      "ty": 16.52999973297119,
+      "flip": false
+     },
+     "file": "Villa_12_5.png",
+     "steps": 10088
+    },
+    {
+     "floor": "2F",
+     "z": 14.5,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": 33.53383959960937,
+      "ty": 16.390000343322754,
+      "flip": false
+     },
+     "file": "Villa_14_5.png",
+     "steps": 228769
+    }
+   ],
+   "rooms": [
+    {
+     "name": "Games Room",
+     "floor": "2F",
+     "kind": "room",
+     "x": 49.41,
+     "y": -30.94,
+     "z": 14.5
+    },
+    {
+     "name": "Aviator Room",
+     "floor": "2F",
+     "kind": "room",
+     "x": 58.78,
+     "y": -26.96,
+     "z": 14.5
+    },
+    {
+     "name": "Study",
+     "floor": "2F",
+     "kind": "room",
+     "x": 56.54,
+     "y": -36.38,
+     "z": 14.5
+    },
+    {
+     "name": "Main Stairs",
+     "floor": "2F",
+     "kind": "room",
+     "x": 45.78,
+     "y": -38.1,
+     "z": 14.5
+    },
+    {
+     "name": "Classical Hall",
+     "floor": "2F",
+     "kind": "room",
+     "x": 43.13,
+     "y": -22.83,
+     "z": 14.5
+    },
+    {
+     "name": "Landing",
+     "floor": "2F",
+     "kind": "room",
+     "x": 61.76,
+     "y": -15.43,
+     "z": 14.5
+    },
+    {
+     "name": "Main Entrance",
+     "floor": "1F",
+     "kind": "room",
+     "x": 52.68,
+     "y": -34.96,
+     "z": 10.0
+    },
+    {
+     "name": "Trophy Entrance",
+     "floor": "2F",
+     "kind": "room",
+     "x": 55.48,
+     "y": -10.91,
+     "z": 14.5
+    },
+    {
+     "name": "Master Bedroom",
+     "floor": "2F",
+     "kind": "room",
+     "x": 72.77,
+     "y": -2.59,
+     "z": 14.5
+    },
+    {
+     "name": "Red Stairs",
+     "floor": "2F",
+     "kind": "room",
+     "x": 68.2,
+     "y": -14.49,
+     "z": 12.5
+    },
+    {
+     "name": "Master Bathroom",
+     "floor": "2F",
+     "kind": "room",
+     "x": 73.55,
+     "y": 7.96,
+     "z": 14.5
+    },
+    {
+     "name": "Walk-In Closet",
+     "floor": "2F",
+     "kind": "room",
+     "x": 78.85,
+     "y": 8.85,
+     "z": 14.5
+    },
+    {
+     "name": "Trophy Room",
+     "floor": "2F",
+     "kind": "room",
+     "x": 56.81,
+     "y": -0.94,
+     "z": 14.5
+    },
+    {
+     "name": "Hunting Vault",
+     "floor": "2F",
+     "kind": "room",
+     "x": 55.39,
+     "y": -19.44,
+     "z": 14.5
+    },
+    {
+     "name": "Tasting Room",
+     "floor": "B",
+     "kind": "room",
+     "x": 65.53,
+     "y": -16.82,
+     "z": 6.0
+    },
+    {
+     "name": "Red Stairs",
+     "floor": "B",
+     "kind": "room",
+     "x": 67.1,
+     "y": -14.87,
+     "z": 10.0
+    },
+    {
+     "name": "Old Office",
+     "floor": "B",
+     "kind": "room",
+     "x": 77.41,
+     "y": 0.28,
+     "z": 6.0
+    },
+    {
+     "name": "Art Storage",
+     "floor": "B",
+     "kind": "room",
+     "x": 65.31,
+     "y": -8.2,
+     "z": 6.0
+    },
+    {
+     "name": "Arch Hallway",
+     "floor": "B",
+     "kind": "room",
+     "x": 57.98,
+     "y": -6.52,
+     "z": 6.0
+    },
+    {
+     "name": "Statuary Room",
+     "floor": "2F",
+     "kind": "room",
+     "x": 69.17,
+     "y": -7.35,
+     "z": 14.5
+    },
+    {
+     "name": "Living Room",
+     "floor": "1F",
+     "kind": "room",
+     "x": 58.12,
+     "y": -10.44,
+     "z": 10.0
+    },
+    {
+     "name": "Dining Room",
+     "floor": "1F",
+     "kind": "room",
+     "x": 76.76,
+     "y": 1.56,
+     "z": 10.0
+    },
+    {
+     "name": "Skylight Hallway",
+     "floor": "1F",
+     "kind": "room",
+     "x": 63.3,
+     "y": -6.01,
+     "z": 10.0
+    },
+    {
+     "name": "Pantry Stairs",
+     "floor": "B",
+     "kind": "room",
+     "x": 76.84,
+     "y": 10.18,
+     "z": 6.0
+    },
+    {
+     "name": "Wine Cellar",
+     "floor": "B",
+     "kind": "room",
+     "x": 68.33,
+     "y": 9.73,
+     "z": 6.0
+    },
+    {
+     "name": "Back Stairs",
+     "floor": "2F",
+     "kind": "room",
+     "x": 59.8,
+     "y": 11.96,
+     "z": 14.5
+    },
+    {
+     "name": "Garage",
+     "floor": "B",
+     "kind": "room",
+     "x": 85.09,
+     "y": 11.56,
+     "z": 6.0
+    }
+   ],
+   "rounds": 108
+  },
+  "Yacht": {
+   "plans": [
+    {
+     "floor": "1F",
+     "z": 2.0,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": -27.100000381469727,
+      "ty": 177.02000427246094,
+      "flip": false
+     },
+     "file": "Yacht_2_0.png",
+     "steps": 4017
+    },
+    {
+     "floor": "2F?",
+     "z": 5.5,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": 1.5999999046325684,
+      "ty": 171.6300048828125,
+      "flip": false
+     },
+     "file": "Yacht_5_5.png",
+     "steps": 5181
+    },
+    {
+     "floor": "2F?",
+     "z": 9.0,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": 3.429999828338623,
+      "ty": 170.47000122070312,
+      "flip": false
+     },
+     "file": "Yacht_9_0.png",
+     "steps": 5915
+    },
+    {
+     "floor": "4F",
+     "z": 12.5,
+     "transform": {
+      "scale": 0.08333333333333333,
+      "rot": 0.0,
+      "tx": 3.630000114440918,
+      "ty": 143.9199981689453,
+      "flip": false
+     },
+     "file": "Yacht_12_5.png",
+     "steps": 7193
+    }
+   ],
+   "rooms": [],
+   "rounds": 8
+  }
+ }
+}

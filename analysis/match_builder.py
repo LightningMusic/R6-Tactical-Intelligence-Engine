@@ -310,15 +310,18 @@ def load_sens(db) -> dict[int, dict[int, dict]]:
 
 
 def load_round_positions(db, match_id: int) -> dict[int, dict]:
-    """{round number: positions} for one match (rounds stored before positions existed are simply absent)."""
+    """{round number: positions} for one match (rounds stored before positions existed are simply absent). An older
+    version of a map comes out in the newest version's coordinates (integration/map_frames.py)."""
+    from integration.map_frames import to_current
     from integration.positions import decode_blob
     out: dict[int, dict] = {}
     with db.get_connection() as conn:
         rows = conn.execute("SELECT metric_name, metric_text FROM derived_metrics WHERE match_id = ? "
                             "AND metric_name LIKE 'round_%_positions' AND metric_text IS NOT NULL", (match_id,)).fetchall()
+        world = conn.execute("SELECT map_game_id FROM matches WHERE match_id = ?", (match_id,)).fetchone() if rows else None
     for name, text in rows:
         try:
-            pos = decode_blob(text)
+            pos = to_current(decode_blob(text), world[0] if world else None)
             if pos:
                 out[int(str(name).split("_")[1])] = pos
         except (ValueError, IndexError):

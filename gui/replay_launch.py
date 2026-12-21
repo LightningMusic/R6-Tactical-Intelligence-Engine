@@ -3,8 +3,8 @@ Opens the round replay of a stored match in the browser, from the app.
 
 It is the server's /replay page (server/static/replay.html) written out with the match inside it, so it needs neither
 the server nor a key, and works for every match the app has, solo games too. The page goes to data/replay_view on the
-stick and is overwritten each time, so match data never lands in the PC's own folders. Floor plans come from the
-copy the app keeps (integration/floor_plans.py).
+stick and is overwritten each time, so match data never lands in the PC's own folders. Floor plans are the ones the
+Stats tab's map uses (integration/floor_plans.py).
 """
 from __future__ import annotations
 

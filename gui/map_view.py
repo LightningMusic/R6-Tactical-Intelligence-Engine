@@ -1,7 +1,7 @@
 """
 The map in the Stats tab: the rounds the filters pick, drawn on the chosen map's floor plan. Where our players died,
 where they stood when they got a kill, or where they spent the round, one floor at a time. The numbers come from
-analysis/heatmap.py; the floor plans are the app's copy of the ones lined up on the server (integration/floor_plans.py).
+analysis/heatmap.py; the floor plans are drawn from the replays and shipped with the app (integration/floor_plans.py).
 A map with no plan is drawn over everywhere anyone has walked on it, which shows its rooms.
 
 Hover a dot to see whose death or kill it was; double-click it to open that round's replay at that moment.
@@ -88,18 +88,21 @@ class MapCanvas(QWidget):
             img_to_world = QTransform(math.cos(a) * sc * f, math.sin(a) * sc * f, math.sin(a) * sc, -math.cos(a) * sc,
                                       float(t.get("tx") or 0), float(t.get("ty") or 0))
             p.setTransform(img_to_world * view)
-            p.setOpacity(0.6)
+            p.setOpacity(1.0 if self.plan.drawn else 0.6)
             p.drawImage(0, 0, self.plan_image)
             p.setOpacity(1.0)
         for image, (x0, y0), cell in self.layers:
             p.setTransform(QTransform(cell, 0, 0, cell, x0, y0) * view)
+            p.setOpacity(0.65 if self.plan is not None and self.plan.drawn else 1.0)       # the walls show through
             p.drawImage(0, 0, image)
+        p.setOpacity(1.0)
         p.resetTransform()
         p.setFont(QFont(self.font().family(), 8))
-        p.setPen(QColor(235, 240, 245, 170))
-        for r in self.rooms:
-            at = view.map(QPointF(float(r["x"]), float(r["y"])))
-            p.drawText(QRectF(at.x() - 60, at.y() - 8, 120, 16), Qt.AlignmentFlag.AlignCenter, str(r["name"]))
+        for colour, dx, dy in ((QColor(0, 0, 0, 190), 1, 1), (QColor(240, 244, 248, 220), 0, 0)):      # a shadow, then the name
+            p.setPen(colour)
+            for r in self.rooms:
+                at = view.map(QPointF(float(r["x"]), float(r["y"])))
+                p.drawText(QRectF(at.x() - 60 + dx, at.y() - 8 + dy, 120, 16), Qt.AlignmentFlag.AlignCenter, str(r["name"]))
         if len(self.spots) <= DOTS_UP_TO:
             p.setPen(QPen(QColor(20, 20, 20, 200), 1.2))
             p.setBrush(QColor(255, 255, 255, 215))
@@ -357,9 +360,9 @@ class MapView(QWidget):
         else:
             c.message = "No movement is stored for these rounds."
         c.spots = on if what != "stood" else []
-        c.rooms = plans.rooms_near(z) if plans and plan is None else []     # a plan has its own room names
+        c.rooms = plans.rooms_near(z) if plans and (plan is None or plan.drawn) else []   # a picture has its own names
         c.update()
-        self.legend.setText(self._legend(what, pic, len(on), floors[self._floor][1], plan is not None, plans))
+        self.legend.setText(self._legend(what, pic, len(on), floors[self._floor][1], plan, plans))
 
     def _walked(self, data, floors: list) -> list[list]:
         """Everywhere anyone walked on the map, split by floor (worked out once a map)."""
@@ -370,7 +373,7 @@ class MapView(QWidget):
             self._walked_map, self._walked_split = data, split
         return self._walked_split
 
-    def _legend(self, what: str, pic, here: int, floor: str, has_plan: bool, plans) -> str:
+    def _legend(self, what: str, pic, here: int, floor: str, plan, plans) -> str:
         total = len(pic.of(what))
         if not pic.rounds:
             return "None of these rounds was stored with the players' movement."
@@ -382,11 +385,12 @@ class MapView(QWidget):
             text += "Hover a dot to see whose it was; double-click it to watch that round. "
         if pic.without:
             text += f"{pic.without} round{'s have' if pic.without != 1 else ' has'} no movement stored, so they aren't here. "
-        if not has_plan:
-            text += ("No floor plan is lined up for this floor yet, so it's drawn over everywhere anyone walked. "
+        if plan is not None and plan.drawn:
+            text += "Green diamonds are bomb spots, blue dots security cameras, orange lines breakable walls and doorways. "
+        if plan is None:
+            text += ("There's no floor plan for this floor yet, so it's drawn over everywhere anyone walked. "
                      if plans and plans.plans else
-                     "This map has no floor plan yet (they're lined up on the server's Maps page), so it's drawn over "
-                     "everywhere anyone walked. ")
+                     "This map has no floor plan yet, so it's drawn over everywhere anyone walked. ")
         return text + "Scroll to zoom, drag to move, double-click empty space to fit."
 
     # ── Floor plans and the replay ────────────────────────

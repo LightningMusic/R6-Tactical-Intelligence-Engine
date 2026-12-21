@@ -54,7 +54,7 @@ def _ensure_table(conn) -> None:
     except Exception:
         pass        # column already there
     try:
-        conn.execute("ALTER TABLE map_structures ADD COLUMN kind TEXT NOT NULL DEFAULT 'wall'")  # wall|cam|hatch
+        conn.execute("ALTER TABLE map_structures ADD COLUMN kind TEXT NOT NULL DEFAULT 'wall'")  # wall|cam|bomb
     except Exception:
         pass        # column already there
     # A floor-plan image (the host uploads one per map+floor, e.g. an r6maps screenshot) and how it's placed in
@@ -79,10 +79,11 @@ def maps_with_positions() -> list[dict]:
 
 def _map_rounds(conn, map_name: str) -> list[dict]:
     """[{"site", "positions"}] for every stored round on this map (what places.py wants)."""
+    from integration.map_frames import to_current
     from integration.positions import decode_blob
     out = []
-    mids = [r[0] for r in conn.execute("SELECT match_id FROM matches WHERE map = ?", (map_name,))]
-    for mid in mids:
+    mids = [(r[0], r[1]) for r in conn.execute("SELECT match_id, map_game_id FROM matches WHERE map = ?", (map_name,))]
+    for mid, world in mids:
         sites = {rn: (site or "") for rn, site in
                  conn.execute("SELECT round_number, site FROM rounds WHERE match_id = ?", (mid,))}
         for name, text in conn.execute("""SELECT metric_name, metric_text FROM derived_metrics
@@ -91,7 +92,7 @@ def _map_rounds(conn, map_name: str) -> list[dict]:
                 rn = int(name.split("_")[1])
             except ValueError:
                 continue
-            pos = decode_blob(text)
+            pos = to_current(decode_blob(text), world)
             if pos:
                 out.append({"site": sites.get(rn, ""), "positions": pos})
     return out
@@ -183,11 +184,13 @@ def save_rooms(map_name: str, rooms: list[dict]) -> int:
 # ── Walls: every breakable surface, read from the stored replays (cached) ─────
 
 def structures(map_name: str, rebuild: bool = False) -> dict:
-    """The map's destructible surfaces (breakable walls, hatches, barricades) with a floor, and whether each one
+    """The map's destructible surfaces (soft walls, barricades, furniture) with a floor, and whether each one
     gets reinforced — read once from the stored replay packages and cached. Hard (concrete) walls aren't
     objects in the replay, so they still only show as the heatmap's empty gaps."""
     with _conn() as conn:
         _ensure_table(conn)
+        # rows cached before the kinds were settled call the bomb spots hatches and count a map marker as a camera
+        conn.execute("DELETE FROM map_structures WHERE map IN (SELECT map FROM map_structures WHERE kind = 'hatch')")
         have = conn.execute("SELECT COUNT(*) FROM map_structures WHERE map = ?", (map_name,)).fetchone()[0]
     if rebuild or not have:
         _build_structures(map_name)
@@ -206,12 +209,13 @@ def _build_structures(map_name: str, max_packages: int = 12) -> int:
     import tempfile
     import zipfile
     from integration import walls as W
+    from integration.map_frames import shift_of
     from integration.replay_utility import read_rec
     from server.database import server_db
     from analysis import places
 
     with _conn() as conn:
-        mids = [r[0] for r in conn.execute("SELECT match_id FROM matches WHERE map = ?", (map_name,))]
+        mids = [(r[0], r[1]) for r in conn.execute("SELECT match_id, map_game_id FROM matches WHERE map = ?", (map_name,))]
         rounds = _map_rounds(conn, map_name)
     floors = places.floors(rounds) if rounds else []
 
@@ -221,19 +225,19 @@ def _build_structures(map_name: str, max_packages: int = 12) -> int:
              if w.get("x") is not None]
 
     # match -> session -> package hash (the session/package bookkeeping is in the other DB)
-    hashes: list[str] = []
+    hashes: dict[str, tuple] = {}         # package -> what moves that map version onto the newest one
     with server_db.get_connection() as sconn:
-        for mid in mids:
+        for mid, world in mids:
             row = sconn.execute("SELECT session_id FROM server_parsed_matches WHERE match_id = ?", (mid,)).fetchone()
             if not row:
                 continue
             pk = sconn.execute("SELECT package_hash FROM server_packages WHERE session_id = ?", (row[0],)).fetchone()
-            if pk and pk[0] not in hashes:
-                hashes.append(pk[0])
+            if pk:
+                hashes.setdefault(pk[0], shift_of(world))
 
     surfaces: dict[tuple, list] = {}      # rounded (x,y,z) -> [x, y, z, yaw]
-    features: dict[tuple, list] = {}      # (kind, rx, ry, rz) -> [kind, x, y, z, yaw]  (cameras, hatches)
-    for h in hashes[:max_packages]:
+    features: dict[tuple, list] = {}      # (kind, rx, ry, rz) -> [kind, x, y, z, yaw]  (cameras, bomb spots)
+    for h, (sx, sy, sz) in list(hashes.items())[:max_packages]:
         pkg = server_settings.UPLOADS_DIR / f"{h}.r6session"
         if not pkg.exists():
             continue
@@ -246,11 +250,13 @@ def _build_structures(map_name: str, max_packages: int = 12) -> int:
                         try:
                             rdata = read_rec(Path(tmp) / n)
                             for (x, y, zz, yaw) in W.map_objects(rdata).values():
+                                x, y, zz = x + sx, y + sy, zz + sz
                                 key = (round(x * 1.5) / 1.5, round(y * 1.5) / 1.5, round(zz))
                                 cur = surfaces.setdefault(key, [x, y, zz, yaw])
                                 if cur[3] is None and yaw is not None:    # keep an orientation if any round has one
                                     cur[3] = yaw
                             for (kind, x, y, zz, yaw) in W.map_features(rdata):
+                                x, y, zz = x + sx, y + sy, zz + sz
                                 fcur = features.setdefault((kind, round(x), round(y), round(zz)), [kind, x, y, zz, yaw])
                                 if fcur[4] is None and yaw is not None:
                                     fcur[4] = yaw
@@ -273,7 +279,7 @@ def _build_structures(map_name: str, max_packages: int = 12) -> int:
         conn.execute("DELETE FROM map_structures WHERE map = ?", (map_name,))
         conn.executemany("INSERT INTO map_structures (map, floor, reinforced, x, y, z, yaw, kind) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", rows)
         conn.commit()
-    print(f"[Rooms] structures for {map_name}: {len(rows)} surfaces from {len(hashes[:max_packages])} packages.")
+    print(f"[Rooms] structures for {map_name}: {len(rows)} surfaces from {min(len(hashes), max_packages)} packages.")
     return len(rows)
 
 
