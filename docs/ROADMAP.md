@@ -364,6 +364,11 @@ Notes:
   - Still to do before this is live: merge to main, rebuild the stick and the server, and re-credit the stored rounds
     (`scripts/backfill_fire.py`, about 45 minutes for the stick's archive). Full test suite: the same 13 known
     failures as before.
+  - 2026-12-21 (live): merged to main; the app rebuilt and copied to the R6_PROJ stick (3,220 files, packaged app
+    checked for the new code); the server runs it (healthy). Stored rounds re-credited: stick 1,331 rounds (gadget
+    3.0%, nobody 6.2% of health lost), server 453 rounds (gadget 2.3%, nobody 7.2% → 5.9%). Only the shots rows
+    changed. Old databases kept as `matches.db.bak-damage-20261221` beside each; copies in
+    D:\R6_Archive\stick_damage_2026-12-21 and D:\R6_Archive\server_damage_2026-12-21.
 
 ## [ ] Step 10. Friendly fire and late hits
 
