@@ -397,7 +397,12 @@ Notes:
 - 2026-12-22 (team kills live, Elijah's go): merged to main with the other friendly-fire rules still off. The Stats
   tab shows it: "Team kills" in the Players table (from the kill feed) and "Damage to teammates" in the Shooting table
   (from the fire record, never added to damage dealt), plus a "Team kills" list under Moments to watch each one.
-  Fire records are now enrich version 5. Left: non-fatal friendly fire that doesn't end in a team kill, late hits.
+  Fire records are now enrich version 5. The stick rebuilt (packaged app checked for the new code) and the server
+  redeployed. Stored rounds re-credited: stick 1,375 rounds (7,933 damage to teammates, 0.7% of health lost), server
+  453 rounds (1,921, 0.5%); only the shots rows changed. Old databases kept as `matches.db.bak-teamkills-20261222`
+  beside each; copies in D:\R6_Archive\stick_teamkills_2026-12-22 and server_teamkills_2026-12-22. On the stick the
+  roster has 8 team kills (Elijah 6, James 1, Hector 1); the rest are randoms' and enemies', which the Stats tab
+  never counts as player numbers. Left: non-fatal friendly fire that doesn't end in a team kill, late hits.
 
 ## [~] Step 11. Map data
 

@@ -508,6 +508,14 @@ now takes a `trace` list that says how each drop was credited).
   the one wrong was a bullet stats.cc gives an enemy). Bullet hits unchanged (1,740 right). Health lost credited to
   nobody 6.2% → 4.4%. Friendly damage is stored per player (`friendly_damage`), never added to damage dealt. Nothing
   shows it yet. Non-fatal friendly fire that isn't followed by a team kill stays open (the rules above).
+- 2026-12-22, live: the team-kill rule re-credited the stick's 1,375 stored rounds and the server's 453. Stick: 7,933
+  damage to teammates (0.7% of all health lost), moved mostly out of "nobody"; gun credit 93.7% → 93.6% and gadget
+  3.0% → 2.9% (a teammate's gadget that kills a teammate is now friendly). Server: 1,921 (0.5%). Roster team kills in
+  the stick's feed: 8 (Elijah 6, James 1, Hector 1); most friendly damage is randoms' and enemies'. Untested: whether
+  two team kills by Elijah (Thatcher) in one round on Lair, 2026-11-09, are real or a mislabelled side. The Stats tab
+  shows the roster's numbers ("Team kills", "Damage to teammates", and a Team kills moments list). Scripts and the
+  before/after databases: D:\R6_Archive\stick_teamkills_2026-12-22 and server_teamkills_2026-12-22 (g10_sum.py,
+  g10_diff.py, merge_shots_g10.py).
 
 ## Overturned: things once written down as not possible
 

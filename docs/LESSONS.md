@@ -16,6 +16,12 @@ Format: `date - what went wrong - what fixed it - rule`.
 - Rule: never widen what a recording captures without asking; when a folder is new to the server, check the sync list;
   ask the player where good data is before mining blind. (PowerShell: `git commit -F -` with a here-string commits a
   partial pathspec - write the message to a file.)
+- Team kills going live: the stick copy failed on 3 locked DLLs because the stick's OBS was still open from the night
+  before (the analyzer starts it but leaves it running when it closes). Checked that nothing was recording, closed it,
+  re-ran. A full test run was started with the wrong `--deselect`, which could have woken Ollama; stopped it in time.
+  A merge marker (`<<<<<<< HEAD`) had sat in ROADMAP.md since the step 10 branch merged main. Rule: before a stick
+  copy, look for processes running from the stick; take the two Ollama deselects from memory, never type them from
+  recall; grep for conflict markers after every merge.
 
 ## 2026-12-21 - labels and pictures nobody had checked
 - "Hatch" had stood in the code since October for what are the bomb spots, and the hand-lined Chalet plan sat 6 m off
