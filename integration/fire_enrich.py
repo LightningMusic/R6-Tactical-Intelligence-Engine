@@ -26,7 +26,9 @@ log = logging.getLogger(__name__)
 # 3: shot direction -- toward an enemy or not (integration/shot_geometry.py).
 # 4: damage credited with the whole match's health entities named, the feed's killer for the last hit, and
 #    damage with no shot behind it kept apart as other_damage (integration/damage.py).
-ENRICH_VERSION = 4
+# 5: a team kill, and the killer's hits on that teammate in the 10 s before, credited as the killer's
+#    friendly_damage (never damage dealt) -- step 10, 22 of 23 right against stats.cc.
+ENRICH_VERSION = 5
 
 
 def recorder_of(raw: dict) -> Optional[str]:

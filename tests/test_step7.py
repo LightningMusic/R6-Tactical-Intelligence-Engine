@@ -74,6 +74,18 @@ def test_a_gun_is_compared_with_everyone_else_who_fired_it():
     assert gonne.others_hit_rate is None
 
 
+def test_team_kills_and_damage_to_teammates_are_counted_apart_from_kills_and_damage():
+    fire = json.loads(json.dumps(FIRE))
+    fire["players"]["me"]["friendly_damage"] = 120          # integration/damage.py: the team kill and the hits before it
+    r, p = _facts(kills=[(20, "me", "mate", False), (34, "me", "e1", False)], shots={1: fire})
+    assert (p["me"].team_kills, p["me"].feed_kills, p["me"].friendly_damage) == (1, 1, 120)
+    me = dict(summarize([r]).players)["me"]
+    assert (me.team_kills, me.friendly_damage, me.damage) == (1, 120, 160)    # never added to damage dealt
+    assert [m.what for m in moments(select([r], Filters()), "Team kills")] == ["me (Kaid) killed teammate mate (Mira)"]
+    r, p = _facts(kills=[(20, "me", "mate", False)])
+    assert p["me"].team_kills == 1 and summarize([r]).total.friendly_damage == 0    # no fire record: not read
+
+
 def test_a_round_without_a_fire_record_is_not_read():
     r, p = _facts()
     assert p["me"].fire is None and summarize([r]).total.fire_rounds == 0 and r.gun_rows == ()
@@ -250,6 +262,10 @@ def test_the_stats_tab_shows_shooting_guns_comms_and_moments():
     v = StatsView()
     v._on_loaded(("x",), [r])
     assert v.shooting_table.item(0, 0).text() in ("me", "mate")
+    shooting = {v.shooting_table.item(i, 0).text(): v.shooting_table.item(i, 6).text()
+                for i in range(v.shooting_table.rowCount())}
+    assert shooting == {"me": "0", "mate": "–"}                            # mate's round wasn't read
+    assert v.player_table.horizontalHeaderItem(12).text() == "Team kills"
     rows = {v.gun_table.item(i, 1).text(): v.gun_table.item(i, 6).text() for i in range(v.gun_table.rowCount())}
     assert rows["9mm C1"].startswith("20%")                                # everyone else: 10 of 50
     assert v.comms_table.rowCount() == 2 and "called out before it in 0 of 1" in v.comms_note.text()

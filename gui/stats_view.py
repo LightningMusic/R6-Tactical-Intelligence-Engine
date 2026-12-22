@@ -25,10 +25,11 @@ KINDS = [("All games", None), ("Scrims (custom lobbies)", "Scrim"), ("Solo (ever
 DATES = [("All time", None), ("Last 7 days", 7), ("Last 30 days", 30), ("Last 90 days", 90),
          ("Choose dates…", CHOOSE_DATES)]
 PLAYER_COLUMNS = ["Player", "Rounds", "Rounds won", "Rating", "Kills", "Deaths", "First kills", "First deaths",
-                  "Trades", "Deaths avenged", "Clutches won", "Headshots"]
+                  "Trades", "Deaths avenged", "Clutches won", "Headshots", "Team kills"]
 SITE_COLUMNS = ["Map", "Site", "Rounds", "Rounds won", "Won on attack", "Won on defense", "First kills", "First deaths"]
 BAN_COLUMNS = ["Banned by", "Operator", "Side", "Games", "Rounds won while banned"]
-SHOOTING_COLUMNS = ["Player", "Rounds read", "Shots a round", "Shots that hit", "Damage a shot", "Damage a round"]
+SHOOTING_COLUMNS = ["Player", "Rounds read", "Shots a round", "Shots that hit", "Damage a shot", "Damage a round",
+                    "Damage to teammates"]
 GUN_COLUMNS = ["Player", "Gun", "Rounds", "Shots", "Shots that hit", "Damage a shot", "Everyone else with it: hit"]
 COMMS_COLUMNS = ["Player", "Rounds with comms", "Lines a round", "Words a round", "Share of the talking",
                  "Enemy callouts"]
@@ -73,7 +74,8 @@ def per(v: Optional[float], digits: int = 1) -> Cell:
 
 def shooting_cells(name: str, t: Totals) -> list[Cell]:
     return [(name, 0), count(t.fire_rounds), per(t.shots_per_round), share(t.hit_rate, t.hits, t.damage_shots),
-            per(t.damage_per_shot, 2), per(t.damage_per_round, 0)]
+            per(t.damage_per_shot, 2), per(t.damage_per_round, 0),
+            count(t.friendly_damage) if t.fire_rounds else ("–", -1.0)]
 
 
 def gun_cells(g) -> list[Cell]:
@@ -104,7 +106,7 @@ def player_cells(name: str, t: Totals) -> list[Cell]:
     return [(name, 0), count(t.rounds), share(t.win_rate, t.won, t.decided), rating(t), count(t.kills), count(t.deaths),
             count(t.first_kills), count(t.first_deaths), count(t.trades),
             share(t.avenged_rate, t.avenged, t.timed_deaths), share(t.clutch_rate, t.clutches_won, t.clutches),
-            share(t.headshot_rate, t.headshots, t.feed_kills)]
+            share(t.headshot_rate, t.headshots, t.feed_kills), count(t.team_kills)]
 
 
 class _Item(QTableWidgetItem):
@@ -512,7 +514,10 @@ class StatsView(QWidget):
                 "replay doesn't say who fired the bullet that did it, so it is matched to whoever was shooting at that "
                 "player just before, which picks the wrong shooter about one time in ten. Compare a player with "
                 "everyone else on the same gun, not one gun with another: a slug hits harder and less often than an SMG "
-                "round, and shots at gadgets, walls and hatches count as shots too.")
+                "round, and shots at gadgets, walls and hatches count as shots too. Damage to teammates is counted where the "
+                "kill feed shows a teammate killing them: the kill and that teammate's hits on them in the 10 seconds "
+                "before. Friendly hits that don't end in a team kill aren't counted yet, and none of it is in the damage "
+                "dealt.")
 
     @staticmethod
     def _comms_note(t: Totals) -> str:

@@ -379,7 +379,6 @@ and rebuild the player report.
 **Done when:** both are credited, and the share of wrongly credited damage against the stats.cc matches stays at or
 under today's 7% a round. The stick, the server and the report use it.
 
-<<<<<<< HEAD
 Notes:
 - 2026-12-21 (started, branch `roadmap/step-10-friendly-fire`; details in `docs/RESEARCH_FINDINGS.md`): built and
   scored against stats.cc's labelled hits, but none of it is right often enough to show, so it is switched off and
@@ -395,6 +394,10 @@ Notes:
   teammate's hits in the 10 s before it are their friendly fire: right 22 of 23 against stats.cc; damage credited to
   nobody 6.2% → 4.4%. On in the branch's code, not live. Left: show friendly damage somewhere, non-fatal friendly
   fire, late hits.
+- 2026-12-22 (team kills live, Elijah's go): merged to main with the other friendly-fire rules still off. The Stats
+  tab shows it: "Team kills" in the Players table (from the kill feed) and "Damage to teammates" in the Shooting table
+  (from the fire record, never added to damage dealt), plus a "Team kills" list under Moments to watch each one.
+  Fire records are now enrich version 5. Left: non-fatal friendly fire that doesn't end in a team kill, late hits.
 
 ## [~] Step 11. Map data
 

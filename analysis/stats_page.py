@@ -55,6 +55,8 @@ class PlayerRound:
     comms: Optional[tuple] = None           # (lines, words, seconds talking, enemy callouts); None: no comms for the round
     moments: tuple = ()                     # ((kind, seconds into the round, what happened), ...)
     fired_as: Optional[str] = None          # the name the round's fire record files this player under
+    team_kills: int = 0                     # teammates the feed shows this player killing
+    friendly_damage: int = 0                # damage to their own side, from the fire record (integration/damage.py)
 
 
 @dataclass
@@ -78,7 +80,7 @@ class RoundFacts:
 
 # What the moments list offers, in its order. A player's moments and the team's ("an opening pick nobody called").
 MOMENT_KINDS = ["Kills", "Deaths", "Opening kills", "Opening deaths", "Trades", "Clutches", "Enemy callouts",
-                "Opening picks not called"]
+                "Opening picks not called", "Team kills"]
 
 
 @dataclass(frozen=True)
@@ -122,21 +124,21 @@ def _alone(rd: ReadableRound, team: bool) -> Optional[tuple[set[str], float]]:
     return None
 
 
-def _fire(record: Optional[dict], names: set[str]) -> tuple[Optional[tuple], tuple, Optional[str]]:
-    """One player's (shots, hits, damage, damage shots) and guns from a round's fire record (integration/fire_enrich.py).
-    Hits and damage are only known for the shots the damage was matched against ("damage_shots"), so every rate uses
-    that count. A round with a record that doesn't name the player was not measured for them, not a round without
-    shots."""
+def _fire(record: Optional[dict], names: set[str]) -> tuple[Optional[tuple], tuple, Optional[str], int]:
+    """One player's (shots, hits, damage, damage shots), guns, the name they are filed under and the damage they did to
+    their own side, from a round's fire record (integration/fire_enrich.py). Hits and damage are only known for the
+    shots the damage was matched against ("damage_shots"), so every rate uses that count. A round with a record that
+    doesn't name the player was not measured for them, not a round without shots."""
     players = {norm(k): v for k, v in ((record or {}).get("players") or {}).items()}
     filed = next((n for n in sorted(names) if n in players), None)
     if filed is None:
-        return None, (), None
+        return None, (), None, 0
     p = players[filed]
     guns = tuple((w.get("name") or "Unknown gun", int(w.get("shots") or 0), int(w.get("hits") or 0),
                   int(w.get("damage") or 0), int(w.get("damage_shots") or 0))
                  for w in p.get("weapons") or [] if w.get("shots"))
     return (int(p.get("shots") or 0), int(p.get("hits") or 0), int(p.get("damage") or 0),
-            int(p.get("damage_shots") or 0)), guns, filed
+            int(p.get("damage_shots") or 0)), guns, filed, int(p.get("friendly_damage") or 0)
 
 
 def _gun_rows(record: Optional[dict]) -> tuple:
@@ -263,8 +265,10 @@ def match_rounds(match: Any, roster: set[int], events: Optional[dict], positions
             alone = _alone(rd, team) if rd else None
             mine = [k for k in kills if norm(k.get("killer")) in names and norm(k.get("victim")) not in names
                     and played_on.get(norm(k.get("victim"))) != s.operator.side]        # a team kill is not a kill
+            team_kills = [k for k in kills if norm(k.get("killer")) in names and norm(k.get("victim")) not in names
+                          and played_on.get(norm(k.get("victim"))) == s.operator.side]
             died = any(norm(k.get("victim")) in names for k in kills)
-            fire, guns, fired_as = _fire(record, names)
+            fire, guns, fired_as, friendly = _fire(record, names)
             clutch = won if alone is not None and not names & alone[0] else None
             moments = [("Kills", k["t"], f"{who(k.get('killer'))} killed {who(k.get('victim'))}"
                         + (" · headshot" if k.get("headshot") else "")) for k in mine if k.get("t") is not None]
@@ -285,6 +289,8 @@ def match_rounds(match: Any, roster: set[int], events: Optional[dict], positions
             moments += [("Enemy callouts", float(ln["t"]), f"{s.player.name}: \"{str(ln.get('text') or '').strip()}\"")
                         for ln in lines or [] if ln.get("alert") and norm(ln.get("speaker")) in names
                         and ln.get("t") is not None]
+            moments += [("Team kills", k["t"], f"{who(k.get('killer'))} killed teammate {who(k.get('victim'))}")
+                        for k in team_kills if k.get("t") is not None]
             told[team].players.append(PlayerRound(
                 s.player_id, s.player.name, s.operator.name, s.kills, s.deaths,
                 feed_kills=len(mine), headshots=sum(bool(k.get("headshot")) for k in mine),
@@ -295,7 +301,8 @@ def match_rounds(match: Any, roster: set[int], events: Optional[dict], positions
                 avenged=any(norm(kills[i].get("victim")) in names for i in trades.avenged),
                 clutch=clutch,
                 points=points.get((r.round_number, s.player_id)),
-                fire=fire, guns=guns, comms=_talk(heard, names), moments=tuple(moments), fired_as=fired_as))
+                fire=fire, guns=guns, comms=_talk(heard, names), moments=tuple(moments), fired_as=fired_as,
+                team_kills=len(team_kills), friendly_damage=friendly))
         out += told.values()
     return out
 
@@ -394,7 +401,9 @@ class Totals:
     damage: int = 0
     hits: int = 0
     damage_shots: int = 0                   # the shots hits and damage were matched against
-    comms_rounds: int = 0                   # player rounds with comms
+    friendly_damage: int = 0                # damage to their own side, in the rounds with a fire record
+    team_kills: int = 0
+    comms_rounds: int = 0                  # player rounds with comms
     lines: int = 0
     words: int = 0
     talk_seconds: float = 0.0
@@ -421,6 +430,7 @@ class Totals:
         self.avenged += p.avenged
         self.clutches += p.clutch is not None
         self.clutches_won += p.clutch is True
+        self.team_kills += p.team_kills
         if p.points is not None:
             self.rated += 1
             self.points += p.points
@@ -430,6 +440,7 @@ class Totals:
             self.hits += p.fire[1]
             self.damage += p.fire[2]
             self.damage_shots += p.fire[3]
+            self.friendly_damage += p.friendly_damage
         if p.comms is not None:
             self.comms_rounds += 1
             self.lines += p.comms[0]
