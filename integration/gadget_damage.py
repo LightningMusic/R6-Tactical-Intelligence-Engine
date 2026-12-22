@@ -110,17 +110,36 @@ def gadget_uses(data: bytes, usernames: Iterable[str], clock: Callable[[int], in
     return sorted(out)
 
 
-def tracks(positions: Optional[dict], step: float = 1.0) -> dict[str, list[tuple[float, float, float, float]]]:
-    """{username: [(t, x, y, z)]} at about one sample a second: enough to say where a victim was when hit."""
-    out: dict[str, list[tuple[float, float, float, float]]] = {}
+def tracks(positions: Optional[dict], step: float = 1.0) -> dict[str, list[tuple]]:
+    """{username: [(t, x, y, z, yaw or None)]} at about one sample a second: enough to say where a player was when
+    hit, and which way a shooter faced (yaw in degrees, positions.yaw_deg's atan2(dy, dx) frame)."""
+    out: dict[str, list[tuple]] = {}
     for name, pl in ((positions or {}).get("players") or {}).items():
         last, keep = -1e9, []
         for p in pl.get("pts") or []:
             if p[0] - last >= step:
-                keep.append((round(p[0], 2), round(p[1], 2), round(p[2], 2), round(p[3], 2)))
+                yaw = p[4] if len(p) > 4 else None
+                keep.append((round(p[0], 2), round(p[1], 2), round(p[2], 2), round(p[3], 2),
+                             None if yaw is None else round(yaw, 1)))
                 last = p[0]
         out[name] = keep
     return out
+
+
+def facing(ev: dict, shooter: str, victim: str, t: float, within: float = 25.0) -> Optional[bool]:
+    """Was `shooter` facing `victim` at second t (within `within` degrees)? None when the replay can't say."""
+    tr = ev.get("tracks") or {}
+    a, b = tr.get(shooter) or [], tr.get(victim) or []
+    if not a or not b:
+        return None
+    k = bisect.bisect_left([p[0] for p in a], t)
+    near = [a[j] for j in (k - 1, k) if 0 <= j < len(a) and a[j][4] is not None and abs(a[j][0] - t) <= 1.5]
+    vp = _where(b, t)
+    if not near or vp is None:
+        return None
+    s = min(near, key=lambda p: abs(p[0] - t))
+    bearing = math.degrees(math.atan2(vp[1] - s[2], vp[0] - s[1]))
+    return abs((s[4] - bearing + 180) % 360 - 180) <= within
 
 
 def _where(track: list, t: float) -> Optional[tuple[float, float, float]]:
@@ -131,10 +150,11 @@ def _where(track: list, t: float) -> Optional[tuple[float, float, float]]:
     return (best[1], best[2], best[3]) if abs(best[0] - t) <= 2.5 else None
 
 
-def credit(victim: str, t: float, amount: int, ev: dict) -> Optional[tuple[str, str, str]]:
+def credit(victim: str, t: float, amount: int, ev: dict, side: str = "enemy") -> Optional[tuple[str, str, str]]:
     """(username, gadget, "trap" | "use") for a drop no shot explains, or None.
 
-    `ev` is a damage.round_evidence record holding "uses", "ops", "gadgets", "tracks" and "team"."""
+    `ev` is a damage.round_evidence record holding "uses", "ops", "gadgets", "tracks" and "team". `side`: "enemy"
+    (the other side's gadgets) or "own" (the victim's side, the victim included: friendly fire, roadmap step 10)."""
     ops = ev.get("ops") or {}
     team = ev.get("team") or {}
     cands: list[tuple[int, float, str, str, str]] = []
@@ -165,11 +185,13 @@ def credit(victim: str, t: float, amount: int, ev: dict) -> Optional[tuple[str, 
                 if gadget != "Shock Drone" and "Barbed Wire" in _CARRIES[op] and _fits("Barbed Wire", amount):
                     gadget = "Barbed Wire"         # a 5-point tick is wire (stats.cc: Smoke's gas ticks 15, his wire 5)
                 cands.append((2, t - tu, who, gadget, "use"))
-    # only the other side's gadgets here: a player's own or a teammate's is friendly fire (roadmap step 10)
-    enemies = [c for c in cands if c[2] != victim and team.get(c[2]) != team.get(victim)]
-    if not enemies:
+    if side == "own":
+        keep = [c for c in cands if c[2] == victim or (team.get(c[2]) is not None and team.get(c[2]) == team.get(victim))]
+    else:
+        keep = [c for c in cands if c[2] != victim and team.get(c[2]) != team.get(victim)]
+    if not keep:
         return None
-    pick = min(enemies)
+    pick = min(keep)
     return pick[2], pick[3], pick[4]
 
 

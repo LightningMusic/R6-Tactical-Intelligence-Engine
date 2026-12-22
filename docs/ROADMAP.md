@@ -370,7 +370,7 @@ Notes:
     changed. Old databases kept as `matches.db.bak-damage-20261221` beside each; copies in
     D:\R6_Archive\stick_damage_2026-12-21 and D:\R6_Archive\server_damage_2026-12-21.
 
-## [ ] Step 10. Friendly fire and late hits
+## [~] Step 10. Friendly fire and late hits
 
 Covers: damage from teammates (today it is never credited to anyone), and shots that land a few seconds before the
 health change shows up (today only shots within a second count). Then re-read the stick's and the server's databases,
@@ -378,6 +378,23 @@ and rebuild the player report.
 
 **Done when:** both are credited, and the share of wrongly credited damage against the stats.cc matches stays at or
 under today's 7% a round. The stick, the server and the report use it.
+
+<<<<<<< HEAD
+Notes:
+- 2026-12-21 (started, branch `roadmap/step-10-friendly-fire`; details in `docs/RESEARCH_FINDINGS.md`): built and
+  scored against stats.cc's labelled hits, but none of it is right often enough to show, so it is switched off and
+  the stored numbers stay step 9's. A teammate firing when a drop lands is the right one about half the time, even
+  when facing the victim (7 right, 7 wrong); an enemy shot up to 3 s early, 4 right and 5 wrong; the victim's own
+  side's gadgets, 6 right of 11. Kept for later: a per-drop trace of how each hit was credited, and a facing check
+  from the stored yaw. Next: more labelled matches (only 47 friendly-fire hits so far), aim at the moment of each
+  shot, and what stats.cc's hit zones and source points show about friendly hits.
+- 2026-12-22: rescored with Elijah's 8 Ranked games of 2026-12-21 added (18 matches, 2,713 labelled hits, 78
+  friendly-fire hits matched to a replay drop). Still about half: the teammate rule credits the right player 12 of 22
+  times, the own-side gadget rule 12 of 20, a shot up to 3 s early 4 of 7. Stays off.
+- 2026-12-22: team kills (Elijah's idea: that night had many). The feed names a teammate killer, so the kill and that
+  teammate's hits in the 10 s before it are their friendly fire: right 22 of 23 against stats.cc; damage credited to
+  nobody 6.2% → 4.4%. On in the branch's code, not live. Left: show friendly damage somewhere, non-fatal friendly
+  fire, late hits.
 
 ## [~] Step 11. Map data
 

@@ -471,6 +471,44 @@ with no shot behind it, 7.9% to nobody. First look at the 25 uncredited drops in
 
 ---
 
+**2026-12-21, roadmap step 10: friendly fire and late hits. Open** (branch `roadmap/step-10-friendly-fire`; script
+`g10_eval.py` in `D:\R6_Archive\reports\replay_re\step10_friendly_fire_2026-12-21`; `damage.attribute_evidence`
+now takes a `trace` list that says how each drop was credited).
+- Scored against stats.cc's labelled hits on the 10 matches with replays (47 friendly-fire hits, `is_friendly_fire`):
+  - A teammate firing when an otherwise unexplained drop lands: 16 right, 18 wrong (they're usually shooting an enemy
+    near the victim). Adding "and facing the victim within 25°" (`gadget_damage.facing`, from the stored yaw): 7 right,
+    7 wrong.
+  - An enemy shot up to 3 s before such a drop (the health write lagging): 5 bullet hits right but 14 other hits
+    taken wrongly; with the facing check 4 right, 5 wrong.
+  - A gadget of the victim's own side (their own included) at the drop: 6 right of 8, then 6 of 11.
+- None of these is right often enough to show, so all are **off** (`damage.LATE_WINDOW = 0`, `damage.FRIENDLY =
+  False`); the stored numbers are step 9's.
+- Untested next: aim at the moment of each shot rather than the nearest yaw sample (the positions' 4 Hz yaw is coarse,
+  and pitch isn't decoded); stats.cc's `hit_zone`, `source_x/y/z` for each friendly hit, to see what separates them; more
+  labelled matches (only 47 friendly-fire hits so far: Elijah playing with the overlay running adds more).
+- **2026-12-22, more labelled matches.** Elijah's 8 Ranked games of 2026-12-21 (overlay running): replays archived in
+  `D:\R6_Archive\replays\2026-12-21_ranked_night`, the overlay's file in `...\step10_friendly_fire_2026-12-21\statscc_2026-12-22`.
+  `g10_truth.py` (g9_truth on the step 10 code) lined up 1,096 more hits (44 friendly fire, 33 of them on a replay
+  drop); `g10_merge.py` joins them to the first 1,617 (`g10_truth_all.json`); `g10_eval3.py` scores with friendly fire
+  on (`g10_eval3.txt`). Over 18 matches:
+  - Teammate firing and facing the victim: 22 credits, the right player 12 (11 with the late rule on). Of the 10 wrong,
+    7 were an enemy's gadget the gadget rule missed and 2 an enemy's bullet.
+  - Own side's gadget at the drop: 20 credits, the right player 12 (6 friendly fire, 6 the victim's own gadget, which
+    stats.cc doesn't flag as friendly fire); 8 wrong.
+  - Enemy shot up to 3 s early: 7 credits, 4 right.
+  - Bullet hits: 1,740 right, 72 wrong player, 28 nobody (late off). The share stays where the first 10 matches had it,
+    so more matches don't change the verdict: **still off, still open.** Untested: aim at the moment of each shot, and
+    stats.cc's source point and hit zone per friendly hit (both in `g10_truth_all.json`'s rows).
+- **2026-12-22, team kills: solved.** Elijah pointed out the 12-21 games had many players killing teammates (stats.cc:
+  45 friendly hits in 6 of the 8, 18 of them kills; most in the Kanal game at 22:16 and the Fortress game at 23:07,
+  listed by `g10_tonight.py`). The kill feed names the killer, and until now a killing drop by a teammate went to
+  nobody. New rule (`damage.TEAM_KILLS`, on): that drop is the teammate killer's friendly fire, and so is any drop no
+  enemy explains in the 10 s before the death while that teammate was firing (`TEAM_KILL_LEAD`). Scored with
+  `g10_eval4.py` (`g10_eval4.txt`) over the 18 matches: 23 credits, the right player 22 (19 kills + 3 hits before them;
+  the one wrong was a bullet stats.cc gives an enemy). Bullet hits unchanged (1,740 right). Health lost credited to
+  nobody 6.2% → 4.4%. Friendly damage is stored per player (`friendly_damage`), never added to damage dealt. Nothing
+  shows it yet. Non-fatal friendly fire that isn't followed by a team kill stays open (the rules above).
+
 ## Overturned: things once written down as not possible
 
 Kept so the pattern is visible. Each was found after a note said otherwise.

@@ -79,6 +79,44 @@ def test_attribution_credits_gadget_damage_apart_from_gun_damage():
     assert out["damage_gadget"] == 20 and out["damage_attributed"] == 20
 
 
+def test_the_trace_says_how_each_drop_was_credited():
+    ev = _ev(gadgets=[{"t": 20.0, "x": 12.0, "y": 0.0, "z": 5.0, "who": "Thorn_P", "type": "Razorbloom Shell"}],
+             feed=[], bursts=[], clock_ticks=200,
+             health={0xF0000001: [(0, 100, 10), (100, 80, 500), (150, 70, 900)]})
+    trace = []
+    D.attribute_evidence(ev, {0xF0000001: "Ash_P"}, trace=trace)
+    assert [(x["t"], x["how"], x["who"]) for x in trace] == [(100, "gadget", None), (150, "none", None)]
+
+
+def test_a_team_kill_and_the_killers_hits_before_it_are_friendly_fire(monkeypatch):
+    # 2026-12-22: the feed names a teammate killer, so the kill is theirs; stats.cc agreed 22 times of 23
+    ev = _ev(feed=[(100, "Fuze_P", "Ash_P")], clock_ticks=200,
+             bursts=[(95.6, "Fuze_P", 3, 7, 390), (99.6, "Fuze_P", 2, 7, 495)],
+             health={0xF0000001: [(0, 100, 10), (96, 60, 400), (100, 0, 500)]})
+    trace = []
+    out = D.attribute_evidence(ev, {0xF0000001: "Ash_P"}, trace=trace)
+    assert [(x["t"], x["how"], x["who"]) for x in trace] == [(96, "team kill lead-up", "Fuze_P"), (100, "team kill", "Fuze_P")]
+    fuze = out["players"]["Fuze_P"]
+    assert fuze["friendly_damage"] == 100 and fuze["damage"] == 0     # never counted as damage to the enemy
+    assert out["damage_friendly"] == 100
+
+    monkeypatch.setattr(D, "TEAM_KILLS", False)
+    trace = []
+    D.attribute_evidence(ev, {0xF0000001: "Ash_P"}, trace=trace)
+    assert [x["how"] for x in trace] == ["none", "none"]
+
+
+def test_facing_reads_whether_a_shooter_faced_the_victim():
+    # Thorn_P at (30, 0) facing 180 degrees looks straight at Ash_P at (10, 0); facing 0 degrees looks away
+    ev = _ev()
+    ev["tracks"]["Thorn_P"] = [(t, 30.0, 0.0, 5.0, 180.0) for t in range(0, 230)]
+    assert GD.facing(ev, "Thorn_P", "Ash_P", 100) is True
+    ev["tracks"]["Thorn_P"] = [(t, 30.0, 0.0, 5.0, 0.0) for t in range(0, 230)]
+    assert GD.facing(ev, "Thorn_P", "Ash_P", 100) is False
+    ev["tracks"]["Thorn_P"] = [(t, 30.0, 0.0, 5.0, None) for t in range(0, 230)]
+    assert GD.facing(ev, "Thorn_P", "Ash_P", 100) is None
+
+
 def test_without_gadget_evidence_nothing_changes():
     ev = _ev(feed=[], bursts=[], clock_ticks=200, health={0xF0000001: [(0, 100, 10), (100, 80, 500)]})
     out = D.attribute_evidence(ev, {0xF0000001: "Ash_P"})
