@@ -398,6 +398,10 @@ pipes.
 - Left: gas pipes and other props (what was tried is in the findings; a replay where someone shoots a known pipe at a known
   time would settle it). Maps with few rounds (House, Tower, Favela, Plane, Yacht) need more matches for real rooms:
   rerun `scripts/draw_floor_plans.py`. The server's own `/replay` page still uses the lined-up pictures.
+- 2026-12-21 (live): reviewed and merged to main; the stick rebuilt (3,301 files, 80 drawn plans on it) and the server
+  redeployed (healthy, map frames and object types checked inside the container). Stick matches 13 and 18 renamed
+  Calypso Casino and 16 Coastline (fits and site names agree; backup `matches.db.bak-maprename-20261221`). The server
+  holds none of the three.
 
 Notes (steps 8 to 10):
 - 2026-12-18, first look at the 25 uncredited hits in the nine player-report rounds (scripts and data in

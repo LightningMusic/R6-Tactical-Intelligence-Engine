@@ -36,21 +36,41 @@ def _floors(repo, map_name: str) -> list:
     return floors
 
 
+def _drawn(map_name: str) -> list[dict]:
+    """The floor plans drawn from the replays (resources/floor_plans, roadmap step 11), as the app's copy of the page
+    gets them: {floor, z, transform, src} with the picture inside, since an <img> can't send the API key."""
+    try:
+        import base64
+        import mimetypes
+        from integration import floor_plans
+        out = []
+        for p in floor_plans.load(map_name, floor_plans.drawn_folder()).plans:
+            kind = mimetypes.guess_type(p.image.name)[0] or "image/png"
+            out.append({"floor": p.floor, "z": p.z, "transform": p.transform,
+                        "src": f"data:{kind};base64," + base64.b64encode(p.image.read_bytes()).decode("ascii")})
+        return out
+    except Exception:
+        return []
+
+
 def _plans(map_name: str, floors: list) -> list[dict]:
-    """The map's lined-up floor plans: {floor, z, transform}. z is that floor's height, so the page can match a plan
-    to a floor even when it names floors differently."""
+    """The map's floor plans: {floor, z, transform[, src]}. z is that floor's height, so the page can match a plan to a
+    floor even when it names floors differently. Drawn plans come first; a plan lined up on /rooms is kept only for a
+    floor with no drawn one (the same rule as the app: lined-up pictures were found about 6 m off)."""
+    out = _drawn(map_name)
     try:
         from server.services import rooms
-        out = []
         for name in rooms.backdrop_floors(map_name):
             bd = rooms.get_backdrop(map_name, name) or {}
             if not bd.get("transform"):
                 continue
             z = next((fz for fz, fn in floors if fn == name), None)
+            if z is not None and any(d["z"] is not None and abs(d["z"] - z) <= 1.5 for d in out):
+                continue
             out.append({"floor": name, "z": z, "transform": bd["transform"]})
-        return out
     except Exception:
-        return []
+        pass
+    return out
 
 
 def replay_round(match_id: int, round_number: Optional[int] = None) -> dict:

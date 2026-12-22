@@ -271,7 +271,17 @@ def test_the_servers_replay_names_the_floors_and_lists_the_plans(real, monkeypat
     monkeypatch.setattr(rooms, "get_backdrop", lambda m, f: {"transform": {"scale": 0.1}} if f == "2F" else None)
     replay._FLOORS.clear()
     mid = next(m for (m, _n) in H.load_map(real.repo, "Chalet").positions)
+    drawn = replay._drawn("Chalet")                          # shipped in resources/floor_plans (step 11)
+    monkeypatch.setattr(replay, "_drawn", lambda m: [])
     d = replay.replay_round(mid)
     assert [n for _z, n in d["floors"]] == ["B", "1F", "2F"]
     assert d["plans"] == [{"floor": "2F", "z": 4.5, "transform": {"scale": 0.1}}]
     assert d["rounds"] and d["match"]["map"] == "Chalet"
+
+    # with the drawn plans: they come first, with the picture inside, and the lined-up 2F gives way to a drawn one
+    assert drawn and all(p["src"].startswith("data:image/") and p["transform"] for p in drawn)
+    monkeypatch.setattr(replay, "_drawn", lambda m: drawn)
+    plans = replay.replay_round(mid)["plans"]
+    assert plans[:len(drawn)] == drawn
+    has_2f = any(p["z"] is not None and abs(p["z"] - 4.5) <= 1.5 for p in drawn)
+    assert (len(plans) == len(drawn)) == has_2f

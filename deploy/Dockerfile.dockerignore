@@ -6,6 +6,7 @@
 !database/
 !integration/*.py
 !models/
+!resources/floor_plans/
 !server_main.py
 !r6-dissect/
 !deploy/requirements-container.txt

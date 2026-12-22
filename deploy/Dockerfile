@@ -56,6 +56,7 @@ COPY analysis/ analysis/
 COPY database/ database/
 COPY integration/*.py integration/
 COPY models/ models/
+COPY resources/floor_plans/ resources/floor_plans/
 COPY server_main.py .
 COPY --from=dissect /out/r6-dissect integration/bin/r6-dissect
 
