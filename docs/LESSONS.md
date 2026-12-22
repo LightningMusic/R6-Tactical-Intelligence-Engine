@@ -6,6 +6,17 @@ fixed it. Merge repeats instead of adding them again, and keep the whole file sh
 
 Format: `date - what went wrong - what fixed it - rule`.
 
+## 2026-12-22 - recorded more than asked, deployed less than built
+- A desktop capture was added under the game to fill the black minutes before OBS hooks Siege; Elijah didn't want the
+  screen recorded at all, and those minutes don't matter. Removed from the code and the stick's OBS.
+- The server deploy failed twice: `r6ctl.ps1` syncs a fixed list of folders, so a new folder needs that list AND the
+  Dockerfile's dockerignore (2075642).
+- Weeks of friendly-fire rules scored about half right; Elijah's remark that one night had lots of team kills gave a rule
+  right 22 of 23 (the feed names the killer).
+- Rule: never widen what a recording captures without asking; when a folder is new to the server, check the sync list;
+  ask the player where good data is before mining blind. (PowerShell: `git commit -F -` with a here-string commits a
+  partial pathspec - write the message to a file.)
+
 ## 2026-12-21 - labels and pictures nobody had checked
 - "Hatch" had stood in the code since October for what are the bomb spots, and the hand-lined Chalet plan sat 6 m off
   under every heatmap drawn on it. Both came out by comparing with something the game itself says (room names, plants).
