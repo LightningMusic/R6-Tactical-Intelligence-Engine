@@ -391,6 +391,10 @@ Notes:
 - 2026-12-22: rescored with Elijah's 8 Ranked games of 2026-12-21 added (18 matches, 2,713 labelled hits, 78
   friendly-fire hits matched to a replay drop). Still about half: the teammate rule credits the right player 12 of 22
   times, the own-side gadget rule 12 of 20, a shot up to 3 s early 4 of 7. Stays off.
+- 2026-12-22: team kills (Elijah's idea: that night had many). The feed names a teammate killer, so the kill and that
+  teammate's hits in the 10 s before it are their friendly fire: right 22 of 23 against stats.cc; damage credited to
+  nobody 6.2% → 4.4%. On in the branch's code, not live. Left: show friendly damage somewhere, non-fatal friendly
+  fire, late hits.
 
 ## [~] Step 11. Map data
 

@@ -499,6 +499,15 @@ now takes a `trace` list that says how each drop was credited).
   - Bullet hits: 1,740 right, 72 wrong player, 28 nobody (late off). The share stays where the first 10 matches had it,
     so more matches don't change the verdict: **still off, still open.** Untested: aim at the moment of each shot, and
     stats.cc's source point and hit zone per friendly hit (both in `g10_truth_all.json`'s rows).
+- **2026-12-22, team kills: solved.** Elijah pointed out the 12-21 games had many players killing teammates (stats.cc:
+  45 friendly hits in 6 of the 8, 18 of them kills; most in the Kanal game at 22:16 and the Fortress game at 23:07,
+  listed by `g10_tonight.py`). The kill feed names the killer, and until now a killing drop by a teammate went to
+  nobody. New rule (`damage.TEAM_KILLS`, on): that drop is the teammate killer's friendly fire, and so is any drop no
+  enemy explains in the 10 s before the death while that teammate was firing (`TEAM_KILL_LEAD`). Scored with
+  `g10_eval4.py` (`g10_eval4.txt`) over the 18 matches: 23 credits, the right player 22 (19 kills + 3 hits before them;
+  the one wrong was a bullet stats.cc gives an enemy). Bullet hits unchanged (1,740 right). Health lost credited to
+  nobody 6.2% → 4.4%. Friendly damage is stored per player (`friendly_damage`), never added to damage dealt. Nothing
+  shows it yet. Non-fatal friendly fire that isn't followed by a team kill stays open (the rules above).
 
 ## Overturned: things once written down as not possible
 

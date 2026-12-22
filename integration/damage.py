@@ -62,6 +62,10 @@ KILLER_WINDOW = 3.0        # the feed names the killer: how far back to look for
 # the victim and firing, or the victim's own side's gadget: about half right. See docs/RESEARCH_FINDINGS.md.
 LATE_WINDOW = 0.0          # seconds an enemy shot may sit before an otherwise unexplained drop (0 = off)
 FRIENDLY = False           # credit friendly fire (teammates' shots and own-side gadgets) as friendly_damage
+# Team kills (2026-12-22): the kill feed names a teammate killer, so a killing drop is theirs for certain, and so are
+# the drops no enemy explains in the TEAM_KILL_LEAD seconds before, while that teammate was firing.
+TEAM_KILLS = True
+TEAM_KILL_LEAD = 10.0
 WINDOW_AFTER = 1.0         # the health write lags the kill feed by about a second
 KILL_MATCH_TOLERANCE = 2   # seconds, matching a health zero to a kill-feed entry
 
@@ -226,12 +230,21 @@ def attribute_evidence(ev: dict, slots: Optional[dict[int, str]] = None, trace: 
     def _enemy(who: str, victim: Optional[str]) -> bool:
         return who != victim and (team.get(victim) is None or team.get(who) != team.get(victim))
 
-    def _uncredited(victim, t, drop, place, lo, hi):
-        """(how, by) for a drop no enemy shot in the window explains, in order: an enemy's gadget; an enemy shot a
-        little earlier (the health write can lag it, step 10); a teammate's shot; a gadget of the victim's own side
-        (theirs included). ("none", None) when nothing does."""
+    def _mate(who, victim) -> bool:
+        return bool(who) and who != victim and team.get(who) is not None and team.get(who) == team.get(victim)
+
+    def _uncredited(victim, t, drop, place, lo, hi, fatal=False, died=None, killer=None):
+        """(how, by) for a drop no enemy shot in the window explains, in order: a team kill the feed names, and the
+        killer's hits leading up to it; an enemy's gadget; an enemy shot a little earlier (the health write can lag
+        it, step 10); a teammate's shot; a gadget of the victim's own side (theirs included). ("none", None) when
+        nothing does."""
         if not victim:
             return "none", None
+        if TEAM_KILLS and _mate(killer, victim):
+            if fatal:
+                return "team kill", killer
+            if died is not None and 0 <= died - t <= TEAM_KILL_LEAD and any(w == killer for _tt, w, *_r in full[lo:hi]):
+                return "team kill lead-up", killer
         if _gadget_credit(victim, t, drop, ev) is not None:
             return "gadget", None
         # a shot only counts here when its shooter faced the victim (step 10: without that, these credits were wrong
@@ -280,7 +293,7 @@ def attribute_evidence(ev: dict, slots: Optional[dict[int, str]] = None, trace: 
             else:
                 who = voted
             if who is None:
-                how, by = _uncredited(victim, t, drop, place, lo, hi)
+                how, by = _uncredited(victim, t, drop, place, lo, hi, fatal, died, killer)
                 if trace is not None:
                     trace.append({"victim": victim, "t": t, "drop": drop, "left": left, "who": by, "how": how})
                 if how == "gadget":
@@ -298,7 +311,7 @@ def attribute_evidence(ev: dict, slots: Optional[dict[int, str]] = None, trace: 
                     w["hits"] += 1
                     attributed += drop
                     late_total += drop
-                elif how in ("friendly", "friendly gadget"):
+                elif how in ("friendly", "friendly gadget", "team kill", "team kill lead-up"):
                     per.setdefault(by, _blank())["friendly_damage"] += drop
                     friendly_total += drop
                 continue
