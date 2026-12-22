@@ -167,7 +167,13 @@ walked, darker where under 3% of the rounds went; walls = where nobody walked; p
   drawing, since many of those rounds were also used to draw the floor.
 - Against matches that weren't used to draw them (14 stored without a world id): 11 fit the map they are stored as best.
   The other three look mislabelled, not misdrawn: match 16 is stored as Villa and is 94% on Coastline (next best 2%);
-  matches 13 and 18 are stored as Unknown and are 78% and 83% on Calypso Casino. The stored names were left as they are.
+  matches 13 and 18 are stored as Unknown and are 78% and 83% on Calypso Casino.
+  **Renamed on the stick 2026-12-21** (Elijah: "Rename all three"), after a second check that doesn't use the plans: the
+  stored bomb sites. 13 and 18 have exactly Calypso Casino's three (2F Cigar Room/Pool, B CCTV/Vault Checkpoint, 1F
+  Bar/Betting); 16 has two of Coastline's (Hookah Lounge/Billiards Room, Penthouse/Theater), which no other Villa match
+  has. Only `matches.map` changed (3 rows; `map_game_id` stays empty, since Coastline has two versions). Backup
+  `G:\R6Analyzer\data\matches.db.bak-maprename-20261221`; before/after in `D:\R6_Archive\stick_maprename_2026-12-21`.
+  The server holds none of the three (its matches start 2026-09-21).
 - **The pictures lined up by hand on `/rooms` are off:** Chalet 1F by about 6 m (the game's "1F Bar Stock" falls outside
   the building). Border 2F looks too wide by eye. Coastline, Kanal, Chalet B and 2F, and Border 1F weren't checked.
 - **Weak spots:** maps with few rounds (House and Tower 4, Favela 7, Plane and Yacht 8) show walked paths more than
