@@ -87,7 +87,8 @@ function Ensure-Docker {
 function Cmd-Sync {
     Ensure-Env
     Say 'Copying the project into the sealed WSL environment...'
-    $items = 'server', 'app', 'analysis', 'database', 'models', 'integration', 'server_main.py', 'r6-dissect', 'deploy'
+    $items = 'server', 'app', 'analysis', 'database', 'models', 'integration', 'server_main.py', 'r6-dissect', 'deploy',
+              'resources/floor_plans'      # the drawn floor plans the /replay page shows (step 11)
     $excludes = '__pycache__', '*.pyc', '*.db', '*.bak*', '*.exe', '*.log', '.git', 'server_credentials.py',
                 'credentials.py', 'r6-dissect/dissect/test', 'integration/bin'
     $archive = @('-cf', '-')
