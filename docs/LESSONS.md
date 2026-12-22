@@ -13,6 +13,10 @@ Format: `date - what went wrong - what fixed it - rule`.
   discord; `.venv` has those but not pytest. Put `.venv\Lib\site-packages` at the end of the path and give each
   parallel part its own `--basetemp`.
 - Rule: check a provisional label or a hand-made alignment against an independent source before building on it.
+  (Done again for the three mislabelled matches: the stored bomb-site names agreed with the plan fit before renaming.)
+- `PYTHONPATH=.venv\...` puts `.venv` FIRST and pytest dies on a plugin import. Use a tiny runner that does
+  `sys.path.append(<.venv site-packages>)` and `sys.path.insert(0, <repo>)`, then `pytest.main()`. Without it the Qt
+  tests are skipped, not failed, so "13 known failures" alone doesn't mean they ran.
 
 ## 2026-12-20 - two measurements were wrong before they were right
 - stats.cc's timestamps were read as milliseconds; they are whole seconds, so only 120 of 1,418 hits lined up until
