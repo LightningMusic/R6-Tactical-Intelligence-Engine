@@ -157,16 +157,26 @@ def wall_spot(pts: list, t: float) -> Optional[tuple[float, float, float]]:
     return (round(p[1] + REACH_M * math.cos(a), 2), round(p[2] + REACH_M * math.sin(a), 2), round(p[3], 2))
 
 
-# Other fixed level-object types seen in the introduction stream, beside breakable SURFACEs. Counts across
-# Border/Villa/Chalet/Nighthaven: CAM varies 8-11 (more on camera-dense maps) and is mounted high -> security
-# cameras; HATCH is exactly 8 on every map, at floor level in doorways -> a fixed floor feature (hatches or the
-# main barricadable doors; kind is provisional until confirmed on the map).
-FEATURE_TYPES = {0x725A7F58: "cam", 0x2959F6D0: "hatch"}
+# The other two fixed level-object types in the introduction stream, beside breakable SURFACEs, on all 30 map versions
+# checked (docs/RESEARCH_FINDINGS.md, "Map state and map data"):
+#   cam   the security cameras, plus one more object per map that isn't one: MAP_MARKERS
+#   bomb  the bomb spots, two to a site and so 8 a map (6 on the old Plane). Not hatches: the defuser goes down next to
+#         them, and rounds of a mode without bombs don't have them
+FEATURE_TYPES = {0x725A7F58: "cam", 0x2959F6D0: "bomb"}
+# The one object per map version that has a camera's type but not the effect every real camera starts, and sits at round
+# coordinates without a rotation. On House, Skyscraper, Tower and the older versions the effects couldn't be read, so
+# there it is picked by its place alone.
+MAP_MARKERS = frozenset({
+    0x60572F71C2, 0x5EFDED56BF, 0x62033D9A44, 0x5EE463488D, 0x5ECEA254C5, 0x6599FE6650, 0x615A40A43A, 0x5CE0464834,
+    0x605B9032A4, 0x614C3A52F7, 0x66DEB00C4E, 0x66DED5DD27, 0x69B44DA3A8, 0x69C89345DA, 0x6B16832C4E, 0x6159D6C12D,
+    0x65370FC852, 0x644D051A37, 0x5F4DB9960B, 0x5F06490340, 0x9EA2DF6E1, 0x37625C561E, 0x4F1EDCEE, 0x35F290328F,
+    0x546CF2EC97, 0x4F1EDCCE, 0x4053837549, 0x62AA806693, 0x107A112561, 0x18E07B4AE7,
+})
 
 
 def map_features(data: bytes) -> list[tuple[str, float, float, float, Optional[float]]]:
-    """Fixed non-wall map objects: (kind, x, y, z, yaw) per object, deduped by level id. Same packet as
-    map_objects (position at +16, rotation at +28, type at +57); kinds are provisional (see FEATURE_TYPES)."""
+    """The security cameras and bomb spots: (kind, x, y, z, yaw) per object, deduped by level id. Same packet as
+    map_objects (position at +16, rotation at +28, type at +57)."""
     from integration.positions import yaw_deg
     seen: set = set()
     out: list[tuple[str, float, float, float, Optional[float]]] = []
@@ -177,7 +187,7 @@ def map_features(data: bytes) -> list[tuple[str, float, float, float, Optional[f
             if t in FEATURE_TYPES:
                 x, y, z = struct.unpack_from("<3f", data, i + 16)
                 oid = struct.unpack_from("<Q", data, i + 4)[0]
-                if oid not in seen and all(math.isfinite(v) and abs(v) < 2000 for v in (x, y, z)):
+                if oid not in seen and oid not in MAP_MARKERS and all(math.isfinite(v) and abs(v) < 2000 for v in (x, y, z)):
                     seen.add(oid)
                     q = struct.unpack_from("<4f", data, i + 28)
                     yaw = yaw_deg(q) if all(math.isfinite(c) for c in q) and 0.9 < sum(c * c for c in q) < 1.1 else None

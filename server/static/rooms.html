@@ -53,7 +53,7 @@ li a { color: var(--warn); text-decoration: none; cursor: pointer; }
   <span style="flex:1"></span>
   <label class="small"><input type="checkbox" id="showHeat" checked> heatmap</label>
   <label class="small"><input type="checkbox" id="showWalls" checked> walls</label>
-  <label class="small"><input type="checkbox" id="showObjects"> cams/hatches</label>
+  <label class="small"><input type="checkbox" id="showObjects"> cams/bomb spots</label>
   <label class="small"><input type="checkbox" id="showSug" checked> sites</label>
   <button id="saveBtn" disabled>Save labels</button>
   <span id="saveMsg" class="small"></span>
@@ -238,8 +238,8 @@ li a { color: var(--warn); text-decoration: none; cursor: pointer; }
       }
     }
     if ($("showObjects").checked) {
-      // Fixed map objects decoded from the replay: cameras (mounted) and a fixed floor feature (hatch/door).
-      // Kinds are provisional. Camera draws as a ring + a stub along its facing; hatch as a small diamond.
+      // Fixed map objects decoded from the replay: security cameras and bomb spots.
+      // Camera draws as a ring + a stub along its facing; bomb spot as a small diamond.
       for (const f of features) { if (hidden.has(f.floor)) continue; const [cx, cy] = toScreen(f.x, f.y);
         if (cx < -10 || cy < -10 || cx > cv.width + 10 || cy > cv.height + 10) continue;
         if (f.kind === "cam") {

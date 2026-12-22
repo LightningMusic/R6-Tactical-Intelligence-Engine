@@ -94,31 +94,116 @@ clock as shown), `DefuserPlantComplete`, `DefuserDisableComplete`; team win cond
 
 Places: `analysis/places.py` learns floors and bomb-site areas from where players stood. Room names exist only where
 someone labelled them on `/rooms` (Border, Chalet, Coastline, Kanal). The game itself shows a room name on screen
-("B Servers", "EXT Forklift Alley"); finding that label in the replay is **open, untested**.
+("B Servers", "EXT Forklift Alley"); the stats.cc overlay's file has those names with coordinates (see "Map state and map
+data"). Finding the label in the replay is **open, untested**.
 
 ## Map state and map data
 
-**Partial** (cameras and hatches: 2026-10-21, 524eb7d). **Map data is an open research question, roadmap step 11** (Elijah, 2026-12-18: the replay viewer rebuilds the map as it was,
-and things like gas pipes and default cameras seemed identifiable, so the replay should hold map state).
+**Partial.** Solved: the three fixed object types, checked on 30 map versions (22 maps, 1,320 rounds), and floor plans
+drawn from them (2026-12-21, roadmap step 11). Open: gas pipes and other props, solid walls as objects. (Elijah,
+2026-12-18: the replay viewer rebuilds the map as it was, so the replay should hold map state.)
 
-What has been found (2026-10-19 to 10-21, `integration/walls.py`):
-- An **object-introduction stream** (`62 73 85 FE` packets) introduces fixed level objects: a stable 8-byte level id,
-  position (+16), a rotation quaternion (+28), a type (+57).
-  - Breakable surfaces (soft walls, floors, hatches): Border 2F alone has 590, and drawn from the replay they make a
-    readable floor plan. `walls.map_objects`.
-  - Type `0x725A7F58`: count grows with the map (Border 8, Villa 9, Chalet 8, Nighthaven 11), mounted high (z up to
-    7.8 m): read as **security cameras**. Label provisional.
-  - Type `0x2959F6D0`: **exactly 8 on every map checked**, floor level, in doorways, with a facing: labelled "hatch",
-    **unconfirmed**.
+**The fixed objects** (`integration/walls.py`). An **object-introduction stream** (`62 73 85 FE` packets) introduces
+them: a stable 8-byte level id, position (+16), a rotation quaternion (+28), a type (+57). Three types came out, on
+every map version. `61 73 85 FE` packets have the same layout and introduce the round's own objects (drones, gadgets).
+
+| Map | World id | Matches / rounds | Cameras | Map marker | Bomb spots | Breakable surfaces seen |
+|---|---|---|---|---|---|---|
+| Bank | 413779563590 | 13 / 75 | 7 | 60572F71C2 | 8 | 2,452 |
+| Border | 407987100456 | 26 / 158 | 7 | 5EFDED56BF | 8 | 1,868 |
+| Calypso Casino | 419965653950 | 4 / 21 | 9 | 62033D9A44 | 8 | 432 (partial) |
+| Chalet | 407558616688 | 35 / 221 | 7 | 5EE463488D | 8 | 1,815 |
+| Clubhouse | 407193663917 | 18 / 102 | 7 | 5ECEA254C5 | 8 | 1,956 |
+| Coastline | 42090092951 | 2 / 13 | 7 | 9EA2DF6E1 | 8 | 2,582 |
+| Coastline | 436375283234 | 13 / 62 | 7 | 6599FE6650 | 8 | 935 |
+| Consulate | 418126004176 | 14 / 99 | 10 | 615A40A43A | 8 | 2,249 |
+| Favela | 453996545976 | 2 / 7 | 7 | 69B44DA3A8 | 8 (7 places) | 290 (partial) |
+| Fortress | 398899676157 | 8 / 48 | 10 | 5CE0464834 | 8 | 1,707 |
+| House | 237873412352 | 1 / 4 | 7 | 37625C561E | 8 (7 places) | 2,083 |
+| Kafe Dostoyevsky | 413845419788 | 8 / 46 | 6 | 605B9032A4 | 8 (7 places) | 2,135 |
+| Kanal | 1460220617 | 3 / 12 | 7 | 4F1EDCEE | 8 | 1,538 |
+| Kanal | 441408792952 | 3 / 16 | 7 | 66DEB00C4E | 8 | 392 (partial) |
+| Lair | 417890697769 | 13 / 68 | 10 | 614C3A52F7 | 8 | 1,474 |
+| Nighthaven Labs | 418119057546 | 17 / 108 | 10 | 6159D6C12D | 8 | 1,293 |
+| Oregon | 231702797556 | 2 / 10 | 8 | 35F290328F | 8 (7 places) | 2,061 |
+| Oregon | 434715462383 | 5 / 34 | 8 | 65370FC852 | 8 (7 places) | 691 |
+| Outback | 362605108559 | 4 / 21 | 7 | 546CF2EC97 | 8 | 1,463 |
+| Outback | 441825219764 | 2 / 10 | 7 | 66DED5DD27 | 8 | 327 (partial) |
+| Plane | 2609218856 | 1 / 5 | 5 | 4F1EDCCE | 6 | 1,034 |
+| Plane | 459939189294 | 1 / 4 | 5 | 6B16832C4E | 0 | 109 (partial) |
+| Skyscraper | 276279025182 | 1 / 5 | 7 | 4053837549 | 8 | 1,827 |
+| Skyscraper | 423767322185 | 3 / 21 | 7 | 62AA806693 | 8 | 1,779 |
+| Theme Park | 430788891316 | 5 / 28 | 7 | 644D051A37 | 8 | 1,287 |
+| Tower | 53627213396 | 1 / 4 | 7 | 107A112561 | 8 | 2,688 |
+| Villa | 88107330328 | 2 / 14 | 8 | 18E07B4AE7 | 8 | 2,552 |
+| Villa | 409325881472 | 16 / 96 | 8 | 5F4DB9960B | 8 | 1,053 |
+| Yacht | 408127340483 | 1 / 5 | 8 | 5F06490340 | 1 | 216 (partial) |
+| Yacht | 454336658645 | 1 / 3 | 8 | 69C89345DA | 8 | 158 (partial) |
+
+How each was checked:
+- **Same every match:** ids and positions agree within 5 cm across all matches of a version, except four Villa bomb
+  spots in one match of 2026-04-22 and one Oregon spot that moved 13 cm.
+- **`0x725A7F58`, security cameras: confirmed.** The effect `6734E411DC` starts only on objects of this type, and on
+  every one but one per map, in the 20 versions where effects could be read. That one is a **map marker**, not a camera: round coordinates,
+  no rotation (except Kafe and Nighthaven). Real cameras = the count minus one. On House, Skyscraper, Tower and the
+  older versions effects weren't readable, so the marker there is picked by its place alone.
+- **`0x2959F6D0`, bomb spots: confirmed. Not hatches or doorways.** Two to a site, so 8 a map (6 on the old Plane, which has
+  three sites). All 1,304 complete bomb-mode rounds have the full set. A quick-match mode without bombs
+  (400321939999) had none in 8 rounds and one unexplained object in one Yacht round. 123 of 126 plants have a spot on
+  the planter's floor, median 5.6 m away. Where the game names the room, 27 of 34 spots are in a room their site is
+  named after. On Favela, House, Kafe and Oregon two sites share one place, so 8 spots make 7 places.
+- **`0x351CA56E`, breakable surfaces:** soft walls, barricades, furniture, some tilted. Replays before Y11 introduce all
+  of them (1,034 to 2,688 a map); Y11 rounds only about 11 to 190 each, so "partial" lists fill in as rounds are added.
+
+**Versions of a map** (`integration/map_frames.py`). A re-released map gets a new world id and new object ids. Coastline,
+Kanal, Outback, Oregon, Skyscraper, Plane and Yacht kept their coordinates. **Villa moved: old + (0, 300, 10) m = new**
+(8 of 9 camera-type objects and 958 of 1,053 surfaces land on each other). The app used to mix both; stored old-Villa rounds are now
+moved when read.
+
+**Floor plans** (`scripts/draw_floor_plans.py`, `resources/floor_plans`, 80 floors on 22 maps). Floor = where players
+walked, darker where under 3% of the rounds went; walls = where nobody walked; plus the three object types. Checked:
+- Against the game's own room names (below): of 2,998 named places on 7 maps, 95 to 100% a map lie on the plan's
+  floor, against 48 to 76% when moved 6 m. This tests that floors and names line up; it isn't independent of the
+  drawing, since many of those rounds were also used to draw the floor.
+- Against matches that weren't used to draw them (14 stored without a world id): 11 fit the map they are stored as best.
+  The other three look mislabelled, not misdrawn: match 16 is stored as Villa and is 94% on Coastline (next best 2%);
+  matches 13 and 18 are stored as Unknown and are 78% and 83% on Calypso Casino.
+  **Renamed on the stick 2026-12-21** (Elijah: "Rename all three"), after a second check that doesn't use the plans: the
+  stored bomb sites. 13 and 18 have exactly Calypso Casino's three (2F Cigar Room/Pool, B CCTV/Vault Checkpoint, 1F
+  Bar/Betting); 16 has two of Coastline's (Hookah Lounge/Billiards Room, Penthouse/Theater), which no other Villa match
+  has. Only `matches.map` changed (3 rows; `map_game_id` stays empty, since Coastline has two versions). Backup
+  `G:\R6Analyzer\data\matches.db.bak-maprename-20261221`; before/after in `D:\R6_Archive\stick_maprename_2026-12-21`.
+  The server holds none of the three (its matches start 2026-09-21).
+- **The pictures lined up by hand on `/rooms` are off:** Chalet 1F by about 6 m (the game's "1F Bar Stock" falls outside
+  the building). Border 2F looks too wide by eye. Coastline, Kanal, Chalet B and 2F, and Border 1F weren't checked.
+- **Weak spots:** maps with few rounds (House and Tower 4, Favela 7, Plane and Yacht 8) show walked paths more than
+  rooms. A solid wall and a place nobody goes look the same. Floor names with a "?" are guesses.
+
+**Room names: Partial.** The stats.cc overlay's saved file has the game's room name and coordinates at both ends of 1,687
+hits, in the replay's own frame; 62 of 67 of its rounds were matched to replays by start time. That names rooms on Villa, Lair,
+Chalet, Consulate, Calypso, Plane and Nighthaven. Reading them from the replay itself is **untested**.
+
+**Gas pipes and other props: Open.**
+- **Tried:** looked for `61` objects that recur at one spot across matches; for objects that effects start on but nothing
+  introduces; and at impact records, which name the object that was hit.
+- **Showed:** no `61` object recurs except weapons at spawns. Some fixed ids that are never introduced start map-specific
+  effects (Bank 9, Consulate 4, Kafe 18, and others), all at one instant a round and unrelated to players: ambient effects,
+  position not found. Impact records do name solid geometry: 90 objects are hit at one spot across matches, 356 within 3 m,
+  341 wander (long walls), 3,968 were seen in one match only.
+- **Untested:** the surface codes `XX5F7F4D` in impact records as material names; building solid walls from
+  impacts; what changes when a pipe is shot (needs one replay where someone shoots a known pipe at a known time); the
+  item ids of the overlay's fire hits.
+
+Scripts and outputs: `D:\R6_Archive\reports\replay_re\step11_map_data_2026-12-21` (`m11_fixed.json` is the whole
+object list with ids and positions).
+
+Also known (2026-10-19 to 10-21):
 - Destruction updates carry a global resource id per weapon or gadget (Thermite `0x094688197C`, Ace `0x38FD1CF6EE` /
   `0x4186FA2EF1`, ...), so what broke a surface is recorded.
 - Reinforcement pool `0xF820DE67` on the defending team (10 down to 0); each reinforced wall decoded.
 
-What hasn't been tried yet (open):
-- A full catalogue of every object type in the introduction stream: counts per map, heights, whether each type is
-  constant across matches of the same map. Gas pipes (e.g. on maps with breakable gas lines), default cameras and other
-  interactive map props should show up as their own types if they are there.
-- Whether non-breakable geometry is referenced at all (asset ids, prop ids, strings) beside the map id `worldid`.
+Still open:
+- Whether non-breakable geometry is referenced beside the impact records above (asset ids, prop ids, strings).
   An earlier note said the static map mesh lives in the game's installed assets and not in the replay. That was
   reasoning, not a test. It would also explain why old replays stop opening after big updates, but it is unproven.
 - Comparing two replays of the same map byte-for-byte in the introduction stream, and scanning for the in-game room
@@ -401,6 +486,19 @@ now takes a `trace` list that says how each drop was credited).
 - Untested next: aim at the moment of each shot rather than the nearest yaw sample (the positions' 4 Hz yaw is coarse,
   and pitch isn't decoded); stats.cc's `hit_zone`, `source_x/y/z` for each friendly hit, to see what separates them; more
   labelled matches (only 47 friendly-fire hits so far: Elijah playing with the overlay running adds more).
+- **2026-12-22, more labelled matches.** Elijah's 8 Ranked games of 2026-12-21 (overlay running): replays archived in
+  `D:\R6_Archive\replays\2026-12-21_ranked_night`, the overlay's file in `...\step10_friendly_fire_2026-12-21\statscc_2026-12-22`.
+  `g10_truth.py` (g9_truth on the step 10 code) lined up 1,096 more hits (44 friendly fire, 33 of them on a replay
+  drop); `g10_merge.py` joins them to the first 1,617 (`g10_truth_all.json`); `g10_eval3.py` scores with friendly fire
+  on (`g10_eval3.txt`). Over 18 matches:
+  - Teammate firing and facing the victim: 22 credits, the right player 12 (11 with the late rule on). Of the 10 wrong,
+    7 were an enemy's gadget the gadget rule missed and 2 an enemy's bullet.
+  - Own side's gadget at the drop: 20 credits, the right player 12 (6 friendly fire, 6 the victim's own gadget, which
+    stats.cc doesn't flag as friendly fire); 8 wrong.
+  - Enemy shot up to 3 s early: 7 credits, 4 right.
+  - Bullet hits: 1,740 right, 72 wrong player, 28 nobody (late off). The share stays where the first 10 matches had it,
+    so more matches don't change the verdict: **still off, still open.** Untested: aim at the moment of each shot, and
+    stats.cc's source point and hit zone per friendly hit (both in `g10_truth_all.json`'s rows).
 
 ## Overturned: things once written down as not possible
 

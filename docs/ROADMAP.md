@@ -379,6 +379,7 @@ and rebuild the player report.
 **Done when:** both are credited, and the share of wrongly credited damage against the stats.cc matches stays at or
 under today's 7% a round. The stick, the server and the report use it.
 
+<<<<<<< HEAD
 Notes:
 - 2026-12-21 (started, branch `roadmap/step-10-friendly-fire`; details in `docs/RESEARCH_FINDINGS.md`): built and
   scored against stats.cc's labelled hits, but none of it is right often enough to show, so it is switched off and
@@ -387,14 +388,29 @@ Notes:
   side's gadgets, 6 right of 11. Kept for later: a per-drop trace of how each hit was credited, and a facing check
   from the stored yaw. Next: more labelled matches (only 47 friendly-fire hits so far), aim at the moment of each
   shot, and what stats.cc's hit zones and source points show about friendly hits.
+- 2026-12-22: rescored with Elijah's 8 Ranked games of 2026-12-21 added (18 matches, 2,713 labelled hits, 78
+  friendly-fire hits matched to a replay drop). Still about half: the teammate rule credits the right player 12 of 22
+  times, the own-side gadget rule 12 of 20, a shot up to 3 s early 4 of 7. Stays off.
 
-## [ ] Step 11. Map data
+## [~] Step 11. Map data
 
 Covers: catalogue every object type the replays hold, per map. Confirm the cameras, the unconfirmed type that sits in
 doorways (8 on every map), and things like gas pipes. Then draw real floor plans under the heatmaps.
 
 **Done when:** each map has a checked object list in `docs/RESEARCH_FINDINGS.md`, and the floor plans drawn from it
 show under the Stats tab's heatmaps.
+
+Progress (2026-12-21, branch `roadmap/step-11-map-data`): both parts of "done when" are met; it stays open for the gas
+pipes.
+- The object list is in `docs/RESEARCH_FINDINGS.md` ("Map state and map data"): 22 maps, 30 versions. The cameras are
+  confirmed (one per map was a marker, not a camera). The type in the doorways is the **bomb spots**, two to a site.
+- 80 floor plans drawn from the replays ship with the app and show under the heatmaps and in the round replay. They come
+  before the pictures lined up by hand, because Chalet 1F's was found to sit about 6 m off. Those pictures are kept and
+  still used for any floor without a drawn plan.
+- Old Villa matches (300 m away in the replay's coordinates) now land on the new Villa.
+- Left: gas pipes and other props (what was tried is in the findings; a replay where someone shoots a known pipe at a known
+  time would settle it). Maps with few rounds (House, Tower, Favela, Plane, Yacht) need more matches for real rooms:
+  rerun `scripts/draw_floor_plans.py`. The server's own `/replay` page still uses the lined-up pictures.
 
 Notes (steps 8 to 10):
 - 2026-12-18, first look at the 25 uncredited hits in the nine player-report rounds (scripts and data in

@@ -1,10 +1,13 @@
 """
 integration/floor_plans.py
 
-The floor plans the app draws heatmaps and replays on. The host lines each plan up once on the server's /rooms page
-(a floor-plan picture per map and floor, placed in the replay's own coordinates); the app keeps a copy of every one in
-data/floor_plans so the maps work without the server too. A map nobody lined up has no plan, and the heatmap is then
-drawn over where players have walked, which shows the rooms well enough.
+The floor plans the app draws heatmaps and replays on. Two kinds:
+  * drawn      made from the replays by scripts/draw_floor_plans.py and shipped with the app (resources/floor_plans).
+               They are in the replay's own coordinates, so they can't be out of line, and they come first.
+  * lined up   a picture the host placed by hand on the server's /rooms page, copied to data/floor_plans. Used for a floor
+               with no drawn plan: the ones checked against the game's own room names sat about 6 m off.
+Rooms the host named on /rooms win over the names that came with a drawn plan. A floor with neither kind is drawn over
+where players have walked.
 
 Placement: a picture's pixel (px, py) is at world (x, y) = (tx, ty) + R(rot) · (scale·(−1 if flip else 1)·px, −scale·py).
 Floors are matched by height, not by name, because the app and the server learn floor names from different matches.
@@ -31,6 +34,7 @@ class Plan:
     z: Optional[float]        # that floor's height
     transform: dict
     image: Path
+    drawn: bool = False       # made from the replays, not a picture lined up by hand
 
     def to_world(self, px: float, py: float) -> tuple[float, float]:
         t = self.transform
@@ -61,6 +65,15 @@ def folder() -> Path:
     return DATA_DIR / "floor_plans"
 
 
+def drawn_folder() -> Path:
+    """Where the plans shipped with the app are, in a build and in a checkout."""
+    from app.config import BASE_DIR, BUNDLE_DIR
+    for root in (BUNDLE_DIR, BASE_DIR, Path(__file__).resolve().parent.parent):
+        if (Path(root) / "resources" / "floor_plans" / INDEX).exists():
+            return Path(root) / "resources" / "floor_plans"
+    return Path(BASE_DIR) / "resources" / "floor_plans"
+
+
 def _index(where: Path) -> dict:
     try:
         return json.loads((where / INDEX).read_text(encoding="utf-8"))
@@ -69,9 +82,15 @@ def _index(where: Path) -> dict:
 
 
 def load(map_name: str, where: Optional[Path] = None) -> MapPlans:
-    where = where or folder()
-    entry = (_index(where).get("maps") or {}).get(map_name) or {}
-    plans = [Plan(map_name, p["floor"], p.get("z"), p["transform"], where / p["file"])
+    """The map's plans and room names. `where`: only what that folder holds; left out, the shipped plans and the copies
+    from the server together."""
+    if where is None:
+        drawn, lined = load(map_name, drawn_folder()), load(map_name, folder())
+        extra = [p for p in lined.plans if p.z is None or drawn.for_floor(p.z) is None]
+        return MapPlans(map_name, drawn.plans + extra, lined.rooms or drawn.rooms)
+    index = _index(where)
+    entry = (index.get("maps") or {}).get(map_name) or {}
+    plans = [Plan(map_name, p["floor"], p.get("z"), p["transform"], where / p["file"], bool(index.get("drawn")))
              for p in entry.get("plans") or [] if p.get("transform") and (where / p.get("file", "")).exists()]
     return MapPlans(map_name, plans, list(entry.get("rooms") or []))
 

@@ -236,6 +236,7 @@ def test_the_map_draws_each_floor_and_keeps_one_button_a_floor(tmp_path, monkeyp
     app = QApplication.instance() or QApplication([])
     from gui import map_view as MV
     monkeypatch.setattr(F, "folder", lambda: tmp_path)                     # no plans: drawn over where people walked
+    monkeypatch.setattr(F, "drawn_folder", lambda: tmp_path)
     monkeypatch.setattr(F, "stale", lambda where=None: False)
     v = MV.MapView()
     v.resize(900, 700)
