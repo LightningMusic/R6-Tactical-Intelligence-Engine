@@ -543,6 +543,22 @@ now takes a `trace` list that says how each drop was credited).
   with pings, the 4-0 win). Open: whether randoms could hear his mic in every game (in game 1 one said "turn off your
   mic" right after his recording test); the transcripts don't say which voice channel he was on. Files:
   D:\R6_Archive\comms_2026-12-21 (by_round_all.txt, self/team/game_full/game_only.json, transcribe.py, by_round.py).
+- 2026-12-23, the night report (roadmap step 12) rebuilds the 12-21 review from code (`analysis/night_report.py`,
+  `analysis/night_comms.py`, `tools/night_report.py`). Every fight number in fights.txt comes out the same, for the
+  night and for Dec 15-17 (`tests/test_night_report.py`). Differences from the hand report, all the hand report's:
+  - a fifth re-peek it missed: Nighthaven #1 R1, Lesion against Blitz, three fights with them, the last fatal;
+  - its alive counts were mixed: some taken just after his death ("2v5"), some before. The code always takes them
+    just before the fight or death (Kanal R1 is 3v5 when he swung on Thorn);
+  - "died while ahead" only means something against the last enemy (11 of 35 deaths had the team ahead, mostly early
+    5v4s). Against the last enemy: 5, 4 of them in rounds won anyway (the hand report's four); the fifth, Nighthaven
+    #2 R8 (2v1 to Warden), lost the round.
+  - His words at a death: 8 of the 9 hand-picked quotes fall in death -5 s..+30 s; the DMR and mirror lines were said
+    6 s before the death (mid-fight), so the window starts 10 s before.
+  - Matching each game: stats.cc's games pair with ours through `match_identity` (roster plus round count), 8 of 8.
+    stats.cc's own map and operator ids have no names in its file, so a game we don't hold shows "?" operators. Open:
+    a name table could be built from paired games (its operators.name_id against our operator).
+  - Transcription checked on a 2-minute cut: the Discord track at that time was digital silence (-120 dBFS) and was
+    skipped instead of handed to Whisper; 7 of 10 game-track lines were copies of the mic and dropped.
 
 ## Overturned: things once written down as not possible
 

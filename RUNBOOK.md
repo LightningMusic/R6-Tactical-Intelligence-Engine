@@ -88,6 +88,10 @@ fall back to full local processing if the server is unreachable — never lose d
   `cmd /c "C:\...\build_and_deploy.bat"`. ~20 min. It builds client+server+voice+companion with
   PyInstaller, stages runtime files, and robocopies to the `R6_PROJ` stick — **preserving `data/` and
   `exports/`** (/XD) and backing up `settings.json`/`matches.db`. Must stay **CRLF** (LF breaks cmd).
+- **Night report (after a session, dev PC):** `py -3.12 tools/night_report.py YYYY-MM-DD` (`--transcribe` first
+  transcribes the night's OBS recording with Whisper large-v3, ~90 min CPU for 3.5 h; tracks already done are skipped).
+  Reads a copy of stats.cc's `%APPDATA%\stats.cc\siege.db`, the R6_PROJ stick's matches.db and recordings; writes
+  `D:\R6_Archive\reports\night_<date>\report.md`. Code: `analysis/night_report.py`, `analysis/night_comms.py`.
 - **Tests:** `py -3.12 -m pytest <files> -q`. Two tests can wake real Ollama — deselect them on the
   gaming PC. Expected: a few skips/deselects (Foundation §13).
 

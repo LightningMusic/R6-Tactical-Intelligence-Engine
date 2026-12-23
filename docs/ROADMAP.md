@@ -431,7 +431,7 @@ pipes.
   Calypso Casino and 16 Coastline (fits and site names agree; backup `matches.db.bak-maprename-20261221`). The server
   holds none of the three.
 
-## [ ] Step 12. Night report
+## [x] Step 12. Night report (2026-12-23)
 
 Agreed 2026-12-22. Covers: one command after a session that writes the report done by hand for 2026-12-21
 (`D:\R6_Archive\reports\night_2026-12-21`, scripts in its `scripts` folder): a table of each game (map, result, Elijah's
@@ -444,6 +444,22 @@ the gaming PC.
 
 **Done when:** run on the 2026-12-21 night, it gives the same games, fight numbers and death quotes as the hand-made
 report, and it runs on a new night with nothing typed in by hand except the night's date.
+
+Notes:
+- 2026-12-23 (branch `roadmap/step-12-night-report`): `py -3.12 tools/night_report.py <date>` (add `--transcribe`
+  to transcribe first). It copies stats.cc's file into `D:\R6_Archive\reports\night_<date>`, pairs each game with
+  ours on the R6_PROJ stick (found by label) for maps and operators, finds the night's recording, and writes
+  report.md (games, fights against his earlier games and the lobby, hit first and lost, died ahead against the last
+  enemy, re-peeks, every death with what he said and where to watch it), night.json and by_round.txt.
+  - On 12-21: the same 8 games and scores, the same fight numbers (all of fights.txt, night and Dec 15-17), the six
+    hit-first-and-lost fights, and 9 of 9 hand-picked death quotes. It also finds a fifth re-peek the hand report
+    missed. Details in `docs/RESEARCH_FINDINGS.md`.
+  - Run with only the date: it found the stick and the recording, skipped the three tracks already transcribed, and
+    on a night with no games (12-22) it says so and leaves no folder behind. Transcription from scratch checked on a
+    2-minute cut (silent Discord track skipped, game-track copies of the mic dropped).
+  - `tests/test_night_report.py`: 9 tests on made-up rounds, 4 on the real night (skip without the archive). Full
+    suite: the same 13 known failures as before.
+  - Not in it yet: games stats.cc missed (no file, no report), and names for games we don't hold.
 
 ## [ ] Step 13. Fights in the Stats tab
 
