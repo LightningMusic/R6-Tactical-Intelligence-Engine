@@ -6,6 +6,17 @@ fixed it. Merge repeats instead of adding them again, and keep the whole file sh
 
 Format: `date - what went wrong - what fixed it - rule`.
 
+## 2026-12-23 - the hand report, rebuilt as code
+- Turning the 12-21 review into a tool showed what by-hand work drifts on: the alive counts mixed "before" and "after"
+  his death, and one re-peek was missed. Rule: when a hand analysis will be repeated, write its rules down as code and
+  test the code against the hand numbers. Where they differ, find which one is wrong; don't assume it's the code.
+- Two quotes were said 6 s before the death, mid-fight. Rule: start a "what was said at the moment" window before the
+  moment, not at it.
+- `Start-Process -ArgumentList` with `+` between strings fails ("positional parameter"); build the argument string in
+  a variable first.
+- Elijah's CPU at 100% during the 12-21 games was an agent's work running at the same time, not a fault in his PC.
+  Rule: before calling a slowdown during a session a PC problem, ask whether an agent was running.
+
 ## 2026-12-22 - recorded more than asked, deployed less than built
 - A desktop capture was added under the game to fill the black minutes before OBS hooks Siege; Elijah didn't want the
   screen recorded at all, and those minutes don't matter. Removed from the code and the stick's OBS.
