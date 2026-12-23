@@ -263,10 +263,20 @@ def match_rounds(match: Any, roster: set[int], events: Optional[dict], positions
                         told[team].team_moments += (("Opening picks not called", opening["t"],
                                                      f"{who(opening['killer'])} opened on {who(opening['victim'])}"),)
             alone = _alone(rd, team) if rd else None
+
+            def teammate(victim) -> bool:
+                """The victim was on this player's team. The teams come first: in respawn modes either team can pick
+                any operator, so an attacker killing an attacker there is usually an enemy (Lair, 2026-11-09). The
+                operators' side is only used when a team isn't known."""
+                other = sides.get(norm(victim))
+                if other is not None and any(n in sides for n in names):
+                    return other == team
+                return played_on.get(norm(victim)) == s.operator.side
+
             mine = [k for k in kills if norm(k.get("killer")) in names and norm(k.get("victim")) not in names
-                    and played_on.get(norm(k.get("victim"))) != s.operator.side]        # a team kill is not a kill
+                    and not teammate(k.get("victim"))]                                    # a team kill is not a kill
             team_kills = [k for k in kills if norm(k.get("killer")) in names and norm(k.get("victim")) not in names
-                          and played_on.get(norm(k.get("victim"))) == s.operator.side]
+                          and teammate(k.get("victim"))]
             died = any(norm(k.get("victim")) in names for k in kills)
             fire, guns, fired_as, friendly = _fire(record, names)
             clutch = won if alone is not None and not names & alone[0] else None

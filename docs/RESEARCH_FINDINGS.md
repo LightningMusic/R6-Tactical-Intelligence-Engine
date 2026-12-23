@@ -516,6 +516,24 @@ now takes a `trace` list that says how each drop was credited).
   shows the roster's numbers ("Team kills", "Damage to teammates", and a Team kills moments list). Scripts and the
   before/after databases: D:\R6_Archive\stick_teamkills_2026-12-22 and server_teamkills_2026-12-22 (g10_sum.py,
   g10_diff.py, merge_shots_g10.py).
+- 2026-12-22, the two Lair team kills were wrong. Match 100 (Lair, 2026-11-09) is a one-round respawn game (47 kills,
+  everyone dies 4-5 times) where both teams pick any operator; the feed's own stamps put Elijah's victims (Buck, Ash)
+  on the other team. The Stats tab called a kill a team kill when the victim played the killer's operator side. Now it
+  uses the teams (`match_sides`) first and the operator side only when a team is unknown. Roster team kills 8 → 6,
+  and Elijah gets the 2 kills back. The fire record was never fooled (that round's friendly damage was 0). Test:
+  `test_in_a_respawn_mode_an_enemy_on_an_operator_of_our_side_is_not_a_teammate`; the independent count in
+  test_stats_page now leaves out rounds where more than five played one side's operators (the Dec 12 backup's feed
+  has no team stamps).
+- 2026-12-22, stats.cc's siege.db used for a player review (last night, its matches 13-20 = our 229-236, all 8 games
+  complete). Fights built from its damage events (bullet exchanges between two opponents, gaps ≤ 3 s; won = the other
+  went down or died by you within 2 s). It records every player's damage, not only the overlay user's, so a lobby
+  baseline exists. Last night Elijah won 48% and lost 24% of the fights where he hit first (his Dec 15-17 games: 68% /
+  6%; everyone else in the same lobbies: 65% / 9%), with fewer fights per round (1.41 v 1.73). Head/neck share of hits
+  unchanged (18% v 17%; lobbies 16%). Distance to the nearest living teammate at death, from stored positions: median
+  8.2 m (his earlier non-scrim games 10.4 m). Untested: shot times are not in the stored fire record, so a full miss
+  before a death can't be told from being caught; that needs the raw .rec. Comms for these games were not transcribed
+  (competition gate); the packages hold self.m4a and team.m4a, randoms' in-game voice is only in the OBS game track.
+  Outputs and scripts: D:\R6_Archive\reports\night_2026-12-21 (timeline.txt, fights.txt, scoreboards.txt).
 
 ## Overturned: things once written down as not possible
 

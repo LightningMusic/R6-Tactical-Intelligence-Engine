@@ -212,10 +212,19 @@ def test_the_page_agrees_with_a_separate_count(real, side):
         on.update({(m, n, who): played for who in names[pid]})
     feeds = {(m, int(n.split("_")[1])): json.loads(x).get("kills") or [] for m, n, x in real.conn.execute(
         "SELECT match_id, metric_name, metric_text FROM derived_metrics WHERE metric_name LIKE 'round_%_events'")}
-    mine = [k for m, n, played, _w, pid, *_ in rows for k in feeds.get((m, n), [])
+    # In a respawn mode both teams pick from every operator, so an operator's side doesn't tell the teams apart there
+    # (Lair, 2026-11-09). Those rounds are left out of this count: more than five played one side's operators.
+    per_side = collections.Counter((m, n, played) for m, n, _pid, played in real.conn.execute(
+        "SELECT r.match_id, r.round_number, s.player_id, o.side FROM player_round_stats s "
+        "JOIN rounds r USING (round_id) JOIN operators o USING (operator_id)"))
+    mixed = {(m, n) for (m, n, _side), c in per_side.items() if c > 5}
+    mine = [k for m, n, played, _w, pid, *_ in rows if (m, n) not in mixed for k in feeds.get((m, n), [])
             if k["killer"].strip().lower() in names[pid]
             and on.get((m, n, k["victim"].strip().lower())) != played]                      # a team kill is not a kill
-    assert (s.total.feed_kills, s.total.headshots) == (len(mine), sum(bool(k.get("headshot")) for k in mine))
+    counted = [p for r in SP.select(real.rounds, Filters(side=side)) if (r.match_id, r.round_number) not in mixed
+               for p in r.players]
+    assert mixed and (sum(p.feed_kills for p in counted), sum(p.headshots for p in counted)) == (
+        len(mine), sum(bool(k.get("headshot")) for k in mine))
 
 
 def test_ratings_and_clutches_match_the_code_the_debrief_uses(real):

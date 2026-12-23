@@ -86,6 +86,17 @@ def test_team_kills_and_damage_to_teammates_are_counted_apart_from_kills_and_dam
     assert p["me"].team_kills == 1 and summarize([r]).total.friendly_damage == 0    # no fire record: not read
 
 
+def test_in_a_respawn_mode_an_enemy_on_an_operator_of_our_side_is_not_a_teammate():
+    # Lair, 2026-11-09: both teams picked attackers, and killing their Ash and Buck showed as two team kills
+    match, events = _match([(20, "me", "e1", False), (40, "me", "mate", False)], side="attack")
+    for s in match.rounds[0].player_stats:
+        s.operator.side = "attack"
+    (r,) = SP.match_rounds(match, {1, 2}, events, None, {}, None, None, None)
+    me = {p.name: p for p in r.players}["me"]
+    assert (me.feed_kills, me.team_kills) == (1, 1)
+    assert [m.what for m in moments(select([r], Filters()), "Team kills")] == ["me (Kaid) killed teammate mate (Mira)"]
+
+
 def test_a_round_without_a_fire_record_is_not_read():
     r, p = _facts()
     assert p["me"].fire is None and summarize([r]).total.fire_rounds == 0 and r.gun_rows == ()
