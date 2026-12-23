@@ -30,7 +30,9 @@ log = logging.getLogger(__name__)
 #    friendly_damage (never damage dealt) -- step 10, 22 of 23 right against stats.cc.
 # 6: every credited health drop and every burst of fire, timed, as "hit_log" and "shot_log" -- the fights in the
 #    Stats tab are built from them (roadmap step 13, analysis/replay_fights.py).
-ENRICH_VERSION = 6
+# 7: the dying player's last hit on their killer, which has no shot behind it in the replay, credited to them as gun
+#    damage (damage.DYING_SHOT; 19 of 22 right against stats.cc).
+ENRICH_VERSION = 7
 
 
 def logs(trace: list[dict], evidence: dict) -> dict:
@@ -108,7 +110,7 @@ def apply_damage(shots: dict, dmg: dict) -> None:
                 w.update(damage=wd["damage"], hits=wd["hits"], damage_shots=wd["shots"])
     shots["damage"] = {k: dmg.get(k) for k in
                        ("damage_total", "damage_attributed", "damage_gadget", "damage_late", "damage_friendly",
-                        "shots_total",
+                        "damage_dying", "shots_total",
                         "victims_identified", "checked", "correct")}
 
 

@@ -67,6 +67,15 @@ FRIENDLY = False           # credit friendly fire (teammates' shots and own-side
 TEAM_KILLS = True
 TEAM_KILL_LEAD = 10.0
 WINDOW_AFTER = 1.0         # the health write lags the kill feed by about a second
+# The dying player's last shots (2026-12-23, step 13): in a trade that ends in a kill, the loser's last shots are often
+# missing from the ammo stream, so the hit they landed on their killer has no shot behind it. A drop no enemy shot
+# explains, on a player who killed an enemy from DYING_BEFORE seconds after it to DYING_AFTER before it, goes to the
+# player they killed. DYING_FIRST: try it before the gadget rule. Scored against stats.cc's labelled hits on 18 matches
+# (D:/R6_Archive/reports/replay_re/step10_friendly_fire_2026-12-21/g13_dying.txt): 22 credits, 19 right (all bullets),
+# the 3 wrong were gadget hits; bullet hits credited to nobody 31 -> 12, health credited to nobody 4.4% -> 3.5%.
+DYING_SHOT = True
+DYING_FIRST = False
+DYING_BEFORE, DYING_AFTER = 1.0, 1.0
 KILL_MATCH_TOLERANCE = 2   # seconds, matching a health zero to a kill-feed entry
 
 
@@ -233,6 +242,17 @@ def attribute_evidence(ev: dict, slots: Optional[dict[int, str]] = None, trace: 
     def _mate(who, victim) -> bool:
         return bool(who) and who != victim and team.get(who) is not None and team.get(who) == team.get(victim)
 
+    def _dying(victim, t) -> Optional[str]:
+        """The enemy the victim killed just after this drop (or just before it, the health write lagging), nearest
+        first: the drop was that player's last hit, landed as they died."""
+        near = [(abs(when - t), y) for when, k, y in ev["feed"]
+                if k == victim and _enemy(y, victim) and when - DYING_BEFORE <= t <= when + DYING_AFTER]
+        if not near:
+            return None
+        y = min(near)[1]
+        fired = [eid for tt, w, _n, eid, _o in full if w == y and tt <= t]
+        return y, (fired[-1] if fired else None)                # the gun they fired last
+
     def _uncredited(victim, t, drop, place, lo, hi, fatal=False, died=None, killer=None):
         """(how, by) for a drop no enemy shot in the window explains, in order: a team kill the feed names, and the
         killer's hits leading up to it; an enemy's gadget; an enemy shot a little earlier (the health write can lag
@@ -245,8 +265,13 @@ def attribute_evidence(ev: dict, slots: Optional[dict[int, str]] = None, trace: 
                 return "team kill", killer
             if died is not None and 0 <= died - t <= TEAM_KILL_LEAD and any(w == killer for _tt, w, *_r in full[lo:hi]):
                 return "team kill lead-up", killer
+        dying = _dying(victim, t) if DYING_SHOT else None
+        if dying and DYING_FIRST:
+            return "dying shot", dying
         if _gadget_credit(victim, t, drop, ev) is not None:
             return "gadget", None
+        if dying:
+            return "dying shot", dying
         # a shot only counts here when its shooter faced the victim (step 10: without that, these credits were wrong
         # about as often as right against the stats.cc overlay)
         if LATE_WINDOW:
@@ -268,7 +293,7 @@ def attribute_evidence(ev: dict, slots: Optional[dict[int, str]] = None, trace: 
             return "friendly gadget", own[0]
         return "none", None
 
-    total = attributed = checked = correct = gadget_total = late_total = friendly_total = 0
+    total = attributed = checked = correct = gadget_total = late_total = friendly_total = dying_total = 0
     for ref, pts in ev["health"].items():
         victim = slots.get(ref)
         died, killer = death.get(victim, (None, None)) if victim else (None, None)
@@ -296,23 +321,27 @@ def attribute_evidence(ev: dict, slots: Optional[dict[int, str]] = None, trace: 
                 how, by = _uncredited(victim, t, drop, place, lo, hi, fatal, died, killer)
                 if trace is not None:
                     trace.append({"victim": victim, "t": t, "drop": drop, "left": left,
-                                  "who": by[0] if how == "late" else by, "how": how,
-                                  "place": place, "gun": how == "late"})
+                                  "who": by[0] if how in ("late", "dying shot") else by, "how": how,
+                                  "place": place, "gun": how in ("late", "dying shot")})
                 if how == "gadget":
                     g = _gadget_credit(victim, t, drop, ev)
                     _gadget(per.setdefault(g[0], _blank()), g[1], drop)
                     attributed += drop
                     gadget_total += drop
-                elif how == "late":
+                elif how in ("late", "dying shot"):
                     who_l, eid = by
                     row = per.setdefault(who_l, _blank())
                     row["damage"] += drop
                     row["hits"] += 1
-                    w = row["weapons"].setdefault(eid, {"damage": 0, "shots": 0, "hits": 0})
-                    w["damage"] += drop
-                    w["hits"] += 1
+                    if eid is not None:
+                        w = row["weapons"].setdefault(eid, {"damage": 0, "shots": 0, "hits": 0})
+                        w["damage"] += drop
+                        w["hits"] += 1
                     attributed += drop
-                    late_total += drop
+                    if how == "late":
+                        late_total += drop
+                    else:
+                        dying_total += drop
                 elif how in ("friendly", "friendly gadget", "team kill", "team kill lead-up"):
                     per.setdefault(by, _blank())["friendly_damage"] += drop
                     friendly_total += drop
@@ -349,7 +378,7 @@ def attribute_evidence(ev: dict, slots: Optional[dict[int, str]] = None, trace: 
     for row in per.values():
         row["damage_per_shot"] = round(row["damage"] / row["shots"], 2) if row["shots"] else None
     return {"players": per, "damage_total": total, "damage_attributed": attributed, "damage_gadget": gadget_total,
-            "damage_late": late_total, "damage_friendly": friendly_total,
+            "damage_late": late_total, "damage_friendly": friendly_total, "damage_dying": dying_total,
             "shots_total": sum(r["shots"] for r in per.values()),
             "clock_ticks": ev["clock_ticks"],
             "victims_identified": sum(1 for _w, _k, v in ev["feed"] if v in set(slots.values())),

@@ -106,6 +106,29 @@ def test_a_team_kill_and_the_killers_hits_before_it_are_friendly_fire(monkeypatc
     assert [x["how"] for x in trace] == ["none", "none"]
 
 
+def test_the_dying_players_last_hit_on_their_killer_is_theirs():
+    # 2026-12-23: the loser's last shots are often missing from the ammo stream; 19 of 22 such credits right
+    ev = _ev(feed=[(101, "Thorn_P", "Ash_P")], clock_ticks=200, bursts=[(60, "Ash_P", 3, 9, 100)],
+             health={0xF0000002: [(0, 100, 10), (100, 70, 500)]})
+    trace = []
+    out = D.attribute_evidence(ev, {0xF0000002: "Thorn_P"}, trace=trace)
+    assert [(x["how"], x["who"], x["gun"]) for x in trace] == [("dying shot", "Ash_P", True)]
+    ash = out["players"]["Ash_P"]
+    assert ash["damage"] == 30 and ash["hits"] == 1 and ash["weapons"][9]["damage"] == 30   # on the gun fired last
+    assert out["damage_dying"] == 30
+
+
+def test_the_dying_shot_needs_the_kill_right_after_and_an_enemy_victim():
+    early = _ev(feed=[(101, "Thorn_P", "Ash_P")], clock_ticks=200, bursts=[],
+                health={0xF0000002: [(0, 100, 10), (98, 70, 500)]})          # 3 s before the kill: not that
+    mate = _ev(feed=[(101, "Thorn_P", "Kapkan_P")], clock_ticks=200, bursts=[],
+               health={0xF0000002: [(0, 100, 10), (100, 70, 500)]})         # a team kill: Kapkan is no enemy of Thorn
+    for ev in (early, mate):
+        trace = []
+        D.attribute_evidence(ev, {0xF0000002: "Thorn_P"}, trace=trace)
+        assert [x["how"] for x in trace] == ["none"]
+
+
 def test_facing_reads_whether_a_shooter_faced_the_victim():
     # Thorn_P at (30, 0) facing 180 degrees looks straight at Ash_P at (10, 0); facing 0 degrees looks away
     ev = _ev()
