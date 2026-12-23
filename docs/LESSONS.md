@@ -23,6 +23,12 @@ Format: `date - what went wrong - what fixed it - rule`.
   a one-sided bias. Three of my own test expectations were wrong (miscounted fights), not the code: count the
   fixture by hand once more before "fixing" code to a test.
 - `py` starts a child python.exe; setting the launcher's priority doesn't reach it. Set the child's priority too.
+- The gas pipe, open since 12-21 as "needs a replay where someone shoots a known pipe at a known time": stats.cc's
+  labelled hits already had one (its damage type "gas-pipe-fire", with a source point). Rule: before writing that
+  research needs new data, search the labelled data we already hold for the event.
+- A friendly-fire rule scored 12 right, 1 wrong after trying several knobs, but only 2 of 3 on one night. Rule: split
+  a hand-tuned score by night (or match) before trusting it; a rule found on the data it is scored on needs a second
+  set.
 
 ## 2026-12-22 - recorded more than asked, deployed less than built
 - A desktop capture was added under the game to fill the black minutes before OBS hooks Siege; Elijah didn't want the

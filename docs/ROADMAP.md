@@ -406,6 +406,13 @@ Notes:
 - 2026-12-22 (later): two of Elijah's 6 were enemies in a respawn game on Lair (both teams can pick any operator), and
   the Stats tab judged teammates by operator side. It now goes by the replay's teams (326670f): the roster has 6 team
   kills (Elijah 4). The app only; the server doesn't show the Stats tab. Stick rebuilt with it the same day.
+- 2026-12-23 (branch `roadmap/step-10-dying-shot`): a late-hit case found and credited. In a trade that ends in a
+  kill, the dying player's last shots are missing from the ammo stream, so the hit they landed on their killer went to
+  nobody. Now it goes to them (`damage.DYING_SHOT`): 19 of 22 right against stats.cc, bullet hits credited to nobody
+  31 -> 12, step 2's wrong-player share 6.5% -> 6.2%. Fire records are enrich version 7. Non-fatal friendly fire: a
+  rule using one teammate firing + facing + "not a gadget tick" scored 12 right, 1 wrong, but only 2 of 3 on the Dec 21
+  night and on the games it was found on, so it stays off. Distance from the shooter doesn't separate friendly hits.
+  Details in `docs/RESEARCH_FINDINGS.md`.
 
 ## [~] Step 11. Map data
 
@@ -430,6 +437,12 @@ pipes.
   redeployed (healthy, map frames and object types checked inside the container). Stick matches 13 and 18 renamed
   Calypso Casino and 16 Coastline (fits and site names agree; backup `matches.db.bak-maprename-20261221`). The server
   holds none of the three.
+- 2026-12-23, gas pipes: the known-pipe test was possible after all. stats.cc's gas-pipe-fire damage on Fortress gives
+  a pipe's point and two times; the replay has a fixed object exactly there (of the generic breakable-surface type),
+  a change packet on it at 84.4 s and 215.4 s (stats.cc 85 and 216), and a record with resource `0x5F2C1B6D64`. That
+  resource names 44 objects on 17 maps over the whole archive: props that are set off when shot. Which of them are gas
+  pipes and not some other prop is open; pictures sent to Elijah to mark
+  (`D:\R6_Archive\reports\replay_re\step11_map_data_2026-12-21\props_2026-12-23`). Nothing in the app yet.
 
 ## [x] Step 12. Night report (2026-12-23, 5c3b23f)
 
