@@ -403,6 +403,9 @@ Notes:
   beside each; copies in D:\R6_Archive\stick_teamkills_2026-12-22 and server_teamkills_2026-12-22. On the stick the
   roster has 8 team kills (Elijah 6, James 1, Hector 1); the rest are randoms' and enemies', which the Stats tab
   never counts as player numbers. Left: non-fatal friendly fire that doesn't end in a team kill, late hits.
+- 2026-12-22 (later): two of Elijah's 6 were enemies in a respawn game on Lair (both teams can pick any operator), and
+  the Stats tab judged teammates by operator side. It now goes by the replay's teams (326670f): the roster has 6 team
+  kills (Elijah 4). The app only; the server doesn't show the Stats tab. Stick rebuilt with it the same day.
 
 ## [~] Step 11. Map data
 
@@ -427,6 +430,34 @@ pipes.
   redeployed (healthy, map frames and object types checked inside the container). Stick matches 13 and 18 renamed
   Calypso Casino and 16 Coastline (fits and site names agree; backup `matches.db.bak-maprename-20261221`). The server
   holds none of the three.
+
+## [ ] Step 12. Night report
+
+Agreed 2026-12-22. Covers: one command after a session that writes the report done by hand for 2026-12-21
+(`D:\R6_Archive\reports\night_2026-12-21`, scripts in its `scripts` folder): a table of each game (map, result, Elijah's
+kills, deaths and damage), his fights (hit first and won or lost, died without hitting his killer, deaths while the
+team was ahead, re-peeks of the same player), and his own comms lines lined up with each death. It reads the stats.cc
+overlay's saved `siege.db` for that night by itself (only the file it saves, never how it hooks into the game), the
+replays, and the night's OBS recording: mic, Discord and the game track, with the game track's copies of the mic and
+Discord taken out (`D:\R6_Archive\comms_2026-12-21\dedupe_game.py`). Transcription is heavy: it asks before running on
+the gaming PC.
+
+**Done when:** run on the 2026-12-21 night, it gives the same games, fight numbers and death quotes as the hand-made
+report, and it runs on a new night with nothing typed in by hand except the night's date.
+
+## [ ] Step 13. Fights in the Stats tab
+
+Agreed 2026-12-22. Covers: the fight numbers from step 12 as a Fights section in the Stats tab, over all stored games and
+following its filters: fights a round, hit first and won or lost, died without hitting the killer, died within 25 s of
+his own kill, deaths while the team was 2 or more ahead, traded within 5 s, re-peeks of the same player. Scrims have no
+stats.cc file, so it has to come from the replay's own health drops and shots; stats.cc checks it where both exist.
+
+**Done when:** the section shows those numbers for any filter, they agree with stats.cc's on the 18 matches that have
+its file (written down here, with any gap explained), and each fight can be opened at its moment.
+
+Notes:
+- 2026-12-22: the stored fire record has no shot times, so a full miss can't be told from being caught unaware. That is
+  the first thing to look at.
 
 Notes (steps 8 to 10):
 - 2026-12-18, first look at the 25 uncredited hits in the nine player-report rounds (scripts and data in
