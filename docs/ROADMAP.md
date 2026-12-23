@@ -431,7 +431,7 @@ pipes.
   Calypso Casino and 16 Coastline (fits and site names agree; backup `matches.db.bak-maprename-20261221`). The server
   holds none of the three.
 
-## [x] Step 12. Night report (2026-12-23)
+## [x] Step 12. Night report (2026-12-23, 5c3b23f)
 
 Agreed 2026-12-22. Covers: one command after a session that writes the report done by hand for 2026-12-21
 (`D:\R6_Archive\reports\night_2026-12-21`, scripts in its `scripts` folder): a table of each game (map, result, Elijah's
