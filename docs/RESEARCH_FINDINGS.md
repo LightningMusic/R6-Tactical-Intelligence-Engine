@@ -534,6 +534,15 @@ now takes a `trace` list that says how each drop was credited).
   before a death can't be told from being caught; that needs the raw .rec. Comms for these games were not transcribed
   (competition gate); the packages hold self.m4a and team.m4a, randoms' in-game voice is only in the OBS game track.
   Outputs and scripts: D:\R6_Archive\reports\night_2026-12-21 (timeline.txt, fights.txt, scoreboards.txt).
+- 2026-12-22, last night's comms transcribed on Windows (faster-whisper large-v3, int8, VAD; ~13x realtime). The OBS
+  file's four tracks were extracted to 16 kHz wav: mix, mic (631 lines, 48 min of speech), Discord (Tanner, 382
+  lines), "game" (922 lines). The game track is desktop audio: 744 of its lines repeat the mic or Discord within 6 s
+  (`dedupe_game.py`), leaving 178 that are randoms' voice and the game's own announcer lines. Placed into rounds with
+  stats.cc's round times and the recording start (1797907586, same PC clock); checked against his deaths: "I didn't
+  know he was in sight" lands on the second Maverick killed him. Randoms spoke usefully only in game 1 (positions
+  with pings, the 4-0 win). Open: whether randoms could hear his mic in every game (in game 1 one said "turn off your
+  mic" right after his recording test); the transcripts don't say which voice channel he was on. Files:
+  D:\R6_Archive\comms_2026-12-21 (by_round_all.txt, self/team/game_full/game_only.json, transcribe.py, by_round.py).
 
 ## Overturned: things once written down as not possible
 

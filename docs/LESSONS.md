@@ -22,6 +22,14 @@ Format: `date - what went wrong - what fixed it - rule`.
   A merge marker (`<<<<<<< HEAD`) had sat in ROADMAP.md since the step 10 branch merged main. Rule: before a stick
   copy, look for processes running from the stick; take the two Ollama deselects from memory, never type them from
   recall; grep for conflict markers after every merge.
+- Two "team kills" were enemies: a respawn mode lets both teams pick any operator, and the Stats tab judged teammates
+  by operator side (326670f). Rule: decide teams from the replay's teams, never from the operators' side.
+- The OBS "game" track turned out to be desktop audio holding Discord and the mic too. Rule: before reading a track
+  as one voice, check it against the others for duplicates.
+- A long job started as a background tool command risks the tool's 10-minute limit, and Git Bash could not start
+  processes all day. Rule: start jobs over ~10 min with Start-Process (log to a file) and use PowerShell when Bash
+  fails to fork.
+- faster-whisper could not open audio with this PC's PyAV. Rule: hand it a numpy array from an ffmpeg-made wav.
 
 ## 2026-12-21 - labels and pictures nobody had checked
 - "Hatch" had stood in the code since October for what are the bomb spots, and the hand-lined Chalet plan sat 6 m off
