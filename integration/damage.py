@@ -295,7 +295,9 @@ def attribute_evidence(ev: dict, slots: Optional[dict[int, str]] = None, trace: 
             if who is None:
                 how, by = _uncredited(victim, t, drop, place, lo, hi, fatal, died, killer)
                 if trace is not None:
-                    trace.append({"victim": victim, "t": t, "drop": drop, "left": left, "who": by, "how": how})
+                    trace.append({"victim": victim, "t": t, "drop": drop, "left": left,
+                                  "who": by[0] if how == "late" else by, "how": how,
+                                  "place": place, "gun": how == "late"})
                 if how == "gadget":
                     g = _gadget_credit(victim, t, drop, ev)
                     _gadget(per.setdefault(g[0], _blank()), g[1], drop)
@@ -315,9 +317,10 @@ def attribute_evidence(ev: dict, slots: Optional[dict[int, str]] = None, trace: 
                     per.setdefault(by, _blank())["friendly_damage"] += drop
                     friendly_total += drop
                 continue
+            rec = {"victim": victim, "t": t, "drop": drop, "left": left, "who": who,
+                   "how": "shot" if any(k[0] == who for k in guns) else "killer", "place": place, "gun": False}
             if trace is not None:
-                trace.append({"victim": victim, "t": t, "drop": drop, "left": left, "who": who,
-                              "how": "shot" if any(k[0] == who for k in guns) else "killer"})
+                trace.append(rec)
             row = per.setdefault(who, _blank())
             attributed += drop
             own = [k for k in guns if k[0] == who]
@@ -335,6 +338,7 @@ def attribute_evidence(ev: dict, slots: Optional[dict[int, str]] = None, trace: 
                 else:
                     row["other_damage"] += drop
                 continue
+            rec["gun"] = True                       # counted as a bullet hit (step 13's fights are built from these)
             row["damage"] += drop
             row["hits"] += 1
             # the shooter's gun that fired most in the window takes the hit

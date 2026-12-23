@@ -461,7 +461,7 @@ Notes:
     suite: the same 13 known failures as before.
   - Not in it yet: games stats.cc missed (no file, no report), and names for games we don't hold.
 
-## [ ] Step 13. Fights in the Stats tab
+## [x] Step 13. Fights in the Stats tab (2026-12-23, branch `roadmap/step-13-fights`)
 
 Agreed 2026-12-22. Covers: the fight numbers from step 12 as a Fights section in the Stats tab, over all stored games and
 following its filters: fights a round, hit first and won or lost, died without hitting the killer, died within 25 s of
@@ -474,6 +474,25 @@ its file (written down here, with any gap explained), and each fight can be open
 Notes:
 - 2026-12-22: the stored fire record has no shot times, so a full miss can't be told from being caught unaware. That is
   the first thing to look at.
+- 2026-12-23, done. The fire record (version 6) now keeps each credited health drop and each second's shots with their
+  times (`hit_log`, `shot_log`). `analysis/replay_fights.py` runs the night report's own rules on them, so a fight
+  means the same in both. The Stats tab has a Fights table (with "everyone else in these rounds"), a How they died
+  table, and three moment lists (hit first and lost, re-peeks, died to the last enemy with the team ahead), each with
+  Watch and Replay.
+  - Against stats.cc on its 18 games (106 rounds, matches 219-236): 90% of its fights found, 97% of those with the
+    same first hitter, 96% the same winner. Two replay faults in trades that end in a kill were found and corrected for
+    fights (the dying player's last hit credited to nobody or written after the death); before that the replay showed
+    59 "hit first and lost" over everyone against stats.cc's 91, after it 84. Details in `docs/RESEARCH_FINDINGS.md`.
+  - Elijah's Dec 21 night in the Stats tab, against stats.cc: 1.41 fights a round (1.41), hit first 25, won 12, lost 6
+    (the same), 35 deaths (35), hadn't hit the killer 25 (24), team 2+ ahead 2 (3), last enemy 5 (5), traded 3 (3),
+    re-peeks 5 (5).
+  - Gaps: the 10% of stats.cc fights the replay misses are mostly one-sided ones whose hits went to someone else or
+    nobody; a fight where every bullet missed isn't seen at all (shots alone don't say who they were aimed at).
+  - Live on the stick: rebuilt (packaged code checked), its database re-read (1,375 rounds, 0 failed; 99% of roster
+    player rounds have fights; every other Stats number unchanged). Before/after databases, logs and checks:
+    `D:\R6_Archive\stick_fights_2026-12-23`. The server isn't redeployed: it doesn't show the Stats tab; its new
+    imports will carry the logs once it next is.
+  - Tests: `tests/test_replay_fights.py` (14). Full suite: the same 13 known failures as before.
 
 Notes (steps 8 to 10):
 - 2026-12-18, first look at the 25 uncredited hits in the nine player-report rounds (scripts and data in

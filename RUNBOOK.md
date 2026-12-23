@@ -92,6 +92,10 @@ fall back to full local processing if the server is unreachable — never lose d
   transcribes the night's OBS recording with Whisper large-v3, ~90 min CPU for 3.5 h; tracks already done are skipped).
   Reads a copy of stats.cc's `%APPDATA%\stats.cc\siege.db`, the R6_PROJ stick's matches.db and recordings; writes
   `D:\R6_Archive\reports\night_<date>\report.md`. Code: `analysis/night_report.py`, `analysis/night_comms.py`.
+- **Fights in the Stats tab (step 13):** built from each round's fire record `hit_log`/`shot_log` (fire_enrich v6) by
+  `analysis/replay_fights.py`, with the night report's rules. Rounds stored before v6 show no fights until re-read:
+  run `scripts/backfill_fire.py --db <copy of matches.db> D:\R6_Archive\replays` on a copy (~70 min, set it to Idle
+  priority), check it, then write it back.
 - **Tests:** `py -3.12 -m pytest <files> -q`. Two tests can wake real Ollama — deselect them on the
   gaming PC. Expected: a few skips/deselects (Foundation §13).
 

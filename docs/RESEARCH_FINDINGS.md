@@ -559,6 +559,36 @@ now takes a `trace` list that says how each drop was credited).
     a name table could be built from paired games (its operators.name_id against our operator).
   - Transcription checked on a 2-minute cut: the Discord track at that time was digital silence (-120 dBFS) and was
     skipped instead of handed to Whisper; 7 of 10 game-track lines were copies of the mic and dropped.
+- 2026-12-23, fights from the replay (roadmap step 13, branch `roadmap/step-13-fights`). Scripts and outputs:
+  `D:\R6_Archive\reports\step13_fights_2026-12-23` (`s13_decode.py` -> `records.json`, `s13_compare.py` ->
+  `compare_*.txt`, `s13_diag.py` -> `diag.txt`, `s13_missing.py`).
+  - The fire record had only totals, no times. It now keeps each credited health drop (`hit_log`: second, shooter,
+    victim, amount, health left, bullet or not, in stream order) and each second's shots (`shot_log`); fire_enrich
+    version 6. `analysis/replay_fights.py` runs the night report's fight rules on them.
+  - Against stats.cc on its 18 games (106 rounds, matches 219-236; the two clocks aligned per round on the deaths both
+    record): 828 of its 925 fights found in the replay (90%); 144 replay fights it doesn't have. Of the matched: same
+    first hitter 97%, same winner 96%, both 93%. Elijah's deaths: 70 of 71 paired, flags agree on 68-70 of 70.
+  - **Found: in a trade that ends in a kill, the replay hands "hit first" to the winner** (`diag.txt`). Before any fix,
+    stats.cc's "hit first and lost" was 91 over everyone and the replay's 59; 31 of the misses had the other player
+    first. Two causes, both on the dying player's side:
+    - their hit on the killer is written but credited to **nobody**, because their last shots are missing from the
+      ammo stream (222/2: ToofsCrusade's 30 on the killer at 99 s, no shot of his after 97 s; 224/8, 227/4 the same).
+      Looks like the magazine update of the tick a player dies in is never written. Untested beyond these rounds.
+    - or it is written up to 2 s **after** their own death (222/2 Anthxxy67 hits at 131 s, died at 130 s).
+    Rules in `replay_fights` (fights only, not the stored damage): an uncredited drop on a killer from 2 s before to
+    1 s after their kill goes to the player they killed (`DYING_SHOT`); a bullet hit up to 2 s after the shooter's or
+    victim's death moves to just before it (`LATE_WRITE`). Everyone's "hit first and lost" 59 -> 84 (stats.cc 91), same
+    first hitter 95% -> 97%, "hadn't hit the killer" agreeing on Elijah's deaths 65 -> 68 of 70. Caveat: found and
+    scored on the same 18 games; the windows were set from the samples, not tuned.
+  - Elijah, replay against stats.cc: Dec 21 hit first 25 (won 12, lost 6) in both, hit second 37 (won 1; lost 26 v 27);
+    Dec 15-17 hit first 59 v 50 (won 36 v 34, lost 5 v 3), hit second 53 v 57.
+  - Still open: the 97 stats.cc fights the replay misses (most one-sided: the hits went to someone else or nobody) and
+    the 144 replay fights stats.cc doesn't have (untested: whether those are wrong-shooter credits); whether the
+    dying-shot rule should also credit the stored damage (it would move step 2's numbers, so it needs the g10 truth
+    rows scored first).
+  - Live on the stick the same day: database re-read (1,375 rounds, 0 failed), 2,747 of 2,776 roster player rounds have
+    fights; the Stats tab's Dec 21 numbers for Elijah equal stats.cc's except "hadn't hit the killer" 25 v 24 and "team
+    2+ ahead" 2 v 3 (`D:\R6_Archive\stick_fights_2026-12-23\verify.txt`).
 
 ## Overturned: things once written down as not possible
 

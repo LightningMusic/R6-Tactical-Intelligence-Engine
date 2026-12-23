@@ -33,6 +33,11 @@ SHOOTING_COLUMNS = ["Player", "Rounds read", "Shots a round", "Shots that hit", 
 GUN_COLUMNS = ["Player", "Gun", "Rounds", "Shots", "Shots that hit", "Damage a shot", "Everyone else with it: hit"]
 COMMS_COLUMNS = ["Player", "Rounds with comms", "Lines a round", "Words a round", "Share of the talking",
                  "Enemy callouts"]
+FIGHT_COLUMNS = ["Player", "Rounds read", "Fights a round", "Hit first: won", "Hit first: lost", "Hit second: won",
+                 "Hit second: lost"]
+DEATH_COLUMNS = ["Player", "Deaths read", "Hadn't hit the killer", "Within 25 s of own kill", "Team 2+ ahead",
+                 "To the last enemy, team ahead", "Traded within 5 s", "Re-peeks"]
+EVERYONE_ELSE = "Everyone else in these rounds"
 MOMENT_COLUMNS = ["Date", "Map", "Round", "When", "What", "Recording", "", ""]
 MOST_MOMENTS = 200
 
@@ -81,6 +86,19 @@ def shooting_cells(name: str, t: Totals) -> list[Cell]:
 def gun_cells(g) -> list[Cell]:
     return [(g.player, 0), (g.gun, 0), count(g.rounds), count(g.shots), share(g.hit_rate, g.hits, g.damage_shots),
             per(g.damage_per_shot, 2), share(g.others_hit_rate, g.others_hits, g.others_shots)]
+
+
+def fight_cells(name: str, t: Totals) -> list[Cell]:
+    f = t.fights
+    return [(name, 0), count(t.fight_rounds), per(t.fights_per_round, 2)] + [
+        share(t.fight_rate(k), f[k], f[k.split("_")[0] + "_n"])
+        for k in ("first_won", "first_lost", "second_won", "second_lost")]
+
+
+def death_cells(name: str, t: Totals) -> list[Cell]:
+    n = t.fight_deaths
+    return [(name, 0), count(n)] + [share(v / n if n else None, v, n) for v in (
+        t.died_no_hit, t.died_after_kill, t.died_ahead2, t.died_last_enemy, t.died_traded, t.repeeks)]
 
 
 def comms_cells(name: str, t: Totals, all_talk: float) -> list[Cell]:
@@ -236,6 +254,9 @@ class StatsView(QWidget):
         self.shooting_table = self._table(layout, "Shooting", SHOOTING_COLUMNS, words=1)
         self.gun_table = self._table(layout, "Guns", GUN_COLUMNS, words=2)
         self.shooting_note = self._note(layout)
+        self.fight_table = self._table(layout, "Fights", FIGHT_COLUMNS, words=1)
+        self.death_table = self._table(layout, "How they died", DEATH_COLUMNS, words=1)
+        self.fight_note = self._note(layout)
         self.comms_table = self._table(layout, "Comms", COMMS_COLUMNS, words=1)
         comms_row = QHBoxLayout()
         self.comms_note = QLabel("")
@@ -498,6 +519,12 @@ class StatsView(QWidget):
         self._fill(self.shooting_table, [(shooting_cells(n, t), t.fire_rounds) for n, t in s.players])
         self._fill(self.gun_table, [(gun_cells(g), g.rounds) for g in s.guns], most=12)
         self.shooting_note.setText(self._shooting_note(s.total))
+        fought = [(fight_cells(n, t), t.fight_rounds) for n, t in s.players]
+        if s.fight_others.fight_rounds:
+            fought.append((fight_cells(EVERYONE_ELSE, s.fight_others), s.fight_others.fight_rounds))
+        self._fill(self.fight_table, fought)
+        self._fill(self.death_table, [(death_cells(n, t), t.fight_rounds) for n, t in s.players])
+        self.fight_note.setText(self._fight_note(s.total))
         all_talk = sum(t.talk_seconds for _n, t in s.players)
         self._fill(self.comms_table, [(comms_cells(n, t, all_talk), t.comms_rounds) for n, t in s.players])
         self.comms_note.setText(self._comms_note(s.total))
@@ -518,6 +545,21 @@ class StatsView(QWidget):
                 "kill feed shows a teammate killing them: the kill and that teammate's hits on them in the 10 seconds "
                 "before. Friendly hits that don't end in a team kill aren't counted yet, and none of it is in the damage "
                 "dealt.")
+
+    @staticmethod
+    def _fight_note(t: Totals) -> str:
+        if not t.rounds:
+            return ""
+        if not t.fight_rounds:
+            return ("None of these rounds has its fights read yet. They are read from the replay when a match is imported; "
+                    "older matches need a re-read.")
+        return ("A fight is the bullets two opponents trade with no gap of more than 3 seconds; whoever puts the other "
+                "down or kills them by 2 seconds after the last bullet won it, and a fight nobody goes down in is neither "
+                "won nor lost. Hit first means landing the fight's first bullet. Everything is read from the replay's "
+                "own health readings and kill feed, so a fight where every bullet missed isn't seen, and a hit given to "
+                "the wrong shooter (about one in twenty) can move a fight. A re-peek is dying to someone you had already "
+                "fought that round, in an earlier fight. \"Team 2+ ahead\" and \"the last enemy\" count the players alive "
+                "just before the death. Each kind has a list under Moments.")
 
     @staticmethod
     def _comms_note(t: Totals) -> str:

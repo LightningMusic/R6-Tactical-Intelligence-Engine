@@ -28,7 +28,26 @@ log = logging.getLogger(__name__)
 #    damage with no shot behind it kept apart as other_damage (integration/damage.py).
 # 5: a team kill, and the killer's hits on that teammate in the 10 s before, credited as the killer's
 #    friendly_damage (never damage dealt) -- step 10, 22 of 23 right against stats.cc.
-ENRICH_VERSION = 5
+# 6: every credited health drop and every burst of fire, timed, as "hit_log" and "shot_log" -- the fights in the
+#    Stats tab are built from them (roadmap step 13, analysis/replay_fights.py).
+ENRICH_VERSION = 6
+
+
+def logs(trace: list[dict], evidence: dict) -> dict:
+    """{"hit_log", "shot_log"} for one round, small enough to store.
+
+    hit_log: [second, who, victim, health lost, health left, 1 if a bullet], one per health drop, in the order they
+    happened (the stream's order breaks ties inside a second; the last hit the replay never wrote goes last in its
+    second). who is null when nobody was credited.
+    shot_log: [second, who, shots], one per player per second they fired."""
+    big = float("inf")
+    rows = sorted(trace, key=lambda x: (x["t"], big if x.get("place") is None else x["place"]))
+    hits = [[int(x["t"]), x.get("who"), x.get("victim"), int(x["drop"]), int(x["left"]), int(bool(x.get("gun")))]
+            for x in rows]
+    fired: dict[tuple[int, str], int] = {}
+    for t, who, n, *_rest in evidence.get("bursts") or []:
+        fired[(int(t), who)] = fired.get((int(t), who), 0) + int(n)
+    return {"hit_log": hits, "shot_log": [[t, who, n] for (t, who), n in sorted(fired.items())]}
 
 
 def recorder_of(raw: dict) -> Optional[str]:
@@ -102,7 +121,9 @@ def refine_match(rounds: list[tuple[dict, dict]]) -> None:
     slots = name_slots([ev for _s, ev in rounds])
     for shots, ev in rounds:
         if shots.get("players"):
-            apply_damage(shots, attribute_evidence(ev, slots))
+            trace: list[dict] = []
+            apply_damage(shots, attribute_evidence(ev, slots, trace=trace))
+            shots.update(logs(trace, ev))
 
 
 def enrich(shots: dict, data: bytes, raw: dict, positions: Optional[dict] = None) -> dict:
@@ -139,7 +160,7 @@ def enrich(shots: dict, data: bytes, raw: dict, positions: Optional[dict] = None
 
     try:
         from integration.damage import attribute
-        apply_damage(shots, attribute(data, raw))
+        apply_damage(shots, attribute(data, raw))       # the hit and shot logs are written by refine_match
     except Exception as e:                                       # noqa: BLE001 - enrichment only
         log.warning("damage attribution failed: %s", e)
 

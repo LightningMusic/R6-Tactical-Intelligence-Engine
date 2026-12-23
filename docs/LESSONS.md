@@ -16,6 +16,13 @@ Format: `date - what went wrong - what fixed it - rule`.
   a variable first.
 - Elijah's CPU at 100% during the 12-21 games was an agent's work running at the same time, not a fault in his PC.
   Rule: before calling a slowdown during a session a PC problem, ask whether an agent was running.
+- Step 13 (fights from the replay): the first comparison with stats.cc looked fine on the headline numbers but "hit
+  first and lost" over everyone was 59 against 91. Printing the fights that disagreed showed the cause in minutes:
+  the dying player's last hit is credited to nobody or written after their death. Rule: when a new number mostly
+  agrees with a reference, print the cases that don't before trusting the totals; the rest of the agreement can hide
+  a one-sided bias. Three of my own test expectations were wrong (miscounted fights), not the code: count the
+  fixture by hand once more before "fixing" code to a test.
+- `py` starts a child python.exe; setting the launcher's priority doesn't reach it. Set the child's priority too.
 
 ## 2026-12-22 - recorded more than asked, deployed less than built
 - A desktop capture was added under the game to fill the black minutes before OBS hooks Siege; Elijah didn't want the

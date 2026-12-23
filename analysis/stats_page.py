@@ -25,6 +25,7 @@ from typing import Any, Iterable, Optional
 
 from analysis.match_type import game_kind
 from analysis.rating import rate_rounds, score
+from analysis.replay_fights import KEYS as FIGHT_KEYS, round_fights
 from analysis.round_sides import ReadableRound, match_sides, norm, readable_rounds
 from analysis.trades import stored_trades, timed
 
@@ -57,6 +58,8 @@ class PlayerRound:
     fired_as: Optional[str] = None          # the name the round's fire record files this player under
     team_kills: int = 0                     # teammates the feed shows this player killing
     friendly_damage: int = 0                # damage to their own side, from the fire record (integration/damage.py)
+    fights: Optional[Any] = None            # replay_fights.PlayerFights; None: the round's fire record has no hit log
+    fought_as: Optional[str] = None         # the name the round's fights file this player under
 
 
 @dataclass
@@ -76,11 +79,13 @@ class RoundFacts:
     opening_called: Optional[bool] = None   # the enemy's opening pick was called out before it; None: not checked
     team_moments: tuple = ()                # moments that belong to the team, not one player
     started: Optional[float] = None         # epoch the round's recording began (exact, from the replay); None: unknown
+    fight_rows: tuple = ()                  # ((player, fight counts in replay_fights.KEYS order), ...) for all ten
 
 
 # What the moments list offers, in its order. A player's moments and the team's ("an opening pick nobody called").
 MOMENT_KINDS = ["Kills", "Deaths", "Opening kills", "Opening deaths", "Trades", "Clutches", "Enemy callouts",
-                "Opening picks not called", "Team kills"]
+                "Opening picks not called", "Team kills", "Hit first and lost", "Re-peeks",
+                "Died to the last enemy, team ahead"]
 
 
 @dataclass(frozen=True)
@@ -236,6 +241,8 @@ def match_rounds(match: Any, roster: set[int], events: Optional[dict], positions
             return op_of.get(n) or "someone"
 
         record = (shots or {}).get(r.round_number)
+        fought = round_fights(record, kills)                    # {} when the record has no hit log
+        fight_rows = tuple((n, pf.counts) for n, pf in fought.items())
         heard = spoken.get(r.round_number)
         lines = heard["lines"] if heard else None
         called = openings.get(r.round_number)
@@ -252,7 +259,8 @@ def match_rounds(match: Any, roster: set[int], events: Optional[dict], positions
                     match.match_id, played.date() if played else None, match.map or "Unknown",
                     (r.site or "").strip() or NO_SITE, r.side if team else OTHER_SIDE.get(r.side, r.side), won, kind,
                     opening["ours"] == team if opening else None, round_number=r.round_number,
-                    bans=_bans_for((bans or {}).get(r.round_number), team), gun_rows=_gun_rows(record))
+                    bans=_bans_for((bans or {}).get(r.round_number), team), gun_rows=_gun_rows(record),
+                    fight_rows=fight_rows)
                 if (team and called is not None and called.get("called") is not None and opening
                         and opening["ours"] != team
                         and norm(shown_as.get(opening["victim"], "")) == norm(called.get("victim"))):
@@ -301,6 +309,17 @@ def match_rounds(match: Any, roster: set[int], events: Optional[dict], positions
                         and ln.get("t") is not None]
             moments += [("Team kills", k["t"], f"{who(k.get('killer'))} killed teammate {who(k.get('victim'))}")
                         for k in team_kills if k.get("t") is not None]
+            fought_as = next((n for n in sorted(names) if n in fought), None)
+            pf = fought.get(fought_as) if fought_as else None
+            if pf is not None:
+                me = who(s.player.name)
+                moments += [("Hit first and lost", f.t0, f"{me} hit {who(f.opponent)} first and lost the fight")
+                            for f in pf.fights if f.hit_first and f.won is False]
+                moments += [("Re-peeks", d.t, f"{me} fought {who(d.killer)} again and died")
+                            for d in pf.deaths if d.repeek]
+                moments += [("Died to the last enemy, team ahead", d.t, f"{me} died to {who(d.killer)}, the last enemy "
+                                                                         "alive, with the team ahead")
+                            for d in pf.deaths if d.last_enemy]
             told[team].players.append(PlayerRound(
                 s.player_id, s.player.name, s.operator.name, s.kills, s.deaths,
                 feed_kills=len(mine), headshots=sum(bool(k.get("headshot")) for k in mine),
@@ -312,7 +331,7 @@ def match_rounds(match: Any, roster: set[int], events: Optional[dict], positions
                 clutch=clutch,
                 points=points.get((r.round_number, s.player_id)),
                 fire=fire, guns=guns, comms=_talk(heard, names), moments=tuple(moments), fired_as=fired_as,
-                team_kills=len(team_kills), friendly_damage=friendly))
+                team_kills=len(team_kills), friendly_damage=friendly, fights=pf, fought_as=fought_as))
         out += told.values()
     return out
 
@@ -420,6 +439,16 @@ class Totals:
     callouts: int = 0                       # lines with enemy information (analysis/comms_timeline.is_alert)
     openings_checked: int = 0               # rounds whose enemy opening pick was checked against the comms
     openings_called: int = 0
+    # Fights (analysis/replay_fights.py), in the player rounds whose fire record has a hit log
+    fight_rounds: int = 0
+    fights: dict = field(default_factory=lambda: dict.fromkeys(FIGHT_KEYS, 0))
+    fight_deaths: int = 0                   # deaths in those rounds
+    died_no_hit: int = 0                    # without having damaged the killer that round
+    died_after_kill: int = 0                # within 25 s of one of their own kills
+    died_ahead2: int = 0                    # with the team two or more up
+    died_last_enemy: int = 0                # to the last enemy alive, with the team ahead
+    died_traded: int = 0                    # and a teammate killed the killer within 5 s
+    repeeks: int = 0                        # to someone they had already fought that round
 
     def add_round(self, won: Optional[bool], opening_called: Optional[bool] = None) -> None:
         self.rounds += 1
@@ -457,6 +486,31 @@ class Totals:
             self.words += p.comms[1]
             self.talk_seconds += p.comms[2]
             self.callouts += p.comms[3]
+        if p.fights is not None:
+            self.fight_rounds += 1
+            self.add_fights(p.fights.counts)
+            for d in p.fights.deaths:
+                self.fight_deaths += 1
+                self.died_no_hit += not d.hit_killer
+                self.died_after_kill += d.after_own_kill
+                self.died_ahead2 += d.ahead2
+                self.died_last_enemy += d.last_enemy
+                self.died_traded += d.traded
+                self.repeeks += d.repeek
+
+    def add_fights(self, counts: Iterable[int]) -> None:
+        for k, v in zip(FIGHT_KEYS, counts):
+            self.fights[k] += v
+
+    @property
+    def fights_per_round(self) -> Optional[float]:
+        n = self.fights["first_n"] + self.fights["second_n"]
+        return n / self.fight_rounds if self.fight_rounds else None
+
+    def fight_rate(self, key: str) -> Optional[float]:
+        """first_won, first_lost, second_won or second_lost, out of the fights where they hit first (or second)."""
+        whole = self.fights[key.split("_")[0] + "_n"]
+        return self.fights[key] / whole if whole else None
 
     @property
     def hit_rate(self) -> Optional[float]:
@@ -662,6 +716,24 @@ def moments(chosen: list[RoundFacts], kind: str) -> list[Moment]:
     return out
 
 
+def fight_others(chosen: list[RoundFacts]) -> Totals:
+    """The fights of everyone else in the same rounds, both teams, each round once: what the chosen players' fight
+    numbers compare with. Its fight_rounds counts player rounds."""
+    chosen_names: dict[tuple[int, int], set[str]] = collections.defaultdict(set)
+    rows: dict[tuple[int, int], tuple] = {}
+    for r in chosen:
+        key = (r.match_id, r.round_number)
+        rows[key] = r.fight_rows
+        chosen_names[key] |= {p.fought_as for p in r.players if p.fought_as}
+    t = Totals()
+    for key, fight_rows in rows.items():
+        for name, counts in fight_rows:
+            if name not in chosen_names[key]:
+                t.fight_rounds += 1
+                t.add_fights(counts)
+    return t
+
+
 @dataclass
 class Summary:
     matches: int
@@ -670,6 +742,7 @@ class Summary:
     sites: list[SiteRow]                    # most rounds first
     bans: Bans = field(default_factory=Bans)
     guns: list[GunRow] = field(default_factory=list)
+    fight_others: Totals = field(default_factory=Totals)
 
 
 def summarize(chosen: list[RoundFacts]) -> Summary:
@@ -691,4 +764,4 @@ def summarize(chosen: list[RoundFacts]) -> Summary:
     return Summary(len({r.match_id for r in chosen}), total,
                    sorted(players.values(), key=lambda x: (-x[1].rounds, x[0])),
                    sorted(sites.values(), key=lambda x: (-x.both.rounds, x.map, x.site)), tally_bans(chosen),
-                   tally_guns(chosen))
+                   tally_guns(chosen), fight_others(chosen))
