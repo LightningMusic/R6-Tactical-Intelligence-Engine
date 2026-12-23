@@ -183,7 +183,31 @@ walked, darker where under 3% of the rounds went; walls = where nobody walked; p
 hits, in the replay's own frame; 62 of 67 of its rounds were matched to replays by start time. That names rooms on Villa, Lair,
 Chalet, Consulate, Calypso, Plane and Nighthaven. Reading them from the replay itself is **untested**.
 
-**Gas pipes and other props: Open.**
+**Gas pipes and other props: Partial** (2026-12-23). The pipe tested below is found; which of the other props
+are gas pipes is open. Scripts and outputs: `g11_pipe*.py` / `.txt` in
+`D:\R6_Archive\reports\replay_re\step11_map_data_2026-12-21`, pictures in its `props_2026-12-23`.
+- **Known pipe, known time:** stats.cc labels gas-pipe-fire damage twice, both on Fortress, with one source point
+  (-56.30, 72.30, 27.00) and who shot it: match 234 round 2 (about 85 s) and match 236 round 5 (216 s).
+- **The pipe is a fixed object:** introduced (`62 73 85 FE`) exactly at that point, level id `0x630157B535`, of type
+  `351CA56E`, the generic "breakable surface" type, so pipes were hiding among the walls and furniture (`g11_pipe.py`).
+- **What shooting it writes** (`g11_pipe2.py`): in rounds where nobody shot it, its id appears 3 times (introduction and
+  one change packet at the start); in the two shot rounds 40 and 22 times. A mid-round change packet (`60 73 85 FE`,
+  flag `40 01`) lands at **84.4 s and 215.4 s** by the movement clock (stats.cc: 85 s, 216 s). A record naming resource
+  **`0x5F2C1B6D64`** with the pipe's id (twice), a counter, hashes `e6b1a3cd` and `e0fa36d4` (`e0fa9e06` on Dec 16,
+  so it changes with the patch), what looks like an entity reference, and a point 1.2 m above the pipe. That record
+  isn't the ignition time (216.0 s in one round, 128.5 s near the round end in the other). Rows near the round end
+  give the pipe two flags set to 1.0.
+- **Every object that resource names, over the archive** (`g11_pipe3.py scan`, 1,418 rounds; `g11_pipe5.txt`): 44
+  objects on 17 maps, all of type `351CA56E` at fixed places seen in every match of their map, 1 to 34 rounds each,
+  at most two a round: Clubhouse 8, Consulate 4, Lair 4, Bank 3, Border 3, Calypso 3, Fortress 2 (the confirmed pipe,
+  and one more at the same height), Chalet, Coastline, Kafe, Kanal, Nighthaven, Oregon, Theme Park and Villa 2 each,
+  Outback 1. None on the map versions recorded before a re-release (old Villa, old Oregon, old Skyscraper, Tower,
+  House, Plane), which fits props that came with a later season. Every record has the same shape
+  (`g11_pipe6.py`), so the record can't tell a gas pipe from another prop that reacts to being shot (fire
+  extinguishers, if the game has them, untested).
+- **Open:** which of the 44 are gas pipes (Elijah, from the pictures; or a recording at a set-off time); whether the
+  entity reference in the record is the shooter; reading the flags at the round end as "burning" or "used".
+- Earlier tries, kept:
 - **Tried:** looked for `61` objects that recur at one spot across matches; for objects that effects start on but nothing
   introduces; and at impact records, which name the object that was hit.
 - **Showed:** no `61` object recurs except weapons at spawns. Some fixed ids that are never introduced start map-specific
@@ -191,8 +215,7 @@ Chalet, Consulate, Calypso, Plane and Nighthaven. Reading them from the replay i
   position not found. Impact records do name solid geometry: 90 objects are hit at one spot across matches, 356 within 3 m,
   341 wander (long walls), 3,968 were seen in one match only.
 - **Untested:** the surface codes `XX5F7F4D` in impact records as material names; building solid walls from
-  impacts; what changes when a pipe is shot (needs one replay where someone shoots a known pipe at a known time); the
-  item ids of the overlay's fire hits.
+  impacts; the item ids of the overlay's fire hits. (What changes when a pipe is shot: tested 2026-12-23, above.)
 
 Scripts and outputs: `D:\R6_Archive\reports\replay_re\step11_map_data_2026-12-21` (`m11_fixed.json` is the whole
 object list with ids and positions).
@@ -524,6 +547,29 @@ now takes a `trace` list that says how each drop was credited).
   `test_in_a_respawn_mode_an_enemy_on_an_operator_of_our_side_is_not_a_teammate`; the independent count in
   test_stats_page now leaves out rounds where more than five played one side's operators (the Dec 12 backup's feed
   has no team stamps).
+- **2026-12-23, the dying player's last hit: solved, on.** Found while checking step 13's fights (below): in a trade
+  that ends in a kill, the loser's hit on the killer is written, but their last shots are missing from the ammo stream,
+  so nothing explained the drop. Rule `damage.DYING_SHOT`: a drop no enemy shot explains, on a player who killed an
+  enemy 1 s before to 1 s after it, goes to the player they killed, as gun damage on the gun they fired last. Scored
+  against stats.cc's labelled hits on the 18 matches (`g13_dying.py` -> `g13_dying.txt` in
+  `D:\R6_Archive\reports\replay_re\step10_friendly_fire_2026-12-21`): 22 credits, 19 right (all bullet hits), the 3
+  wrong were gadget hits. Bullet hits credited to nobody 31 -> 12; health credited to nobody 4.4% -> 3.5%. Windows
+  tried: 2 s / 1 s (one more wrong bullet), 3 s / 1 s (the same), 2 s / 0 s (only 6 found), before the gadget rule
+  (one gadget hit more right, otherwise the same). Step 2's test over all its matches: wrong-player share 6.5% (rule
+  off, the same as the last number on record) -> 6.2%. Fire records are enrich version 7.
+- **2026-12-23, non-fatal friendly fire: still open.** New leads tried on the same labelled hits (`g13_cache.py` keeps
+  the decoded evidence in `g13_evidence.pkl`; `g13_friendly_look.py`, `g13_ff.py`, `g13_ff2.py`, `g13_ff3.py`):
+  - stats.cc's friendly bullets come from closer than enemy ones (source to impact median 4.7 m against 8.9 m; 42%
+    under 3 m against 4%). But among drops credited to nobody, the replay puts the right teammate a median 11.2 m from
+    the victim and the wrong one 13.0 m: distance doesn't separate them. (The replay's distances are trustworthy: for
+    correctly credited enemy bullets they match stats.cc's to a median 0.1 m.)
+  - What the wrong candidates really were: 15 gadget or environment hits (barbed wire 5, gas 15, gas pipe 2 and 12,
+    explosives) and 7 enemy bullets.
+  - Best rule: exactly one teammate firing within 1 s, facing the victim within 45 degrees, and the drop not a
+    gadget-sized tick (5, 15, under 8): 12 right, 1 wrong. But by night: Dec 15-17 10 right 0 wrong, Dec 21 2 right 1
+    wrong, though Dec 21 has as many friendly drops credited to nobody (17 each). Found by trying several knobs on
+    these same games, 13 credits in all. **Kept off**: a wrong credit blames a real teammate in the Stats tab. Needs
+    more labelled matches to test on games it wasn't found on.
 - 2026-12-22, stats.cc's siege.db used for a player review (last night, its matches 13-20 = our 229-236, all 8 games
   complete). Fights built from its damage events (bullet exchanges between two opponents, gaps ≤ 3 s; won = the other
   went down or died by you within 2 s). It records every player's damage, not only the overlay user's, so a lobby
