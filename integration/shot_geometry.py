@@ -14,6 +14,11 @@ across 2026-09..12 (55 rounds): 96.2% of 818 killing-second shots toward the vic
 all 11,321 shots toward any enemy. So about a quarter of all shots go where no enemy is, and the
 rule misfiles ~4% of real fight shots.
 
+2026-12-24: that timing looked about 1.3 s after each shot (the late stream runs behind the movement
+clock, LAG below). Read at the shot's own moment, on stats.cc's labelled bullet hits over 18 matches
+(shots that certainly hit a person): the victim is in the cone for 98.5% (82.6% before), and 82.6% of
+all shots go toward an enemy (76.9% before). So about one shot in six goes where no enemy is.
+
 Two limits, stated wherever the number is shown:
   * No walls in the model: an enemy behind cover in the cone still counts as "toward an enemy",
     so the share is an UPPER bound on shots at a visible person.
@@ -31,6 +36,11 @@ from integration import positions as _positions
 AIM_CONE = 30.0            # degrees; 94% of killing-second shots fall inside it (see above)
 MIN_RANGE = 0.5            # metres: an enemy on top of you has no meaningful bearing
 SECOND_PAD = 0.25          # facing samples just outside the shot's second still count
+# Bursts are timed by the late-stream clock, which runs behind the movement clock the facing samples are on: look at
+# the second the shot really happened (positions.LATE_STREAM_LAG). Measured 2026-12-24 on stats.cc's labelled bullet
+# hits over 18 matches: the victim was inside the cone for 82.6% of them with the old timing, 98.5% with the lag; all
+# shots toward an enemy 76.9% -> 82.6%. 0 = the old timing.
+LAG = _positions.LATE_STREAM_LAG
 
 
 def _best_angle(me_pts: list, enemy_pts: list, t: float) -> Optional[float]:
@@ -64,6 +74,7 @@ def aimed_shots(bursts: list[tuple], positions: dict, teams: dict[str, object],
         lambda: {"toward_enemy": 0, "away": 0, "unknown": 0, "weapons": {}})
     for t, who, n, eid, *_ in bursts:
         row = out[who]
+        t = t - LAG                                      # the shot's own moment on the movement clock
         me = players.get(who)
         if not me or not any(p[4] is not None and t - SECOND_PAD <= p[0] <= t + 1 + SECOND_PAD
                              for p in me["pts"]):

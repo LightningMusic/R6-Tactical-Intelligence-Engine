@@ -46,6 +46,12 @@ SPAWN_WINDOW = 0.02              # share of the stream within which a side's bod
 ATTACKER_LINK = (b"\x21\x04\xff", b"\x01\x04", b"\x21\x01\xff", b"\x01\x01")     # what sits between an attacker's id and body
 MIN_SAMPLES = 200                # fewer packets than this is not a player's body
 FORMAT_VERSION = 1
+# The late stream (shots, health, gadget counters; damage.late_clock) is written behind this module's clock: a late-
+# stream second t happened at about t - LATE_STREAM_LAG here. Measured 2026-12-24 on stats.cc's 2,102 labelled bullet
+# hits over 18 matches: the shooter's position is nearest the shot origin at late second + 0.5 - 1.8 s (median, the same
+# in every match), and the killer's last shot is stamped 1-2 s after the kill feed's second in 190 of 216 kills.
+# docs/RESEARCH_FINDINGS.md, "Two clocks". Read a position or a facing for a late-stream time at t - LATE_STREAM_LAG.
+LATE_STREAM_LAG = 1.3
 
 
 def _ref_at(data: bytes, i: int) -> Optional[int]:
