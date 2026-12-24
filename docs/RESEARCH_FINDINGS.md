@@ -553,9 +553,21 @@ either. The vote happens in the lobby before recording starts, so it may not be 
     with it nor planted). It also answers 43 of the 59 rounds stats.cc saved no pickups for.
   - Checked on video (`d6_video.py`, 12-21 recording): at 80 s of two rounds it names Elijah, his screen shows the
     defuser icon and the "X DROP" prompt; a third frame, a round it gives to Tanner, shows Elijah on a drone, no prompt.
-  - Built: `integration/defuser_carrier.py` (`bursts`, `dropper`, `carriers`) with tests; not stored or shown in the app
-    yet. **Open:** the 5 unknown rounds' carrier (a pickup or hand-out record; the five one-packet entities at 45 s are
-    the lead), and the fallback planter taken from the replay (`objective_attempts`) instead of stats.cc in the check.
+  - Built: `integration/defuser_carrier.py` (`bursts`, `dropper`, `carriers`, `round_carriers`) with tests.
+  - **In the app** (Elijah's go, 2026-12-24, 79b524e): fire record version 9 keeps `"defuser"` = {first, how, drops};
+    the Stats tab shows "Carried the defuser" (share of the attack rounds where the replay names the first carrier) and
+    a "Defuser drops" moment; the debrief's objective section lists our first carriers and drops. Checked through the
+    app's own `round_fire` on the 106 labelled rounds, the planter fallback taken from the replay
+    (`objective_attempts`): first carrier 41 right, 2 wrong, 4 unknown of 47 (`d8_enrich_check.py` →
+    `d8_enrich_check.txt`). **Open:** the 4 unknown rounds' carrier (a pickup or hand-out record; the five one-packet
+    entities at 45 s are the lead).
+  - Live the same day: stick rebuilt (packaged app checked: version 9) and its database re-read on a copy (1,375
+    rounds, 0 failed; only fire records changed, every other total identical; 1,285 rounds with a carrier record, 1,073
+    naming the first carrier), written back with `matches.db.bak-defuser-20261224` beside it. Server: busy check IDLE,
+    redeployed (healthy, runs version 9), copy re-read (453 rounds, 0 failed; 452 records, 387 with a first carrier),
+    merged with the server stopped (453 updated, integrity ok), backup `matches.db.bak-defuser-20261224`. Roster, all
+    games, carried first: Elijah 112 of 547 attack rounds read (20%), James 38/222, Hector 16/180, Carter 11/58, Will
+    14/42; 237 defuser-drop moments. Files `D:\R6_Archive\stick_defuser_2026-12-24`, `server_defuser_2026-12-24`.
 
 ## Sensitivity
 
