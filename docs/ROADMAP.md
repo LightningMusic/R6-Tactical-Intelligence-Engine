@@ -413,6 +413,11 @@ Notes:
   rule using one teammate firing + facing + "not a gadget tick" scored 12 right, 1 wrong, but only 2 of 3 on the Dec 21
   night and on the games it was found on, so it stays off. Distance from the shooter doesn't separate friendly hits.
   Details in `docs/RESEARCH_FINDINGS.md`.
+  - Live the same day: stick rebuilt (packaged code checked) and its database re-read (1,375 rounds, 0 failed; roster
+    damage +1.0%, nothing else changed; `D:\R6_Archive\stick_dyingshot_2026-12-23`). Server (Elijah's go): busy check
+    IDLE, redeployed (healthy, the container runs the rule), its database re-read on a copy (453 rounds, 0 failed;
+    only fire records changed; damage +1.1%) and merged back with the server stopped: 453 updated, integrity ok, backup
+    `matches.db.bak-dyingshot-20261223` beside it. Files in `D:\R6_Archive\server_dyingshot_2026-12-23`.
 
 ## [~] Step 11. Map data
 
