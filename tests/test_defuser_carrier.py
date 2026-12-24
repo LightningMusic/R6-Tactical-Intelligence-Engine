@@ -30,3 +30,25 @@ def test_a_player_dead_for_a_while_is_not_the_dropper():
     pos = _pos(Ash_P=(10.0, 0.0), Sledge_P=(11.5, 0.0))
     pos["died"] = {"Ash_P": 60.0}
     assert DC.dropper((100.0, 10.0, 0.0, 0.0), pos["players"], ["Ash_P", "Sledge_P"], pos["died"]) == "Sledge_P"
+
+
+def test_the_stats_page_reads_the_carrier_for_attack_rounds_only():
+    from analysis.stats_page import _carried
+    rec = {"defuser": {"first": "Elijah_P", "how": "first drop", "drops": [[127.4, "Elijah_P"], [180.0, "James_P"]]}}
+    assert _carried(rec, {"elijah_p"}, "attack", True) == (True, [(127.4, "Elijah_P")])
+    assert _carried(rec, {"james_p"}, "attack", True) == (False, [(180.0, "James_P")])
+    assert _carried(rec, {"elijah_p"}, "defense", True)[0] is None
+    assert _carried({"defuser": {"first": None, "drops": []}}, {"elijah_p"}, "attack", True) == (None, [])
+    assert _carried({}, {"elijah_p"}, "attack", True) == (None, [])         # a record from before version 9
+
+
+def test_the_debrief_lists_our_first_carriers_and_drops():
+    from analysis.team_facts import defuser_lines
+    shots = {1: {"defuser": {"first": "Eli", "drops": [[107.0, "Eli"]]}},
+             2: {"defuser": {"first": "Jim", "drops": []}},
+             3: {"defuser": {"first": "Enemy1", "drops": [[90.0, "Enemy1"]]}},
+             4: {"defuser": {"first": "Eli", "drops": []}}}
+    lines = defuser_lines(shots, {"eli", "jim"}, {"eli": "Elijah", "jim": "James"})
+    assert lines == ["- Carried the defuser first: Elijah (R1, R4), James (R2).",
+                     "- Dropped the defuser (killed with it, or let it go): Elijah R1 at 1:47 in."]
+    assert defuser_lines({1: {}}, {"eli"}) == []

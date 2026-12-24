@@ -93,3 +93,34 @@ def carriers(burst_list: list, positions: Optional[dict], attackers: Iterable[st
     if planter:
         return {"first": planter, "how": "planter", "drops": drops}
     return {"first": None, "how": None, "drops": drops}
+
+
+def _roles(raw: dict) -> dict[str, str]:
+    teams = raw.get("teams") or []
+    out = {}
+    for p in raw.get("players") or []:
+        i = p.get("teamIndex")
+        if p.get("username") and i is not None and i < len(teams):
+            out[p["username"]] = "attack" if teams[i].get("role") == "Attack" else "defense"
+    return out
+
+
+def round_carriers(data: bytes, raw: dict, positions: Optional[dict] = None,
+                   t_at: Optional[Callable[[int], float]] = None) -> Optional[dict]:
+    """carriers() for one round straight from the replay: the attackers from the header, the planter from the first
+    plant attempt (only the carrier can start one; replay_utility.objective_attempts). None when movement doesn't
+    decode or the attacking side isn't known."""
+    if t_at is None or positions is None:
+        decoded, t_at = _positions.decode_round_timed(data, raw, hz=4.0)
+        positions = positions or decoded
+    roles = _roles(raw)
+    attackers = [u for u, r in roles.items() if r == "attack"]
+    if not positions or not t_at or not attackers:
+        return None
+    planter = None
+    try:
+        from integration.replay_utility import objective_attempts
+        planter = next((a.username for a in objective_attempts(data, roles) if a.kind == "plant" and a.username), None)
+    except Exception:                                    # noqa: BLE001 - the drops still answer most rounds
+        planter = None
+    return carriers(bursts(data, t_at), positions, attackers, planter)

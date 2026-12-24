@@ -35,7 +35,9 @@ log = logging.getLogger(__name__)
 # 8: friendly fire that isn't a team kill: a drop no enemy explains goes to the one teammate firing and facing the victim,
 #    the facing read at the shot's own moment (damage.FRIENDLY, gadget_damage.LATE_LAG; 9 of 9 right against stats.cc);
 #    shot direction read at the shot's own moment too (shot_geometry.LAG: shots toward an enemy 76.9% -> 82.6%).
-ENRICH_VERSION = 8
+# 9: who carried the defuser (integration/defuser_carrier.py): "defuser" = {"first", "how", "drops"} on the round;
+#    40 of 42 first carriers right against stats.cc's saved defuser events, 43 of 48 drops.
+ENRICH_VERSION = 9
 
 
 def logs(trace: list[dict], evidence: dict) -> dict:
@@ -145,6 +147,7 @@ def enrich(shots: dict, data: bytes, raw: dict, positions: Optional[dict] = None
     players = shots.get("players") or {}
     if not players:
         return shots
+    t_at = None                                                  # the movement clock, when this decodes movement
 
     try:
         from integration.weapons import round_weapons
@@ -184,7 +187,7 @@ def enrich(shots: dict, data: bytes, raw: dict, positions: Optional[dict] = None
         from integration.damage import _bursts
         from integration.shot_geometry import aimed_shots
         if positions is None:
-            positions = _positions.decode_round(data, raw, hz=4.0)
+            positions, t_at = _positions.decode_round_timed(data, raw, hz=4.0)
         if positions and positions.get("players"):
             teams = {p.get("username"): p.get("teamIndex") for p in (raw.get("players") or [])
                      if p.get("username")}
@@ -200,6 +203,16 @@ def enrich(shots: dict, data: bytes, raw: dict, positions: Optional[dict] = None
                         w.update(shots_toward_enemy=wg["toward_enemy"], shots_away=wg["away"])
     except Exception as e:                                       # noqa: BLE001 - enrichment only
         log.warning("shot direction failed: %s", e)
+
+    try:
+        from integration.defuser_carrier import round_carriers
+        carried = round_carriers(data, raw, positions=positions, t_at=t_at)
+        if carried is not None:
+            shots["defuser"] = carried
+        else:
+            shots.pop("defuser", None)
+    except Exception as e:                                       # noqa: BLE001 - enrichment only
+        log.warning("defuser carrier failed: %s", e)
 
     shots["enrich_version"] = ENRICH_VERSION
     return shots

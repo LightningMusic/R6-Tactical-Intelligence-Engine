@@ -60,6 +60,8 @@ class PlayerRound:
     friendly_damage: int = 0                # damage to their own side, from the fire record (integration/damage.py)
     fights: Optional[Any] = None            # replay_fights.PlayerFights; None: the round's fire record has no hit log
     fought_as: Optional[str] = None         # the name the round's fights file this player under
+    carried: Optional[bool] = None          # carried the defuser first this round (integration/defuser_carrier.py);
+                                            # None: not an attack round, or the replay can't say who
 
 
 @dataclass
@@ -85,7 +87,7 @@ class RoundFacts:
 # What the moments list offers, in its order. A player's moments and the team's ("an opening pick nobody called").
 MOMENT_KINDS = ["Kills", "Deaths", "Opening kills", "Opening deaths", "Trades", "Clutches", "Enemy callouts",
                 "Opening picks not called", "Team kills", "Hit first and lost", "Re-peeks",
-                "Died to the last enemy, team ahead"]
+                "Died to the last enemy, team ahead", "Defuser drops"]
 
 
 @dataclass(frozen=True)
@@ -144,6 +146,16 @@ def _fire(record: Optional[dict], names: set[str]) -> tuple[Optional[tuple], tup
                  for w in p.get("weapons") or [] if w.get("shots"))
     return (int(p.get("shots") or 0), int(p.get("hits") or 0), int(p.get("damage") or 0),
             int(p.get("damage_shots") or 0)), guns, filed, int(p.get("friendly_damage") or 0)
+
+
+def _carried(record: Optional[dict], names: set[str], side: Optional[str], read: bool) -> tuple[Optional[bool], list]:
+    """(carried the defuser first, [(t, name) for each drop of theirs]) from a round's fire record (version 9). carried
+    is None unless it is an attack round whose record names the first carrier."""
+    dz = (record or {}).get("defuser") or {}
+    drops = [(float(t), w) for t, w in dz.get("drops") or [] if w and norm(w) in names and t is not None]
+    if not read or side != "attack" or not dz.get("first"):
+        return None, drops
+    return norm(dz["first"]) in names, drops
 
 
 def _gun_rows(record: Optional[dict]) -> tuple:
@@ -287,6 +299,7 @@ def match_rounds(match: Any, roster: set[int], events: Optional[dict], positions
                           and teammate(k.get("victim"))]
             died = any(norm(k.get("victim")) in names for k in kills)
             fire, guns, fired_as, friendly = _fire(record, names)
+            carried, dropped = _carried(record, names, told[team].side, fire is not None)
             clutch = won if alone is not None and not names & alone[0] else None
             moments = [("Kills", k["t"], f"{who(k.get('killer'))} killed {who(k.get('victim'))}"
                         + (" · headshot" if k.get("headshot") else "")) for k in mine if k.get("t") is not None]
@@ -309,6 +322,7 @@ def match_rounds(match: Any, roster: set[int], events: Optional[dict], positions
                         and ln.get("t") is not None]
             moments += [("Team kills", k["t"], f"{who(k.get('killer'))} killed teammate {who(k.get('victim'))}")
                         for k in team_kills if k.get("t") is not None]
+            moments += [("Defuser drops", t, f"{who(w)} dropped the defuser") for t, w in dropped]
             fought_as = next((n for n in sorted(names) if n in fought), None)
             pf = fought.get(fought_as) if fought_as else None
             if pf is not None:
@@ -331,7 +345,7 @@ def match_rounds(match: Any, roster: set[int], events: Optional[dict], positions
                 clutch=clutch,
                 points=points.get((r.round_number, s.player_id)),
                 fire=fire, guns=guns, comms=_talk(heard, names), moments=tuple(moments), fired_as=fired_as,
-                team_kills=len(team_kills), friendly_damage=friendly, fights=pf, fought_as=fought_as))
+                team_kills=len(team_kills), friendly_damage=friendly, fights=pf, fought_as=fought_as, carried=carried))
         out += told.values()
     return out
 
@@ -449,6 +463,8 @@ class Totals:
     died_last_enemy: int = 0                # to the last enemy alive, with the team ahead
     died_traded: int = 0                    # and a teammate killed the killer within 5 s
     repeeks: int = 0                        # to someone they had already fought that round
+    carry_rounds: int = 0                   # attack rounds where the replay says who carried the defuser first
+    carried: int = 0                        # ...and it was them
 
     def add_round(self, won: Optional[bool], opening_called: Optional[bool] = None) -> None:
         self.rounds += 1
@@ -470,6 +486,9 @@ class Totals:
         self.clutches += p.clutch is not None
         self.clutches_won += p.clutch is True
         self.team_kills += p.team_kills
+        if p.carried is not None:
+            self.carry_rounds += 1
+            self.carried += p.carried
         if p.points is not None:
             self.rated += 1
             self.points += p.points

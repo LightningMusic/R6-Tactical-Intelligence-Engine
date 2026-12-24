@@ -25,7 +25,7 @@ KINDS = [("All games", None), ("Scrims (custom lobbies)", "Scrim"), ("Solo (ever
 DATES = [("All time", None), ("Last 7 days", 7), ("Last 30 days", 30), ("Last 90 days", 90),
          ("Choose dates…", CHOOSE_DATES)]
 PLAYER_COLUMNS = ["Player", "Rounds", "Rounds won", "Rating", "Kills", "Deaths", "First kills", "First deaths",
-                  "Trades", "Deaths avenged", "Clutches won", "Headshots", "Team kills"]
+                  "Trades", "Deaths avenged", "Clutches won", "Headshots", "Team kills", "Carried the defuser"]
 SITE_COLUMNS = ["Map", "Site", "Rounds", "Rounds won", "Won on attack", "Won on defense", "First kills", "First deaths"]
 BAN_COLUMNS = ["Banned by", "Operator", "Side", "Games", "Rounds won while banned"]
 SHOOTING_COLUMNS = ["Player", "Rounds read", "Shots a round", "Shots that hit", "Damage a shot", "Damage a round",
@@ -124,7 +124,9 @@ def player_cells(name: str, t: Totals) -> list[Cell]:
     return [(name, 0), count(t.rounds), share(t.win_rate, t.won, t.decided), rating(t), count(t.kills), count(t.deaths),
             count(t.first_kills), count(t.first_deaths), count(t.trades),
             share(t.avenged_rate, t.avenged, t.timed_deaths), share(t.clutch_rate, t.clutches_won, t.clutches),
-            share(t.headshot_rate, t.headshots, t.feed_kills), count(t.team_kills)]
+            share(t.headshot_rate, t.headshots, t.feed_kills), count(t.team_kills),
+            # of the attack rounds where the replay says who carried it first (integration/defuser_carrier.py)
+            share(t.carried / t.carry_rounds if t.carry_rounds else None, t.carried, t.carry_rounds)]
 
 
 class _Item(QTableWidgetItem):

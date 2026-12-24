@@ -1281,6 +1281,34 @@ def objective_lines(o: dict[str, Any], display: Optional[dict[str, str]] = None,
     return out
 
 
+def defuser_lines(shots: Optional[dict[int, dict]], ours: Optional[set[str]],
+                  display: Optional[dict[str, str]] = None) -> list[str]:
+    """Who of ours carried the defuser first each attack round, and who dropped it, from the fire records' "defuser"
+    (integration/defuser_carrier.py; 40 of 42 first carriers right against stats.cc). Rounds where the first carrier
+    isn't one of ours are the other team's attack rounds, or rounds the replay can't say: left out."""
+    if not shots or not ours:
+        return []
+    display = display or {}
+    name = lambda u: display.get(norm(u), u)                     # noqa: E731
+    first: dict[str, list[int]] = {}
+    drops: list[tuple[int, float, str]] = []
+    for rn, rec in sorted(shots.items()):
+        dz = (rec or {}).get("defuser") or {}
+        if dz.get("first") and norm(dz["first"]) in ours:
+            first.setdefault(name(dz["first"]), []).append(int(rn))
+        for t, w in dz.get("drops") or []:
+            if w and norm(w) in ours and t is not None:
+                drops.append((int(rn), float(t), name(w)))
+    out = []
+    if first:
+        out.append("- Carried the defuser first: " + ", ".join(
+            f"{who} ({', '.join(f'R{n}' for n in rs)})" for who, rs in sorted(first.items(), key=lambda kv: -len(kv[1]))) + ".")
+    if drops:
+        out.append("- Dropped the defuser (killed with it, or let it go): " + ", ".join(
+            f"{who} R{rn} at {int(t) // 60}:{int(t) % 60:02d} in" for rn, t, who in drops) + ".")
+    return out
+
+
 def player_objective(events: dict[int, dict], ours: Optional[set[str]]) -> dict[str, dict[str, Any]]:
     """norm(username) -> {"plants": [(round, op)], "defuses": [...], "cut": n}: the plants and defuses
     each of our players made, from the replay's countdowns."""
@@ -1881,6 +1909,14 @@ def callout_coverage_lines(match: Any, timeline: Optional[dict]) -> list[str]:
     return lines
 
 
+def _safe(fn, *args) -> list[str]:
+    """A nicety's lines, or none: never a reason to lose the debrief."""
+    try:
+        return fn(*args)
+    except Exception:                                      # noqa: BLE001
+        return []
+
+
 def build_match_facts(match: Any, ours: Optional[set[str]], events: dict[int, dict],
                       display: dict[str, str], report_players: Optional[set[str]] = None,
                       usual: Optional[dict[str, int]] = None, positions: Optional[dict[int, dict]] = None,
@@ -1982,7 +2018,7 @@ def build_match_facts(match: Any, ours: Optional[set[str]], events: dict[int, di
         "opening_lines": opening_lines(opening),
         "clutches": clutch_lines(events, ours, display),
         "objective": objective,
-        "objective_lines": objective_lines(objective, display, report_players),
+        "objective_lines": objective_lines(objective, display, report_players) + _safe(defuser_lines, shots, ours, display),
         "plant_timing_lines": plant_timing_out,
         "objective_fit_lines": objective_fit_out,
         "callout_outcome_lines": callout_outcome_out,
