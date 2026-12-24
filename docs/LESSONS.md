@@ -17,6 +17,17 @@ Format: `date - what went wrong - what fixed it - rule`.
 - A narrow screenshot looked cut off; headless Edge won't go below 492 px. Measure scrollWidth before calling a page
   broken.
 
+## 2026-12-24 - two clocks mixed for weeks
+- Positions (movement clock, pinned to the kill feed) were read at late-stream times (shots, health), which are
+  written about 1.3 s after the event. The friendly-fire facing rule scored "about half right" and was switched off,
+  and the "toward an enemy" share called a quarter of all shots aimless; read at the shot's own moment they are 9 of 9
+  right and one in six (ecf3d09, d2341d2). Found by testing the yaw against stats.cc's shot directions, not by tuning a
+  rule. Rule: before any rule mixes two streams, check both clocks against an outside source; when a rule fails, check
+  its timing before its thresholds.
+- My first pitch test read the hand transforms 1.8 s late too; on 171 hits one value reached r = 0.39 and looked like a
+  lead. Aligned, over 1,797 hits, nothing passed 0.11. Rule: confirm the alignment on something known (yaw) and use
+  the whole labelled set before reading anything into a correlation.
+
 ## 2026-12-23 - the hand report, rebuilt as code
 - Turning the 12-21 review into a tool showed what by-hand work drifts on: the alive counts mixed "before" and "after"
   his death, and one re-peek was missed. Rule: when a hand analysis will be repeated, write its rules down as code and

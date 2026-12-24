@@ -80,7 +80,11 @@ Scripts and outputs: `D:\R6_Archive\reports\replay_re\pitch_2026-12-24` (`p7_ali
 - Same kind of comparison, not changed: `integration/reload_timing.py` (caught reloading) compares reload start and
   end (late stream) with the kill feed's second, so a reload that ended just before a death can look as if it was still
   going. Untested: nothing labels reloads; a check would need recordings at the deaths it flags.
-- Untested: re-measuring the trap distances with the lag.
+- Trap distances re-measured with the lag (`step10_friendly_fire_2026-12-21/g14_traps.py` → `g14_traps.txt`, labelled
+  non-bullet hits whose instigator owned a trap): Surya gates closer (3.4–4.6 m → 1.9–4.0 m), T.R.I.P. and Welcome Mat
+  further, Gu mixed. Scores: lag off 52 right / 8 wrong; lag on 49 / 5; lag on with limits x1.25 50 / 8, x1.5 48 / 12;
+  lag off x1.25 50 / 12. No setting is better on both counts, so the trap check keeps the old timing. A trap's damage
+  may be written on a different schedule from a gun's; untested.
 
 ## Round header
 
@@ -96,6 +100,16 @@ round). Pairs are `[length byte][7 zero bytes][bytes]`, up to `teamscore1`.
   (`r6-dissect/dissect/header.go`).
 - Note: `read_header` returns a dict, so repeated keys (the ten players) overwrite each other. To read every player,
   walk the pairs as a list (`D:\R6_Archive\stick_opfix_2026-12-18\hdrpairs.py`).
+- **The header's bulk is a time table: partial** (2026-12-24, `D:\R6_Archive\reports\replay_re\header_index_2026-12-24`,
+  `h1_table.py`–`h4_marker.py`). After `teamscore1` come the playlist keys, then a count and that many 12-byte entries
+  `[u32 n][f64 seconds]`: n counts 0, 1, 2, ...; the seconds rise monotonically from 0 to the round's whole length
+  (214.9, 227.6, 225.4 s in three Nighthaven rounds), median step 6.3 ms, 32,000–34,000 entries, about 380 KB, almost
+  all of the 290–410 KB header. Just before the count sit two more u32 (6,328,047 and 2,593,068 in one round), meaning
+  untested. Looks like the replay's own seek index (entry → time). Tried linking it to the body: n written as a u32
+  with a fixed prefix (no); a byte pattern that occurs once per entry (`00 80 3f 07`, 32,335 times for 32,337 entries,
+  turned out to be one entity's recurring record, not a frame mark). **Open:** what each entry indexes (a packet, a
+  zstd chunk, a byte range). If it can be tied to the body it gives every packet an exact time, which would replace
+  the interpolated movement clock and the late stream's whole seconds.
 
 **2026-12-18, operator audit:** every replay header in the archive compared with the stick's database: 456
 attacker player-rounds in matches 7–108 had the pre-swap pick stored. Checked against the guns each player fired

@@ -441,6 +441,17 @@ stays off. Late hits beyond the dying shot stay open (the enemy-shot rule is sti
 The same lag made "shots toward an enemy" (fire discipline) look later than the shot: with it, 98.5% of shots stats.cc
 says hit a person count as toward an enemy (82.6% before), and the share of all shots toward an enemy is 82.6% (76.9%
 before); fixed in `shot_geometry` (branch `roadmap/step-10-shot-lag`).
+- Live the same day (Dec 18 rule, no ask): both merged to main (ecf3d09, d2341d2); the stick rebuilt twice (the
+  packaged app checked: lag 1.3, friendly fire on at 45 degrees, version 8) and its database re-read on a copy (1,375
+  rounds, 0 failed; only fire records changed; damage dealt and hits unchanged; damage to teammates 7,933 -> 11,216;
+  shots toward an enemy 77.1% -> 82.3%), written back with `matches.db.bak-ffv8-20261224` beside it. Roster: Elijah
+  338 -> 436 to teammates, 76.8% -> 80.6% toward an enemy; James 110 -> 311, 77.3% -> 81.4%; Hector 100 -> 250, 79.4%
+  -> 87.3%. Server: busy check IDLE, redeployed (healthy, the container runs the new code), its copy re-read (453
+  rounds, 0 failed, damage unchanged, to teammates 1,921 -> 3,515, toward an enemy 78.9% -> 83.7%) and merged with the
+  server stopped (453 updated, integrity ok), backup `matches.db.bak-ffv8-20261224`. Files in
+  `D:\R6_Archive\stick_ffv8_2026-12-24` and `D:\R6_Archive\server_ffv8_2026-12-24`. Not checked on video: the new
+  friendly credits (stats.cc's labels are the check). Step 10 stays [~] for late hits beyond the dying shot and
+  friendly fire from gadgets and fire.
 
 ## [~] Step 11. Map data
 
