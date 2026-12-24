@@ -29,6 +29,7 @@ import collections
 import math
 from typing import Any, Callable, Iterable, Optional
 
+from integration import positions as _positions
 from integration.gadgets import _norm
 
 # Which operators can carry each damaging secondary gadget: from the database's operator options, which are synced
@@ -53,7 +54,7 @@ SECONDARY_CARRIERS: dict[str, frozenset[str]] = {
 # stats.cc matches: the shooter's replay position is nearest stats.cc's shot origin at late second + 0.5 - 1.8 s
 # (median, the same in every match and all through the round), and there their facing is within 1.6 degrees of the
 # shot's direction (median; 94% within 15). docs/RESEARCH_FINDINGS.md, "Two clocks". 0 = the old behaviour.
-LATE_LAG = 1.3
+LATE_LAG = _positions.LATE_STREAM_LAG
 # Also use LATE_LAG for where the victim stood and whether a trap was placed yet? Off: the trap distances were measured
 # on the old timing, and with the lag gadget credit went 52 right / 8 wrong -> 49 / 5 on the 18 stats.cc matches (fewer
 # wrong, fewer right; g14_score.txt). Facing always uses it.

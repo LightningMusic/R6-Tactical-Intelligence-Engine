@@ -438,6 +438,9 @@ within 1.6 degrees of the shot direction). Read at the shot's own moment, the ru
 victim within 45 degrees, no tick-sized drops) credits 9 drops on the 18 matches, all 9 right, on both nights; friendly
 fire credited right 22 → 31 of 80, gun and gadget credit unchanged. Fire record version 8. The own side's gadget rule
 stays off. Late hits beyond the dying shot stay open (the enemy-shot rule is still 1 right, 9 wrong with the lag).
+The same lag made "shots toward an enemy" (fire discipline) look later than the shot: with it, 98.5% of shots stats.cc
+says hit a person count as toward an enemy (82.6% before), and the share of all shots toward an enemy is 82.6% (76.9%
+before); fixed in `shot_geometry` (branch `roadmap/step-10-shot-lag`).
 
 ## [~] Step 11. Map data
 

@@ -43,3 +43,13 @@ def test_debrief_reports_share_toward_enemy_and_damage_per_such_shot():
     text = "\n".join(fire_discipline_lines(fd, {"eli": "Elijah"}))
     assert "67% of shots toward an enemy (3.00 damage per such shot)" in text
     assert "upper bound" in text
+
+
+def test_a_shot_is_judged_by_where_the_shooter_faced_when_it_was_fired(monkeypatch):
+    # 2026-12-24: a burst stamped at late-stream second 50 was fired about LAG s earlier on the movement clock.
+    # The shooter faces the foe until 49.25, then turns away.
+    pts = [[t / 4, 0.0, 0.0, 0.0, 0.0 if t / 4 < 49.25 else 180.0] for t in range(160, 240)]
+    pos = {"players": {"me": {"pts": pts}, "foe": _track(10, 0, 0.0)}, "died": {}}
+    assert G.aimed_shots([(50, "me", 2, 7)], pos, TEAMS)["me"]["toward_enemy"] == 2
+    monkeypatch.setattr(G, "LAG", 0.0)
+    assert G.aimed_shots([(50, "me", 2, 7)], pos, TEAMS)["me"]["away"] == 2

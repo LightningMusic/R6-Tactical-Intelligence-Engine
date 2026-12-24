@@ -69,9 +69,18 @@ Scripts and outputs: `D:\R6_Archive\reports\replay_re\pitch_2026-12-24` (`p7_ali
   now moves the facing check (`gadget_damage.facing`) back by that much. The trap check (where the victim stood when
   hit) keeps the old timing: with the lag, gadget credit went 52 right / 8 wrong → 49 / 5 on the 18 matches, fewer
   wrong but fewer right, because the trap distances were measured on the old timing (`TRAP_LAG`, off). Fights
-  (`analysis/replay_fights.py`) already move a hit written after a death back before it (`LATE_WRITE`), and
-  `shot_geometry` looks over a whole second, so neither was changed. Untested: re-measuring the trap distances with the
-  lag; the "toward an enemy" share with the lag.
+  (`analysis/replay_fights.py`) already move a hit written after a death back before it (`LATE_WRITE`), so they were
+  not changed.
+- **Shot direction ("toward an enemy", `integration/shot_geometry.py`) was read too late** (`p11_aimed.py`): it looked
+  at the facing samples of the burst's late-stream second, about 1.3 s after the shot. On stats.cc's labelled bullet
+  hits (shots that certainly hit a person) the victim was in the 30-degree cone for 82.6% of them (1,195 of 1,447);
+  with the lag 98.5% (1,684 of 1,709, and more hits measurable). All shots toward an enemy: 76.9% → 82.6%. So about one
+  shot in six goes where no enemy stood, not one in four. `shot_geometry.LAG` (= `positions.LATE_STREAM_LAG`), fire
+  record version 8.
+- Same kind of comparison, not changed: `integration/reload_timing.py` (caught reloading) compares reload start and
+  end (late stream) with the kill feed's second, so a reload that ended just before a death can look as if it was still
+  going. Untested: nothing labels reloads; a check would need recordings at the deaths it flags.
+- Untested: re-measuring the trap distances with the lag.
 
 ## Round header
 
@@ -128,7 +137,12 @@ clock as shown), `DefuserPlantComplete`, `DefuserDisableComplete`; team win cond
 Places: `analysis/places.py` learns floors and bomb-site areas from where players stood. Room names exist only where
 someone labelled them on `/rooms` (Border, Chalet, Coastline, Kanal). The game itself shows a room name on screen
 ("B Servers", "EXT Forklift Alley"); the stats.cc overlay's file has those names with coordinates (see "Map state and map
-data"). Finding the label in the replay is **open, untested**.
+data"). Finding the label in the replay is **open**. 2026-12-24 (`D:\R6_Archive\reports\replay_re\rooms_2026-12-24`,
+`r1_strings.py`, `r2_labels.py`): one Nighthaven Labs round's body (73 MB) searched for room names as ASCII and UTF-16,
+and for any place-shaped label ("B Servers", "1F Bar", "EXT ..."). Only the round's bomb site is there as text: `B
+Assembly<br/>B Tank` near the start, and `B Assembly`, `B Tank` near the end (r6-dissect already reads the site).
+No room names in either encoding. Untested: other maps, and room names held as ids (the HUD label may come from the
+game's own map data by position).
 
 ## Map state and map data
 
@@ -426,8 +440,31 @@ show as soft breaches by Fuze.
 `integration/bans.py`. Checked 12 of 12 against stats.cc.
 
 Map vote: **open.** Tried: the header (names only the map played) and the ban records; stats.cc doesn't save a vote
-either. The vote happens in the lobby before recording starts, so it may not be in the file. Untested: a scan of the
-body for the other maps' world ids.
+either. The vote happens in the lobby before recording starts, so it may not be in the file.
+- 2026-12-24 (`D:\R6_Archive\reports\replay_re\mapvote_2026-12-24`, `v1_worldids.py`): searched three first rounds
+  (12-21), header and decompressed body, for every known world id as u64, its low u32 and decimal text. Only the
+  played map's own id appears, once, as decimal text in the header. No other map's id in any of those forms.
+- The round header is 290–390 KB, not just the player list (`v3_keys.py`): after the known keys come `gamemodeid`,
+  `additionaltags`, `gmsetting` (repeated), `maxnbplayersperteam`, `playlistcategory`, `siblueg`, `endtime`, then about
+  380 KB of mixed binary with short text runs all through it. What that bulk is: **untested** (a vote or map pool would
+  have to be there, under ids we don't know yet).
+
+**Game type from the header's playlist fields: solved enough to name MatchType(22)** (2026-12-24, `v4_playlist.py`,
+`v5_census.py` → `v5_census.txt`, every archived match's first round).
+- Each header carries `playlistcategory`, `gamemodeid` and three `gmsetting` ids. Census of 242 matches:
+  - type 2 (Ranked): 126 matches 2025-12-17..2026-11-09, playlist 245225348570, game settings
+    `245225394751, 245225394752, 245225394901`, 6 rounds. One more type 2 on 2026-12-15 has the new playlist
+    **459529061869**.
+  - type 22: 9 matches 2026-12-02..12-21, playlist **459529061869**, the same three game settings as Ranked, 6 rounds.
+  - type 7 (Unranked): 51 matches, playlist 416350367764, first game setting 429317052691 (the only one that differs
+    from Ranked).
+  - type 1 (Quick match): 4 rounds, its own playlist. Type 4 (custom): 12 rounds, no playlist or 371329209537.
+  - One type 22 on 2026-09-02 and one type 23 the same day: 4 rounds, quick-match mode, their own playlists (an event
+    playlist).
+- So the December type 22 games are Ranked in everything the header says except the number: the Ranked game
+  settings, and the same new playlist as the one type-2 Ranked game of 12-15. Likely Ranked renumbered with the season
+  that started early December. The 2 September type 22 shows the number alone can't be trusted. **Open:** Elijah's
+  word on what he queued; the app still shows type 22 as "Other" (it stores the type name, not the playlist).
 
 ## Who carries the defuser
 
