@@ -533,6 +533,29 @@ either. The vote happens in the lobby before recording starts, so it may not be 
   rounds. Full notes `D:\R6_Archive\reports\replay_re\DEFUSER_FINDINGS.md`.
 - **Untested:** the defuser pick-up or swap event between attackers, a round-start spawn record naming the first
   carrier, and anything in the late stream (`late_clock` didn't exist then).
+- **2026-12-24: the carrier from the dropped defuser: solved for drops, mostly solved for the first carrier.** Scripts
+  and outputs `D:\R6_Archive\reports\replay_re\defuser_2026-12-24` (`d1_drops.py`–`d7_module.py`, frames in `frames\`).
+  Ground truth: stats.cc's saved `defuser_drop_events` / `defuser_pickup_events` (with `is_initial`) /
+  `defuser_plant_events`, the 18 games, aligned per round on the deaths both record.
+  - **The defuser is a world object of type `0x489933C177`.** Objects with a position packet within 3 m of the dropper
+    in −2..+4 s: that type at 44 of 48 labelled drops, at 47 of 327 attacker deaths with no drop (`d1_drops.py`).
+    (A first try looked only at each object's first position packet and found nothing anywhere: a dropped item existed
+    before it fell.)
+  - Each round has one real defuser entity (created early: a packet at 0 s, one at the hand-out about 45–47 s, then a
+    burst of about 15 packets over half a second each time it is dropped) and five more entities of the same type that
+    send one packet each at 42–45 s (one per attacker; the old controller slot link `0xca8dc027` no longer reaches them).
+    While carried it sends nothing (`d2_chain.py`, `d3_refs.py`).
+  - A drop burst starts at the dropper's feet (0.0–1.2 m). **Dropper = the attacker at the burst's first packet**
+    (within 2 m, counting a carrier who died up to 2 s before): 43 of 48 labelled drops right, 3 wrong, 2 not found.
+    Pickups can't be read the same way: the object sends a lone packet far from everyone (`d4_carrier.py`).
+  - **First carrier = the first burst's dropper; with no burst, the planter; otherwise unknown** (`d5_combined.py`,
+    `d7_module.py` on the module): of 47 labelled rounds, 40 right, 2 wrong, 5 unknown (the carrier neither died
+    with it nor planted). It also answers 43 of the 59 rounds stats.cc saved no pickups for.
+  - Checked on video (`d6_video.py`, 12-21 recording): at 80 s of two rounds it names Elijah, his screen shows the
+    defuser icon and the "X DROP" prompt; a third frame, a round it gives to Tanner, shows Elijah on a drone, no prompt.
+  - Built: `integration/defuser_carrier.py` (`bursts`, `dropper`, `carriers`) with tests; not stored or shown in the app
+    yet. **Open:** the 5 unknown rounds' carrier (a pickup or hand-out record; the five one-packet entities at 45 s are
+    the lead), and the fallback planter taken from the replay (`objective_attempts`) instead of stats.cc in the check.
 
 ## Sensitivity
 
@@ -822,3 +845,5 @@ Kept so the pattern is visible. Each was found after a note said otherwise.
 | Attackers' weapons can't be linked to players | `chain_owners` reaches both teams, 96–97% (0b6c6ab) | 2026-12-10 |
 | "Caught reloading" not possible from the ammo stream | Possible with `late_clock` | 2026-12-11 |
 | Gadget use can't be timed | `late_clock` times the charge counters: each drop lands where the charge was used | 2026-12-20 |
+| The no-plant defuser carrier "cannot be decoded from the .rec" | The dropped defuser is object `0x489933C177`; its drop bursts name the carrier (40 of 42 first carriers right vs stats.cc) | 2026-12-24 |
+| The friendly-fire facing rule "about half right" (taken as the rule's fault) | The facing was read 1.3 s after the shot; at the right moment 9 of 9 | 2026-12-24 |
