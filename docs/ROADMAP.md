@@ -431,6 +431,14 @@ Notes:
   section from step 13 (1.61 fights a round against 1.93 for everyone else in his rounds; first hit in 44% of his
   fights against 51%). Left open in this step: non-fatal friendly fire (no new stats.cc games since 12-21).
 
+2026-12-24, friendly fire that isn't a team kill: **on** (branch `roadmap/step-10-clock-lag`). The facing rule had been
+reading the teammate's facing about 1.3 s after the shot: the late stream (shots, health) is written behind the movement
+clock, measured on stats.cc's 2,102 labelled bullet hits (the same −1.8 s in all 18 matches; there the replay's yaw is
+within 1.6 degrees of the shot direction). Read at the shot's own moment, the rule (one teammate firing and facing the
+victim within 45 degrees, no tick-sized drops) credits 9 drops on the 18 matches, all 9 right, on both nights; friendly
+fire credited right 22 → 31 of 80, gun and gadget credit unchanged. Fire record version 8. The own side's gadget rule
+stays off. Late hits beyond the dying shot stay open (the enemy-shot rule is still 1 right, 9 wrong with the lag).
+
 ## [~] Step 11. Map data
 
 Covers: catalogue every object type the replays hold, per map. Confirm the cameras, the unconfirmed type that sits in

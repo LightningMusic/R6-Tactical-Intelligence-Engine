@@ -48,6 +48,16 @@ SECONDARY_CARRIERS: dict[str, frozenset[str]] = {
     "Breach Charge": frozenset(["Ash", "Blitz", "Dokkaebi", "Fuze", "Hibana", "IQ", "Kali", "Nomad", "Rauora",
                                 "Solid Snake", "Striker", "Thatcher"]),
 }
+# The late stream (shots, health, gadget counters) is written after the moment it describes: a late-stream second t is
+# movement-clock time (positions, gadget placements, the kill feed) of about t - LATE_LAG. Measured 2026-12-24 on the 18
+# stats.cc matches: the shooter's replay position is nearest stats.cc's shot origin at late second + 0.5 - 1.8 s
+# (median, the same in every match and all through the round), and there their facing is within 1.6 degrees of the
+# shot's direction (median; 94% within 15). docs/RESEARCH_FINDINGS.md, "Two clocks". 0 = the old behaviour.
+LATE_LAG = 1.3
+# Also use LATE_LAG for where the victim stood and whether a trap was placed yet? Off: the trap distances were measured
+# on the old timing, and with the lag gadget credit went 52 right / 8 wrong -> 49 / 5 on the 18 stats.cc matches (fewer
+# wrong, fewer right; g14_score.txt). Facing always uses it.
+TRAP_LAG = False
 THROWN = ("Frag Grenade", "Impact Grenade", "Nitro Cell", "Claymore", "Breach Charge")
 THROWN_BEFORE = 4.0            # seconds from a secondary charge being used to its hit
 AFTER = 0.5                    # the counter can be written a moment after the hit
@@ -127,11 +137,13 @@ def tracks(positions: Optional[dict], step: float = 1.0) -> dict[str, list[tuple
 
 
 def facing(ev: dict, shooter: str, victim: str, t: float, within: float = 25.0) -> Optional[bool]:
-    """Was `shooter` facing `victim` at second t (within `within` degrees)? None when the replay can't say."""
+    """Was `shooter` facing `victim` at late-stream second t (within `within` degrees)? None when the replay can't
+    say."""
     tr = ev.get("tracks") or {}
     a, b = tr.get(shooter) or [], tr.get(victim) or []
     if not a or not b:
         return None
+    t = t - LATE_LAG
     k = bisect.bisect_left([p[0] for p in a], t)
     near = [a[j] for j in (k - 1, k) if 0 <= j < len(a) and a[j][4] is not None and abs(a[j][0] - t) <= 1.5]
     vp = _where(b, t)
@@ -158,11 +170,12 @@ def credit(victim: str, t: float, amount: int, ev: dict, side: str = "enemy") ->
     ops = ev.get("ops") or {}
     team = ev.get("team") or {}
     cands: list[tuple[int, float, str, str, str]] = []
-    vp = _where((ev.get("tracks") or {}).get(victim) or [], t)
+    tm = t - LATE_LAG if TRAP_LAG else t                   # t on the movement clock, where tracks and gadgets live
+    vp = _where((ev.get("tracks") or {}).get(victim) or [], tm)
     if vp is not None:
         for g in ev.get("gadgets") or []:
             who = g.get("who")
-            if not who or g.get("t") is None or g["t"] > t + AFTER:
+            if not who or g.get("t") is None or g["t"] > tm + AFTER:
                 continue
             d = math.dist((g["x"], g["y"], g["z"]), vp)
             kind = g.get("type")
