@@ -401,6 +401,49 @@ Scripts and outputs: `D:\R6_Archive\reports\replay_re\step8_gadgets_2026-12-18` 
   Valkyrie and Warden fits C4, one by Valkyrie and Azami fits Impact Grenade; too few to name). Untested next: the
   intro's parent ref as the owner link, and more rounds for the owner tally. Also untested: why the type counts per
   round are about twice the charges; what the dropped objects at a death are (they look like the dead player's guns).
+- 2026-12-24, owner links for secondaries (`D:\R6_Archive\reports\replay_re\secondary_2026-12-24`, `s1`–`s9`):
+  - **The intro's "parent ref" is not the owner.** It is an entity numbered right next to the object itself (Kiba
+    Barrier 0xF00129F1 → 0xF00129F4, Elijah's claw 0xF00FD28B → 0xF00FD28E, a Breaching Torch −9), or 0. It is never a
+    controller, loadout holder, pawn, body, ability or secondary item, deployable, map object (`62 73 85 FE`) or another
+    introduced object (`s1_parent.py`, `s5_mapparent.py`). Its flag byte varies (0, 1, 3).
+  - **No property link from a placed object to a player.** Its ref appears only as the header of object-stream packets
+    (`[ref][00 00 00 00][length][60 73 85 FE ...]`), never as a property value in a player's records; a two-step link
+    search from the object and from every entity numbered ±16 from it reached player entities only by coincidence
+    (`s2_graph.py`, `s3_sanity.py`, `s7_sibling.py`; the link index itself finds all 10 controller → pawn links).
+  - The secondary item entity (`SECONDARY_ITEM_HASH`) has no introduction packet, so its resource id can't name the
+    secondary the player took (`s8_uses.py`).
+  - **Charge counters against placements** (`s9_counterlag.py`, named gadgets on 12-17 and 12-21): the owner's counter
+    drops +1 to +5 s after the object appears on the movement clock (abilities median +2.5 s, n = 222; e.g. Black Mirror
+    +1.2, Razorbloom +2.6, Kóna Station +5.1), the late-stream lag plus the time the placement takes. Too spread to pick
+    one owner when several players use gadgets together.
+  - **Carry rules can't name them** (`s8_uses.py` over 638 archived rounds → `s8_all.jsonl`, `s10_name.py` →
+    `s10_name.txt`): candidates = players whose secondary counter dropped −1..+6 s around the object, plus the nearest
+    player; a secondary "covers" a sighting when a candidate's operator can carry it. Most sightings have one candidate
+    operator, who carries two secondaries, so the top two tie at 100%; the few types one rule names, the other names
+    differently (e.g. `0x37802cc903` Impact Grenade by counters, Deployable Shield with the nearest player). Many of the
+    types are `0x37802C...` (gun-family) ids. Nothing named.
+  - **stats.cc's saved loadouts** (`round_players.secondary_gadget_id` / `primary_gadget_id` → `loadout_items.name`,
+    every player every round): `s11_truth.py` → `s11_truth.txt`, 106 rounds of the 18 matches matched by the header's
+    `id` = `matches.match_id` and round index.
+    - **Step 8's named types confirmed:** for every named placement the owner's primary gadget in stats.cc is that
+      gadget, about 540 of 540 (Razorbloom 42/42, Black Mirror 40/40, Rtila 34/34, Surya 28/28, T.R.I.P. 28/28,
+      Grzmot 27/27, X-KAIROS 27/27, ...). "Extra Secondary Gadget" (1) was a Barbed Wire carrier.
+    - Unidentified types against the nearest player's secondary that round: mostly mixed (the nearest player is often
+      not the owner); a few consistent, too few to name yet: `0x37802d1eb4` Nitro Cell 6/6, `0x3b075fd9f5` Impact EMP
+      5/5, `0x69f5830250` Bulletproof Camera 5/5, `0x6588e0e4f4` Bulletproof Camera 7/8, `0x37802cce42` Nitro Cell 4/4.
+  - **stats.cc's damage items for secondaries** (`s12_items.py` → `s12_items.txt`): Barbed Wire `0x37802d1205` (41 of
+    41 hits by a wire carrier), Nitro Cell `0x37802d1233` (31/31), Impact Grenade `0x37802d122c` (18/19), Frag
+    `0x37802d1224` (16/16), Claymore `0x37802d1211` (5/5), Smoke's gas `0x54160a8450`, fire `0x4f0ff3f201`. None of these
+    ids is in any introduction packet (41,243 packets, 111 rounds, `s13_itemids.py`) or anywhere in two round bodies
+    as 5 bytes (`s14_where.py`); only placed objects' own ids are (Razorbloom's object `0x55192e34c1` 8 times). So the
+    game names the damage source with a different id from the object.
+  - **Open:** a better owner for unidentified objects (the nearest player is too often someone else); then the loadout
+    tally above names them. Untested: whose secondary counter drops within the s9 window AND whose loadout has a
+    matching secondary, on the 106 labelled rounds.
+
+**Who carries the defuser: ground truth exists** (2026-12-24): stats.cc's saved `defuser_pickup_events` (round player,
+`is_initial`, time; 69 in the 12-22 copy), `defuser_drop_events` (50) and `defuser_plant_events` (22). Not used yet;
+see "Who carries the defuser".
 
 **Elijah's barbed-wire lead for Kanal 104/6** (the Ash lost 30 at 193 s and Elijah 31 at 195 s, `g8_kanal_wire.py`,
 `g8_kanal_fire.py`):
