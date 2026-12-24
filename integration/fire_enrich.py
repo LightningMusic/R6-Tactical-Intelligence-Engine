@@ -32,7 +32,9 @@ log = logging.getLogger(__name__)
 #    Stats tab are built from them (roadmap step 13, analysis/replay_fights.py).
 # 7: the dying player's last hit on their killer, which has no shot behind it in the replay, credited to them as gun
 #    damage (damage.DYING_SHOT; 19 of 22 right against stats.cc).
-ENRICH_VERSION = 7
+# 8: friendly fire that isn't a team kill: a drop no enemy explains goes to the one teammate firing and facing the victim,
+#    the facing read at the shot's own moment (damage.FRIENDLY, gadget_damage.LATE_LAG; 9 of 9 right against stats.cc).
+ENRICH_VERSION = 8
 
 
 def logs(trace: list[dict], evidence: dict) -> dict:

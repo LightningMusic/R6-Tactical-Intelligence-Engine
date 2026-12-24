@@ -144,3 +144,36 @@ def test_without_gadget_evidence_nothing_changes():
     ev = _ev(feed=[], bursts=[], clock_ticks=200, health={0xF0000001: [(0, 100, 10), (100, 80, 500)]})
     out = D.attribute_evidence(ev, {0xF0000001: "Ash_P"})
     assert out["damage_attributed"] == 0 and out["damage_gadget"] == 0
+
+
+def test_facing_is_read_when_the_shot_happened_not_when_it_was_written(monkeypatch):
+    # 2026-12-24: the late stream is written about LATE_LAG s after the movement clock; Thorn_P turns away at 100
+    ev = _ev()
+    ev["tracks"]["Thorn_P"] = [(t, 30.0, 0.0, 5.0, 180.0 if t < 100 else 0.0) for t in range(0, 230)]
+    assert GD.facing(ev, "Thorn_P", "Ash_P", 100) is True          # the shot written at 100 was fired at about 98.7
+    monkeypatch.setattr(GD, "LATE_LAG", 0.0)
+    assert GD.facing(ev, "Thorn_P", "Ash_P", 100) is False
+
+
+def _mate_fire(drop, yaw=180.0, also=None):
+    # Ash_P (10, 0) is hit at 100 with no enemy firing; teammate Fuze_P at (30, 0) fires then
+    ev = _ev(feed=[], clock_ticks=200, bursts=[(100, "Fuze_P", 2, 7, 495)] + (also or []),
+             health={0xF0000001: [(0, 100, 10), (100, 100 - drop, 500)]})
+    ev["tracks"]["Fuze_P"] = [(t, 30.0, 0.0, 5.0, yaw) for t in range(0, 230)]
+    trace = []
+    out = D.attribute_evidence(ev, {0xF0000001: "Ash_P"}, trace=trace)
+    return out, trace
+
+
+def test_a_teammate_firing_and_facing_the_victim_is_friendly_fire():
+    # 9 of 9 right against stats.cc's labelled hits (18 matches)
+    out, trace = _mate_fire(30)
+    assert [(x["how"], x["who"]) for x in trace] == [("friendly", "Fuze_P")]
+    assert out["players"]["Fuze_P"]["friendly_damage"] == 30 and out["players"]["Fuze_P"]["damage"] == 0
+    assert out["damage_friendly"] == 30
+
+
+def test_the_teammate_rule_needs_facing_and_a_drop_bigger_than_a_gadget_tick():
+    for drop, yaw in ((30, 0.0), (5, 180.0), (15, 180.0), (6, 180.0)):
+        _out, trace = _mate_fire(drop, yaw)
+        assert [x["how"] for x in trace] == ["none"], (drop, yaw)

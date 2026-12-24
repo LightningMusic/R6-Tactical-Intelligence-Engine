@@ -57,11 +57,22 @@ from integration import shots as _shots
 
 WINDOW_BEFORE = 1.0        # seconds before a drop in which the shot that caused it should sit
 KILLER_WINDOW = 3.0        # the feed names the killer: how far back to look for the gun they used
-# Step 10 (2026-12-21), both OFF: checked against the stats.cc overlay's labelled hits on 10 matches, neither is right
-# often enough to show. A shot up to 3 s early, from an enemy facing the victim: 4 right, 5 wrong. A teammate facing
-# the victim and firing, or the victim's own side's gadget: about half right. See docs/RESEARCH_FINDINGS.md.
+# Step 10 (2026-12-21): checked against the stats.cc overlay's labelled hits, neither rule was right often enough to
+# show. A shot up to 3 s early, from an enemy facing the victim: 4 right, 5 wrong (still off). A teammate facing the
+# victim and firing, or the victim's own side's gadget: about half right. See docs/RESEARCH_FINDINGS.md.
 LATE_WINDOW = 0.0          # seconds an enemy shot may sit before an otherwise unexplained drop (0 = off)
-FRIENDLY = False           # credit friendly fire (teammates' shots and own-side gadgets) as friendly_damage
+# 2026-12-24: the facing was read about 1.3 s after the shot (the late stream is written behind the movement clock,
+# gadget_damage.LATE_LAG). Read at the shot's own moment, the teammate rule below credits 9 drops on the 18 stats.cc
+# matches, 9 right (4 on Dec 15-17, 5 on Dec 21); friendly fire credited right 22 -> 31 of 80, gun and gadget credit
+# unchanged (D:/R6_Archive/reports/replay_re/step10_friendly_fire_2026-12-21/g14_score.txt). ON.
+FRIENDLY = True            # credit friendly fire (teammates' shots) as friendly_damage, never damage dealt
+# The teammate rule: a drop no enemy explains goes to the one teammate who fired within the window and faced the victim
+# within FRIENDLY_FACING degrees (gadget_damage.facing, read LATE_LAG earlier on the movement clock). Not for drops the
+# size of a gadget tick (5 = barbed wire or a drone laser, 15 = gas, under 8 = fire / decay).
+FRIENDLY_FACING = 45.0
+FRIENDLY_TICKS = (5, 15)
+FRIENDLY_MIN = 8
+FRIENDLY_GADGET = False    # the victim's own side's gadget at the drop: 6 of 11 right (step 10), off
 # Team kills (2026-12-22): the kill feed names a teammate killer, so a killing drop is theirs for certain, and so are
 # the drops no enemy explains in the TEAM_KILL_LEAD seconds before, while that teammate was firing.
 TEAM_KILLS = True
@@ -283,14 +294,16 @@ def attribute_evidence(ev: dict, slots: Optional[dict[int, str]] = None, trace: 
                 return "late", (pick[3], pick[4])
         if not FRIENDLY:
             return "none", None
-        mates = [(abs(off - place) if place is not None else 0, -n, w) for _tt, w, n, _e, off in full[lo:hi]
-                 if w != victim and team.get(w) is not None and team.get(w) == team.get(victim)
-                 and _facing(ev, w, victim, t)]
-        if mates:
-            return "friendly", min(mates)[2]
-        own = _gadget_credit(victim, t, drop, ev, side="own")
-        if own is not None:
-            return "friendly gadget", own[0]
+        if drop not in FRIENDLY_TICKS and drop >= FRIENDLY_MIN:
+            mates = {w for _tt, w, n, _e, off in full[lo:hi]
+                     if w != victim and team.get(w) is not None and team.get(w) == team.get(victim)
+                     and _facing(ev, w, victim, t, FRIENDLY_FACING)}
+            if len(mates) == 1:
+                return "friendly", next(iter(mates))
+        if FRIENDLY_GADGET:
+            own = _gadget_credit(victim, t, drop, ev, side="own")
+            if own is not None:
+                return "friendly gadget", own[0]
         return "none", None
 
     total = attributed = checked = correct = gadget_total = late_total = friendly_total = dying_total = 0

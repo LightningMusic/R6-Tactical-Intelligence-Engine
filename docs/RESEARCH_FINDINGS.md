@@ -49,6 +49,30 @@ without a schema yet.
   movement clock (`positions.decode_round_timed`) clamps late-stream offsets to the round end.
 - Reading: `integration/replay_utility.read_rec`; r6-dissect (our fork, `r6-dissect/`) for header + kill feed.
 
+### Two clocks: the late stream is written behind the movement clock
+
+**Solved** (2026-12-24). The movement clock (`positions.decode_round_timed`, pinned to the kill feed's
+`elapsedSeconds` at every death) and the late stream's clock (`damage.late_clock`, the Nth clock reading = second N)
+do not describe the same instant: **a late-stream second t happened at about t − 1.3 s on the movement clock.**
+Scripts and outputs: `D:\R6_Archive\reports\replay_re\pitch_2026-12-24` (`p7_align.py`, `p8_offsets.py` →
+`p8_offsets.json`, `p9_kills.py`, `p10_shots.py`).
+- Against stats.cc's labelled bullet hits on its 18 matches (2,102 hits, shot origin and hit point in the replay's own
+  frame): the shooter's replay position is nearest the shot origin at late second + 0.5 − 1.8 s (median; IQR −2.2 to
+  −1.2), the same in every one of the 18 matches (medians −1.65 to −1.9) and all through the round (−1.8 in every 40 s
+  bin). 1,903 hits land within 1 m.
+- At that moment the replay's yaw is within **1.6 degrees** (median) of the shot's direction, 94% within 15. That is
+  also an independent check of the yaw decoding; without the shift the median error is 14 degrees.
+- Killing hits: the victim's last live movement sample sits 1.08 s (median, IQR 1.03–1.13) before the late second of
+  the hit that killed them. The killer's last shot is stamped at the feed's second +1 or +2 in 190 of 216 kills, and a
+  shot can't come after the death, so it is the late stream that is late, not the movement clock.
+- What it touches: anything that reads a position or a facing at a late-stream time. `gadget_damage.LATE_LAG = 1.3`
+  now moves the facing check (`gadget_damage.facing`) back by that much. The trap check (where the victim stood when
+  hit) keeps the old timing: with the lag, gadget credit went 52 right / 8 wrong → 49 / 5 on the 18 matches, fewer
+  wrong but fewer right, because the trap distances were measured on the old timing (`TRAP_LAG`, off). Fights
+  (`analysis/replay_fights.py`) already move a hit written after a death back before it (`LATE_WRITE`), and
+  `shot_geometry` looks over a whole second, so neither was changed. Untested: re-measuring the trap distances with the
+  lag; the "toward an enemy" share with the lag.
+
 ## Round header
 
 **Solved** (2026-12-16 to 12-18). `integration/rec_header.py` walks the header without r6-dissect (milliseconds a
@@ -90,7 +114,16 @@ clock as shown), `DefuserPlantComplete`, `DefuserDisableComplete`; team win cond
 - Checked: in 126 of 135 kills the killer faces the victim within 15 degrees.
 - A defender standing still sends nothing until he moves; a still body = fewer samples.
 - 2026-12-16: a game update changed the bytes that link an attacker to their body; fixed, re-read.
-- **Open:** pitch (only yaw is decoded).
+- **Open:** pitch (only yaw is decoded). 2026-12-24 (`D:\R6_Archive\reports\replay_re\pitch_2026-12-24`, `p1`–`p6`):
+  - Tried the body quaternion of the movement packet: its x and y are exactly 0 on every body (20,000 packets in a
+    round), so it holds yaw only.
+  - Found what follows the packet: a block `[u32][u8 count]` then entries of `[u8][u32 hash][vec3][1.0][quaternion
+    xyzw][1.0]`, always two entries with hashes `0x58988870` and `0x9B14362C`, offsets 0.07–0.4 m: two bone or
+    hand transforms relative to the body.
+  - Tested them against the true shot elevation from stats.cc's shot origin and hit point (1,797 hits, read at the
+    corrected time, see "Two clocks"): no component, Euler angle or rotated axis correlates (|r| ≤ 0.11). Not pitch.
+  - Untested: other per-player properties (a controller or camera entity's float property), and the weapon's own
+    transform.
 
 Places: `analysis/places.py` learns floors and bomb-site areas from where players stood. Room names exist only where
 someone labelled them on `/rooms` (Border, Chalet, Coastline, Kanal). The game itself shows a room name on screen
@@ -661,6 +694,27 @@ now takes a `trace` list that says how each drop was credited).
     12-16 x2, 12-21 x2; the 12-21 pair were solo games on Nighthaven Labs) is still unnamed. stats.cc can't settle it: its saved files
     call every game of 12-15 to 12-21, the one Ranked game included, "BOMB / ESSENTIALS". Open: Elijah knows what he
     queued; the in-game playlist screen of a 22 game in a recording would also show it.
+
+**2026-12-24, non-fatal friendly fire: partial, the teammate rule is on** (branch `roadmap/step-10-clock-lag`;
+scripts `g14_ff_shift.py`, `g14_ff_misses.py`, `g14_score.py` and their `.txt` in
+`D:\R6_Archive\reports\replay_re\step10_friendly_fire_2026-12-21`).
+- Why the facing rule scored badly before: it read the teammate's facing at the late-stream second, about 1.3 s after
+  the shot (see "Two clocks"). No new games were needed; the same labelled hits were re-scored.
+- Per drop (`g14_ff_shift.py`, 90 labelled drops credited to nobody, 34 of them friendly fire): exactly one teammate
+  fired within 1 s, faced the victim within 45 degrees, and the drop isn't tick-sized (5, 15, under 8). Facing read at
+  the late second: 8 right, 1 wrong. Read 0.5 s earlier: 12 right, 1 wrong. Read at late second + 0.5 − 1.3 s: **11
+  right, 0 wrong (Dec 15-17 6/0, Dec 21 5/0)**. The lag was measured on bullet hits, not tuned on these labels.
+- In the app's own order (team kill, gadget, dying shot, then the teammate rule; `g14_score.py`, all labelled hits on
+  18 matches): 9 credits, **9 right** (4 and 5 by night); friendly fire credited right 22 → 31 of 80, to nobody 34 → 25;
+  bullet hits (1,760 right, 69 wrong, 11 nobody) and gadget hits (121 / 67 / 45) unchanged. The same rule without the
+  lag: 9 right, 1 wrong (Dec 21 1/1).
+- The 25 friendly-fire hits still credited to nobody (`g14_ff_misses.txt`): 11 are fire, gas or explosives (the own
+  side's gadget rule stays off, 6 of 11 before); 9 have no facing sample near the moment (the stored tracks keep one
+  sample a second); the rest faced the victim at more than 45 degrees or had no shot in the window. Untested: finer
+  tracks (the 4 Hz positions) for the facing, and the own-side gadget rule with the lag.
+- Built: `damage.FRIENDLY = True` with `FRIENDLY_FACING = 45`, one teammate only, tick sizes left out;
+  `FRIENDLY_GADGET = False`; fire_enrich version 8. Shown as friendly damage in the Stats tab, never as damage dealt,
+  and fights already skip damage between teammates.
 
 ## Overturned: things once written down as not possible
 
