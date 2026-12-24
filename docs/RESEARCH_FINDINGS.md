@@ -635,6 +635,32 @@ now takes a `trace` list that says how each drop was credited).
   - Live on the stick the same day: database re-read (1,375 rounds, 0 failed), 2,747 of 2,776 roster player rounds have
     fights; the Stats tab's Dec 21 numbers for Elijah equal stats.cc's except "hadn't hit the killer" 25 v 24 and "team
     2+ ahead" 2 v 3 (`D:\R6_Archive\stick_fights_2026-12-23\verify.txt`).
+- 2026-12-24, the player report rebuilt on the step 9-10 damage (roadmap step 10). Everything in
+  `D:\R6_Archive\reports\player_report_2026-12-24`: `rep1.py` -> `report_data.json` (from `stick_matches.db`, a copy of
+  the stick's database with the server's comms fetched in by `comms_fetch.py`), `rep_fights.py` / `rep_team.py` /
+  `rep_deaths.py` add fights, scrim teammates and teammates' deaths, `rep_diff.py` -> `diff.txt` (12-18 against now),
+  `deep_read.py` -> `deep.json`, `deep_diff.py` -> `deep_diff.txt`, `deep_check.py`, `make_page3.py` -> `rep_page3.py`
+  -> `index.html`.
+  - The damage fixes since 12-18 moved Elijah's own numbers little: damage a shot 3.31 -> 3.35, hit rate 8.6% -> 8.7%,
+    same-gun hit ratio 1.32x either way, the per-gun ratios mostly within 0.05. Scrims moved most (damage a shot 2.53 ->
+    2.70): gadget damage and dying shots land more often in fights against organised teams. Untested: whether that holds
+    for the rest of the roster.
+  - The nine moment rounds, re-read with `damage.attribute_evidence`'s trace instead of the step 2 copy the 12-18 script
+    carried: 18 hits that had no source now have one (11 gadget: a teammate Fuze's Cluster Charges, James's
+    Razorbloom, Elijah's own RCE-Ratero Charge x2, Claymore and Shock Drone, a Lion's Claymore or Frag; 7 dying shots,
+    each within a second of that shooter's death in the feed and from a gun their operator carries). No hit that was
+    credited moved. Not checked on video: these rounds have no recording with a picture.
+  - Fights over all his stored rounds (1,286 with hit logs): 1.61 fights a round against 1.93 for everyone else in the
+    same rounds; first hit in 44% of his fights against 51%; won 55% of those he hit first (59%), 7% of those he was hit
+    first in (9%). In October to mid November (Twitch, Thatcher) 1.44 against 1.98. In scrims 1.46 against James 1.91,
+    Hector 1.99, Carter 2.08. His deaths before hitting the killer: 77%, his teammates in the same rounds 74%.
+    Untested: what share of the gap is the anti-gadget role (shots at gadgets count as shots, not fights).
+  - The stick's database has never held comms: the Stats tab's "get comms" button fetches them, and nobody has pressed
+    it on the stick. The server still has the same 60 matches as on 12-18 (22,442 lines).
+  - Game types: `MatchType(7)` is Unranked, as already in `analysis/match_type.py`. `MatchType(22)` (12-11 x3,
+    12-16 x2, 12-21 x2; the 12-21 pair were solo games on Nighthaven Labs) is still unnamed. stats.cc can't settle it: its saved files
+    call every game of 12-15 to 12-21, the one Ranked game included, "BOMB / ESSENTIALS". Open: Elijah knows what he
+    queued; the in-game playlist screen of a 22 game in a recording would also show it.
 
 ## Overturned: things once written down as not possible
 

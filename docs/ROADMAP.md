@@ -418,6 +418,18 @@ Notes:
     IDLE, redeployed (healthy, the container runs the rule), its database re-read on a copy (453 rounds, 0 failed;
     only fire records changed; damage +1.1%) and merged back with the server stopped: 453 updated, integrity ok, backup
     `matches.db.bak-dyingshot-20261223` beside it. Files in `D:\R6_Archive\server_dyingshot_2026-12-23`.
+- Correction (2026-12-24): the "8 Ranked games of 2026-12-21" above are 6 Unranked (`MatchType(7)`) and 2 of the
+  unnamed playlist `MatchType(22)`; the night report's own table says so. stats.cc can't name 22: its files call every
+  game of the night, and the ranked one of 12-15, "BOMB / ESSENTIALS".
+- 2026-12-24, the player report rebuilt on the corrected damage (the step's last "use it"): Elijah's report page
+  (`D:\R6_Archive\reports\player_report_2026-12-24`, the same claude.ai page as 12-18, updated). From a copy of the
+  stick's database, comms fetched into the copy as the Stats tab's button does: 224 matches, 1,304 rounds (12-18:
+  216, 1,260). His damage a shot 3.31 -> 3.35, hit rate 8.6% -> 8.7%, same-gun lead 1.32x either way: the fixes moved
+  his numbers very little. The nine moment cards were re-read with the app's own crediting: 18 hits that had no
+  source now have one (11 gadgets, 7 dying shots, each checked against the kill feed and the operator's kit), and
+  no hit that was credited moved. Every number in the page's text is now computed from the data, and it has a Fights
+  section from step 13 (1.61 fights a round against 1.93 for everyone else in his rounds; first hit in 44% of his
+  fights against 51%). Left open in this step: non-fatal friendly fire (no new stats.cc games since 12-21).
 
 ## [~] Step 11. Map data
 
@@ -510,6 +522,8 @@ Notes:
     player rounds have fights; every other Stats number unchanged). Before/after databases, logs and checks:
     `D:\R6_Archive\stick_fights_2026-12-23`. The server isn't redeployed: it doesn't show the Stats tab; its new
     imports will carry the logs once it next is.
+  - 2026-12-24: the server has been since (the step 10 dying-shot deploy of 12-23), and its re-read wrote hit and
+    shot logs on 452 of its fire records. Elijah's player report now has a Fights section built on them (step 10 note).
   - Tests: `tests/test_replay_fights.py` (14). Full suite: the same 13 known failures as before.
 
 Notes (steps 8 to 10):

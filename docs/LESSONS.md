@@ -6,6 +6,17 @@ fixed it. Merge repeats instead of adding them again, and keep the whole file sh
 
 Format: `date - what went wrong - what fixed it - rule`.
 
+## 2026-12-24 - a report full of typed-in numbers
+- The 12-18 player report had about 40 numbers typed into its sentences; rebuilding it meant finding each one by hand,
+  and three no longer held ("kills a death tripled", "lead grew on three of four", "December mostly unranked"). Now
+  every number in its text comes from the data. Rule: a report that will be rebuilt computes its prose numbers.
+- Its moment cards carried a private copy of the step 2 damage rules, so steps 9 and 10 never reached them. Rule: a
+  report reads credit from the app's own code (the trace), never from a copy of it.
+- A step note said "8 Ranked games" for a night of Unranked and an unnamed playlist. Rule: take a game's type from the
+  stored match_type, never from memory of the night.
+- A narrow screenshot looked cut off; headless Edge won't go below 492 px. Measure scrollWidth before calling a page
+  broken.
+
 ## 2026-12-23 - the hand report, rebuilt as code
 - Turning the 12-21 review into a tool showed what by-hand work drifts on: the alive counts mixed "before" and "after"
   his death, and one re-peek was missed. Rule: when a hand analysis will be repeated, write its rules down as code and
