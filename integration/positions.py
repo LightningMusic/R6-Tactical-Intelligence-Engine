@@ -243,8 +243,9 @@ def decode_round_timed(data: bytes, dissect: dict, hz: float = 2.0,
         if not kept or a[1] >= kept[-1][1]:
             kept.append(a)
     end_off = max(p[-1][0] for p in bodies.values())
-    if len(kept) >= 3 and kept[-1][1] > PREP_SEC:
-        (o_a, t_a) = next(a for a in kept if a[1] == PREP_SEC)
+    prep_anchor = next((a for a in kept if a[1] == PREP_SEC), None)
+    if len(kept) >= 3 and kept[-1][1] > PREP_SEC and prep_anchor is not None:
+        (o_a, t_a) = prep_anchor
         o_z, t_z = kept[-1]
         rate = (o_z - o_a) / max(t_z - t_a, 1.0)
         kept.append((end_off, t_z + (end_off - o_z) / max(rate, 1.0)))
