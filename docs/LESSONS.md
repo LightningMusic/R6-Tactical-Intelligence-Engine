@@ -17,6 +17,14 @@ Format: `date - what went wrong - what fixed it - rule`.
 - A narrow screenshot looked cut off; headless Edge won't go below 492 px. Measure scrollWidth before calling a page
   broken.
 
+## 2026-12-26 - the replay had its own clock all along
+- The round header's 380 KB "binary bulk" was a frame-time table, and the body's frame blocks carry its entry number:
+  exact times for every movement packet. The interpolated clock had been off by 1-3 s (up to 7) in places, and the
+  1.3 s "late-stream lag" was mostly that error (0.6 s on the real clock); friendly-fire credits doubled at 18 of 18
+  right (bbec40b). Rule: when an unexplained structure is most of a file, decode it before tuning anything around it.
+- A re-read logged "shot direction failed:" with an empty message; it was a StopIteration from `next()` in old code,
+  not memory as first guessed (851b3fc). Rule: log the exception type (repr), never just str(e).
+
 ## 2026-12-24 - two clocks mixed for weeks
 - Positions (movement clock, pinned to the kill feed) were read at late-stream times (shots, health), which are
   written about 1.3 s after the event. The friendly-fire facing rule scored "about half right" and was switched off,

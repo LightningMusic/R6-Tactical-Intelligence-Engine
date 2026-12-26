@@ -147,6 +147,17 @@ round). Pairs are `[length byte][7 zero bytes][bytes]`, up to `teamscore1`.
       41 / 2 / 4). The round that became unknown is Elijah's 12-21 23:21 R4: on the frame clock his body reaches the drop
       spot 0.6 s after the defuser's burst starts (he was probably downed first and crawled). Tried windows around the
       burst (`d10_windows.py`): none found more drops and each added a wrong first carrier, so the rule stays.
+  - **Live 2026-12-26** (bbec40b, 851b3fc): stick rebuilt and its database re-read on a copy (positions through the
+    importer, then the fire backfill): all 1,286 stored positions on the frame clock; damage dealt and hits unchanged
+    (+16 of 1,029,617); damage to teammates 11,216 → 11,455; shots toward an enemy 82.3% → 83.0%; first carriers
+    1,073 → 1,070; tables unchanged; backup `matches.db.bak-frameclock-20261226`, files
+    `D:\R6_Archive\stick_frameclock_2026-12-26`. Server: busy check IDLE, redeployed (runs the new code), copy re-read
+    the same way (453 of 461 positions on the frame clock; damage unchanged; damage to teammates 3,515 → 3,200, i.e.
+    some drops the late-read facing had credited now go to nobody; gadget damage +2.5%), then swapped in whole with the
+    server stopped after checking the live database had not changed (`merge_replace.py`; integrity ok; backup
+    `matches.db.bak-frameclock-20261226`), files `D:\R6_Archive\server_frameclock_2026-12-26`.
+  - Found on the way: `decode_round_timed` raised StopIteration on rounds whose attackers' spawn anchor was dropped
+    (the 2025-10-07 school folders, none stored); fixed to fall back (851b3fc).
 
 **2026-12-18, operator audit:** every replay header in the archive compared with the stick's database: 456
 attacker player-rounds in matches 7–108 had the pre-swap pick stored. Checked against the guns each player fired
@@ -475,7 +486,13 @@ Scripts and outputs: `D:\R6_Archive\reports\replay_re\step8_gadgets_2026-12-18` 
     as 5 bytes (`s14_where.py`); only placed objects' own ids are (Razorbloom's object `0x55192e34c1` 8 times). So the
     game names the damage source with a different id from the object.
   - **Open:** a better owner for unidentified objects (the nearest player is too often someone else); then the loadout
-    tally above names them. Untested: whose secondary counter drops within the s9 window AND whose loadout has a
+    tally above names them.
+  - 2026-12-26, on the frame clock (`s15_counterlag_frames.py` → `s15.txt`): the owner's charge counter now drops a
+    **fixed, type-specific delay** after the object appears: Black Mirror 0.0–0.6 s (n = 26), Surya Gate 0.0–2.4 s,
+    Prisma 1.1–2.3 s, Grzmot 1.1–4.9 s, Entry Denial Device 2.4–3.2 s, Active Defense 3.5–5.2 s, Kóna Station 3.3–5.2 s
+    (on the old clock the same spread was −3.7 to +5.9 s overall). It is the placement animation. Untested next: learn
+    each unidentified type's delay from its sightings, then the player whose secondary counter drops at that delay is
+    its owner, and stats.cc's loadouts name it. Untested: whose secondary counter drops within the s9 window AND whose loadout has a
     matching secondary, on the 106 labelled rounds.
 
 **Who carries the defuser: ground truth exists** (2026-12-24): stats.cc's saved `defuser_pickup_events` (round player,
