@@ -562,3 +562,10 @@ Notes (steps 8 to 10):
     probably friendly fire (step 10).
   - What we store today is when a gadget was placed, not when it went off. Elijah's own Razorbloom killed Brava on
     Outback long after he placed it, and Flores's drones aren't in the gadget list at all. That is the research in step 9.
+
+## [ ] Later: our own replay viewer (long-term goal; not now)
+
+Covers: Elijah's long-term goal is a replay viewer of our own. The game's viewer rebuilds each round accurately, so as
+much as possible should be decoded from the .rec. Part of this item, for later: find out which pieces the game's viewer
+takes from the replay and which from the game's installed files or servers (map geometry, for example), so each piece's
+source is known. Elijah, 2026-12-26: "it can stay on the list but it's for later"; gadgets come first.
