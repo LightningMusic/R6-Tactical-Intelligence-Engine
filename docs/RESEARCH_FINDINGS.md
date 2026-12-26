@@ -110,6 +110,26 @@ round). Pairs are `[length byte][7 zero bytes][bytes]`, up to `teamscore1`.
   turned out to be one entity's recurring record, not a frame mark). **Open:** what each entry indexes (a packet, a
   zstd chunk, a byte range). If it can be tied to the body it gives every packet an exact time, which would replace
   the interpolated movement clock and the late stream's whole seconds.
+- **2026-12-26: solved for the movement stream.** (`h5_times.py`–`h17_many.py`, same folder.)
+  - The body (up to about 86% of it) is a chain of records `[ref u32][00 00 00 00][payload length u32][payload]` (every
+    `60/61/62 73 85 FE` packet is one), grouped in **frame blocks** with a 12-byte header `[u32 seq][u32 block length]
+    [00 00 00 00]`; the block length lands exactly on the next block. **seq is the header table's entry number**: it
+    rises through the body (5 to about 32,000 in a 215 s round), about 6 entries a block (~38 ms).
+  - So **table[seq] is the exact time of every packet in the block** (6 ms steps). Checked on 15 rounds (Dec 2025 school
+    pugs to 2026-12-21; one more round had a 1-entry table): every block's seq is in the table; each death's ragdoll
+    start sits +0.5 to +1.1 s after the kill feed's whole second (median of the per-round medians about +0.75, so the
+    table runs on the feed's zero); the app's interpolated movement clock is off by −1 to −3 s at the 10th percentile and
+    up to +7.5 s at the 90th in some rounds.
+  - Tried first (`h5`–`h8`): the table's times as f64/f32 in the body (none); the entry number as a u32 with a fixed
+    prefix (none); the 4 bytes before each FC packet (it is the payload length, not a counter); a first chain walk was
+    off by one byte.
+  - **The late stream is not in the blocks.** Its clock readings, ammo events and health writes sit at 87–89% of the
+    body, after the last block; health and ammo appear nowhere in the blocks (apart from the starting values). From 89%
+    to the end is a third stream of 42-byte records (entity ref, a repeated resource-id-like value, a 5-byte value of
+    about 11.37e9, a small rising counter); what it holds is **open** (the 5-byte value was not near any clock reading
+    to test as a timestamp).
+  - **Next:** time positions, gadgets and defuser drops from the table instead of the interpolated clock, then
+    re-measure what was calibrated on the old clock (LATE_STREAM_LAG, the friendly-fire facing rule, trap distances).
 
 **2026-12-18, operator audit:** every replay header in the archive compared with the stick's database: 456
 attacker player-rounds in matches 7–108 had the pre-swap pick stored. Checked against the guns each player fired
