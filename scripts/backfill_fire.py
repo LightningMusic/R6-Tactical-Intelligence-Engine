@@ -180,7 +180,12 @@ def main() -> int:
                 continue
             try:
                 data = read_rec(rec)
-                shots = round_fire(data, raw)
+                try:                                                   # the replay's own clock for positions
+                    from integration.frame_clock import from_file as _frame_clock
+                    frames = _frame_clock(rec, data)
+                except Exception:                                      # noqa: BLE001 - the old clock then
+                    frames = None
+                shots = round_fire(data, raw, frames=frames)
                 # the stored positions carry step 8's gadget list, which gadget damage credit needs
                 pos_row = conn.execute("SELECT metric_text FROM derived_metrics WHERE match_id = ? AND metric_name = ? "
                                        "ORDER BY metric_id DESC LIMIT 1", (match_id, f"round_{stored}_positions")).fetchone()

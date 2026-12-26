@@ -37,7 +37,9 @@ log = logging.getLogger(__name__)
 #    shot direction read at the shot's own moment too (shot_geometry.LAG: shots toward an enemy 76.9% -> 82.6%).
 # 9: who carried the defuser (integration/defuser_carrier.py): "defuser" = {"first", "how", "drops"} on the round;
 #    40 of 42 first carriers right against stats.cc's saved defuser events, 43 of 48 drops.
-ENRICH_VERSION = 9
+# 10: positions timed by the replay's own frame clock (integration/frame_clock.py) and the late-stream lag re-measured on it
+#     (positions.LATE_STREAM_LAG 0.6, gadget_damage.TRAP_LAG on): friendly fire 18 of 18 right against stats.cc (was 9 of 9).
+ENRICH_VERSION = 10
 
 
 def logs(trace: list[dict], evidence: dict) -> dict:
@@ -65,11 +67,12 @@ def recorder_of(raw: dict) -> Optional[str]:
 
 
 def round_fire(data: bytes, raw: dict, usernames: Optional[list[str]] = None,
-               positions: Optional[dict] = None) -> dict:
+               positions: Optional[dict] = None, frames=None) -> dict:
     """The full fire record for one round: player_fire, then enrich(). {} if no shots decoded.
 
     `positions`: the round's decoded movement (positions.decode_round, 4 Hz) if the caller already
-    has it -- the importer does. Without it the shot-direction step decodes its own.
+    has it -- the importer does. Without it the shot-direction step decodes its own. rames: the replay's frame
+    clock (integration/frame_clock.from_file) when the caller has the .rec file; positions decoded here use it.
     """
     from integration import shot_owners
     users = usernames or [p.get("username") for p in (raw.get("players") or []) if p.get("username")]
@@ -80,7 +83,7 @@ def round_fire(data: bytes, raw: dict, usernames: Optional[list[str]] = None,
                                     sides=shot_owners.sides_from_raw(raw))
     if not shots.get("total_shots"):
         return {}
-    return enrich(shots, data, raw, positions=positions)
+    return enrich(shots, data, raw, positions=positions, frames=frames)
 
 
 def apply_damage(shots: dict, dmg: dict) -> None:
@@ -133,7 +136,7 @@ def refine_match(rounds: list[tuple[dict, dict]]) -> None:
             shots.update(logs(trace, ev))
 
 
-def enrich(shots: dict, data: bytes, raw: dict, positions: Optional[dict] = None) -> dict:
+def enrich(shots: dict, data: bytes, raw: dict, positions: Optional[dict] = None, frames=None) -> dict:
     """Adds gun identity and damage to a player_fire record, in place, and returns it.
 
     Per player: "operator", "damage", "hits", "damage_shots" (the shot count the damage figure is
@@ -187,7 +190,7 @@ def enrich(shots: dict, data: bytes, raw: dict, positions: Optional[dict] = None
         from integration.damage import _bursts
         from integration.shot_geometry import aimed_shots
         if positions is None:
-            positions, t_at = _positions.decode_round_timed(data, raw, hz=4.0)
+            positions, t_at = _positions.decode_round_timed(data, raw, hz=4.0, frames=frames)
         if positions and positions.get("players"):
             teams = {p.get("username"): p.get("teamIndex") for p in (raw.get("players") or [])
                      if p.get("username")}
@@ -206,6 +209,9 @@ def enrich(shots: dict, data: bytes, raw: dict, positions: Optional[dict] = None
 
     try:
         from integration.defuser_carrier import round_carriers
+        if t_at is None and frames is not None:
+            _p, t_at = _positions.decode_round_timed(data, raw, hz=4.0, frames=frames)
+            positions = positions or _p
         carried = round_carriers(data, raw, positions=positions, t_at=t_at)
         if carried is not None:
             shots["defuser"] = carried

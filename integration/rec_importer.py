@@ -309,8 +309,14 @@ class RecImporter:
             if data is None:
                 from integration.replay_utility import read_rec
                 data = read_rec(rec_file)
+            # the replay's own frame clock times every movement packet exactly (integration/frame_clock.py)
+            from integration.frame_clock import from_file as _frame_clock
+            try:
+                round_obj.frames = _frame_clock(rec_file, data)
+            except Exception:                                        # noqa: BLE001 - falls back to the old clock
+                round_obj.frames = None
             # 4 samples a second (~50 KB a round): fine enough for the walkable map to follow corners
-            round_obj.positions, t_at = decode_round_timed(data, raw, hz=4.0)
+            round_obj.positions, t_at = decode_round_timed(data, raw, hz=4.0, frames=round_obj.frames)
         except Exception as e:                                       # noqa: BLE001 - optional enrichment
             self._log(f"  (positions unavailable for {rec_file.name}: {e})")
             return
@@ -356,8 +362,15 @@ class RecImporter:
             # player dealt (integration/fire_enrich.py -- shared with scripts/backfill_fire.py
             # so an import and a backfill write the same record). Recorder, teams and sides are
             # derived from the raw round there; see that module for why each is load-bearing.
+            frames = getattr(round_obj, "frames", None)
+            if frames is None:
+                try:
+                    from integration.frame_clock import from_file as _frame_clock
+                    frames = _frame_clock(rec_file, data)
+                except Exception:                                    # noqa: BLE001 - falls back to the old clock
+                    frames = None
             shots = round_fire(data, raw, usernames=users,
-                               positions=getattr(round_obj, "positions", None))
+                               positions=getattr(round_obj, "positions", None), frames=frames)
             if shots.get("total_shots"):
                 round_obj.shots = shots
         except Exception as e:                                       # noqa: BLE001 - optional enrichment

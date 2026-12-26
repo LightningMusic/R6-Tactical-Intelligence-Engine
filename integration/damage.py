@@ -64,7 +64,9 @@ LATE_WINDOW = 0.0          # seconds an enemy shot may sit before an otherwise u
 # 2026-12-24: the facing was read about 1.3 s after the shot (the late stream is written behind the movement clock,
 # gadget_damage.LATE_LAG). Read at the shot's own moment, the teammate rule below credits 9 drops on the 18 stats.cc
 # matches, 9 right (4 on Dec 15-17, 5 on Dec 21); friendly fire credited right 22 -> 31 of 80, gun and gadget credit
-# unchanged (D:/R6_Archive/reports/replay_re/step10_friendly_fire_2026-12-21/g14_score.txt). ON.
+# unchanged (D:/R6_Archive/reports/replay_re/step10_friendly_fire_2026-12-21/g14_score.txt). ON. 2026-12-26, positions on the
+# replay's frame clock and the lag re-measured (0.6 s): 18 credits, 18 right (10 and 8 by night); friendly fire credited right
+# 40 of 80 (g15_score.txt).
 FRIENDLY = True            # credit friendly fire (teammates' shots) as friendly_damage, never damage dealt
 # The teammate rule: a drop no enemy explains goes to the one teammate who fired within the window and faced the victim
 # within FRIENDLY_FACING degrees (gadget_damage.facing, read LATE_LAG earlier on the movement clock). Not for drops the

@@ -58,7 +58,7 @@ LATE_LAG = _positions.LATE_STREAM_LAG
 # Also use LATE_LAG for where the victim stood and whether a trap was placed yet? Off: the trap distances were measured
 # on the old timing, and with the lag gadget credit went 52 right / 8 wrong -> 49 / 5 on the 18 stats.cc matches (fewer
 # wrong, fewer right; g14_score.txt). Facing always uses it.
-TRAP_LAG = False
+TRAP_LAG = True                # 2026-12-26, on the frame clock with LATE_LAG 0.6: 49 right / 6 wrong (off: 49 / 7)
 THROWN = ("Frag Grenade", "Impact Grenade", "Nitro Cell", "Claymore", "Breach Charge")
 THROWN_BEFORE = 4.0            # seconds from a secondary charge being used to its hit
 AFTER = 0.5                    # the counter can be written a moment after the hit

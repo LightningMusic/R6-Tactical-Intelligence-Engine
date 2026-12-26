@@ -51,7 +51,10 @@ FORMAT_VERSION = 1
 # hits over 18 matches: the shooter's position is nearest the shot origin at late second + 0.5 - 1.8 s (median, the same
 # in every match), and the killer's last shot is stamped 1-2 s after the kill feed's second in 190 of 216 kills.
 # docs/RESEARCH_FINDINGS.md, "Two clocks". Read a position or a facing for a late-stream time at t - LATE_STREAM_LAG.
-LATE_STREAM_LAG = 1.3
+# 2026-12-26: positions are now timed by the replay's own frame clock (integration/frame_clock.py); measured the same way
+# on that clock the lag is 0.6 s (late second + 0.5 - 1.1 s, median; middle half 0.8 s wide, against 1.0 s on the old
+# interpolated clock). Much of the old 1.3 s was the interpolated clock's own error.
+LATE_STREAM_LAG = 0.6
 
 
 def _ref_at(data: bytes, i: int) -> Optional[int]:
@@ -174,10 +177,14 @@ def decode_round(data: bytes, dissect: dict, hz: float = 2.0) -> Optional[dict[s
     return decode_round_timed(data, dissect, hz)[0]
 
 
-def decode_round_timed(data: bytes, dissect: dict,
-                       hz: float = 2.0) -> tuple[Optional[dict[str, Any]], Optional[Callable[[int], float]]]:
+def decode_round_timed(data: bytes, dissect: dict, hz: float = 2.0,
+                       frames: Optional[Callable[[int], Optional[float]]] = None
+                       ) -> tuple[Optional[dict[str, Any]], Optional[Callable[[int], float]]]:
     """decode_round, plus the clock it built for the movement stream (byte offset -> seconds since prep began),
-    for timing other packets that ride in that stream (walls.py)."""
+    for timing other packets that ride in that stream (walls.py).
+
+    `frames`: the replay's own frame clock (integration/frame_clock.clock) when the caller has the .rec file. Every
+    packet inside a frame block then gets its exact time; the interpolated clock below is only the fallback."""
     players = {p.get("username"): p for p in dissect.get("players") or [] if p.get("username")}
     def_team = next((i for i, t in enumerate(dissect.get("teams") or []) if t.get("role") == "Defense"), None)
     if not players or def_team is None:
@@ -245,7 +252,7 @@ def decode_round_timed(data: bytes, dissect: dict,
         kept.append((end_off, max([round_end_elapsed(data)] + [t for t, _, _ in feed])))
     offs = [a[0] for a in kept]
 
-    def t_at(o: int) -> float:
+    def interpolated(o: int) -> float:
         k = bisect.bisect_right(offs, o)
         if k <= 0:
             return kept[0][1]
@@ -253,6 +260,13 @@ def decode_round_timed(data: bytes, dissect: dict,
             return kept[-1][1]
         (o0, t0), (o1, t1) = kept[k - 1], kept[k]
         return t0 + (t1 - t0) * (o - o0) / max(o1 - o0, 1)
+
+    def t_at(o: int) -> float:
+        if frames is not None:
+            v = frames(o)
+            if v is not None:
+                return v
+        return interpolated(o)
 
     out_players: dict[str, dict] = {}
     full: dict[str, list] = {}
@@ -276,6 +290,8 @@ def decode_round_timed(data: bytes, dissect: dict,
             died[n] = round(t_at(cut), 2)
         out_players[n] = {"team": team_of(n), "pts": thin}
     out = {"v": FORMAT_VERSION, "hz": hz, "def_team": def_team, "linked": linked, "died": died, "players": out_players}
+    if frames is not None:
+        out["clock"] = "frames"                                  # timed by the replay's frame clock, not interpolated
     from integration import aim                                # needs the full-precision facing, which is not stored
     out["sens"] = aim.measure(full)
     return out, t_at

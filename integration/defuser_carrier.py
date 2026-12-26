@@ -71,6 +71,8 @@ def dropper(burst: tuple[float, float, float, float], players: dict, attackers: 
     died = died or {}
     best = None
     for who in attackers:
+        # the attacker's last sample before the burst (+0.3 s). Tried on the frame clock (2026-12-26, d10_windows.txt): the
+        # closest sample within a window around the burst found no more drops and gave one more wrong first carrier.
         pts = [p for p in (players.get(who) or {}).get("pts") or [] if p[0] <= t + 0.3]
         if not pts or (who in died and died[who] < t - DEAD_GRACE) or t - pts[-1][0] > 3:
             continue

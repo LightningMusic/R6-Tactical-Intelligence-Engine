@@ -492,7 +492,7 @@ def test_attach_positions_reuses_the_shared_body(monkeypatch, tmp_path):
         raise AssertionError("read_rec must not be called when a shared body is provided")
     monkeypatch.setattr(ru, "read_rec", boom)
     seen = {}
-    def fake_decode(data, raw, hz=2.0):
+    def fake_decode(data, raw, hz=2.0, frames=None):
         seen["data"] = data
         return {"players": {}}, None
     monkeypatch.setattr(pos, "decode_round_timed", fake_decode)
