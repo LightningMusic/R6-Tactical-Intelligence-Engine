@@ -557,6 +557,21 @@ gadget and the operator.** Scripts and outputs: `D:\R6_Archive\reports\replay_re
   gadgets unchanged. Letting Nitro (or every item) beat a shooter took 10 (16) real bullet hits wrongly: not used. The 5
   left uncredited are operators without a known item id. Fire record version 12. **Open:** abilities' damage (46 wrong
   of 145) and the remaining 8.
+- **Live 2026-12-27** (4bdd2a9): server (453 rounds; gun damage −458, gadget damage 9,497 → 11,365; tables unchanged;
+  backup `matches.db.bak-itemcredit-20261227`) and stick (1,375 rounds, 0 failed; gun damage −917 (0.09%), gadget
+  33,707 → 37,559; friendly damage 11,455 → 11,402, drops now given to an enemy item at the victim; written back with
+  the same backup name; app rebuilt). Checks in `D:\R6_Archive\{stick,server}_itemcredit_2026-12-27\check.txt`.
+- First outcome numbers (`u40_outcome.txt`, stick): Elijah's claymores 444 used, 2,262 damage credited (5 a use); his
+  Nitro 71 used, 453 (6 a use); wire 102 used, 72. Damage only: kills go to the feed's killer, impacts that open hatches
+  and wire or Nitro that deny a space score 0, so this is not yet "what it achieved". Open: kills by gadget, breaches by
+  impact (walls.py), and denial.
+- 2026-12-27, attack coverage tried with stats.cc's exact loadouts as labels (`u39_statscc_ids.py`, held out one match at
+  a time): only 2 more ids qualify on 18 matches (Ace 0x663DE4CFC9 Stun Grenade 6/6 rounds, Lion 0x5D54962046 Frag 7/7),
+  8 of 8 right held out. Not added yet: too few rounds; more stats.cc nights are the lever. Elijah's unread attack rounds
+  (`u32`-era stick copy): Fuze 67, Brava 31, Thermite 27, Blackbeard 26, Montagne 24, Finka 16, Lion 16. Fuze: his two
+  commonest item ids (0x37802D1AE8 = step 8's Cluster Charge, 0x580377EAA5) appear whatever secondary he took (stats.cc:
+  26 Hard Breach / 5 Breach / 1 Smoke rounds for the second), so they are his ability's parts; 0x37802D1AEB looks like
+  his Smoke Grenade (3/3 labelled, 11 archive sightings, all unlabelled) — open, too few.
 - First numbers (stick, `u31_stick.txt`, `u32_elijah.txt`): Elijah on defense 0.75 secondaries a round (teammates 1.08),
   on attack 1.18 (0.85); in scrims defense 0.96 / 0.99 and attack 1.41 / 0.78. Added to his player review.
 - **Open:** (1) attack coverage: Stun Grenade (its loadout value is weak, so no id is named Stun yet), Hard Breach Charge
