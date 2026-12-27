@@ -34,6 +34,12 @@ done; nothing here blocks the other work.
 
 - [ ] **Flores with the AR33** for a few nights (your review shows 1.50x the field with it against 0.92x with the T-95
       LSW, but only 22 AR33 rounds so far). Added 2026-12-25.
+      2026-12-27, your answer checked: the replay agrees. Every Flores round since 26 October has the AR33 as your
+      main gun. The gap is very unlikely to be luck: AR33 12.3% of shots hit (95% range 9.2–15.3%) against the T-95's
+      6.9% (5.7–8.3%), and the AR33 came out ahead in every resample of your rounds. Your last-month AR33 rounds (1.43x)
+      match your earlier ones (1.53x). But only 6 of your Flores rounds since 26 November are in the database (12-11,
+      12-16, 12-21), and nothing after 21 December. If you played more Flores than that, those games weren't imported:
+      tell a session where they were played and they can be read in. Keep running the AR33; more rounds firm it up.
 
 ## Done
 
