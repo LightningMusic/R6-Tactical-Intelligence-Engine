@@ -203,12 +203,45 @@ def test_a_wire_tick_goes_to_the_wire_even_while_someone_shoots():
     out = D.attribute_evidence(ev, {0xF0000001: "Ash_P"})
     assert out["players"]["Smoke_P"]["by_gadget"] == {"Barbed Wire": 5}
     assert out["players"]["Thorn_P"]["damage"] == 0
-    ev["items"] = [_item("Nitro Cell", "Smoke_P", 99.0, 11.0)]    # anything else stays with the shooter
+    ev["items"] = [_item("Nitro Cell", "Smoke_P", 99.0, 11.0)]    # a Nitro stays with a shot right beside the drop
     ev["health"] = {0xF0000001: [(0, 100, 10), (100, 60, 500)]}
     out = D.attribute_evidence(ev, {0xF0000001: "Ash_P"})
     assert out["players"]["Thorn_P"]["damage"] == 40 and not out["players"]["Smoke_P"]["by_gadget"]
 
 
+def test_an_item_takes_a_drop_no_shot_sits_beside():
+    # Thorn fired that second, but the health write is 4.5 KB from the shot in the stream: a bullet's sits beside it
+    ev = _ev(items=[_item("Nitro Cell", "Smoke_P", 99.0, 11.0)], feed=[], clock_ticks=200,
+             bursts=[(100, "Thorn_P", 3, 7, 495)], health={0xF0000001: [(0, 100, 10), (100, 60, 5000)]})
+    out = D.attribute_evidence(ev, {0xF0000001: "Ash_P"})
+    assert out["players"]["Smoke_P"]["by_gadget"] == {"Nitro Cell": 40}
+    assert out["players"]["Thorn_P"]["damage"] == 0
+
+
+def test_a_kill_by_the_killers_own_item_is_a_gadget_kill():
+    ev = _ev(items=[_item("Nitro Cell", "Valk_P", 99.0, 11.0)], feed=[(100, "Valk_P", "Ash_P")], clock_ticks=200,
+             bursts=[], health={0xF0000001: [(0, 100, 10), (100, 0, 500)]})
+    out = D.attribute_evidence(ev, {0xF0000001: "Ash_P"})
+    assert out["players"]["Valk_P"]["gadget_kills"] == {"Nitro Cell": 1}
+    assert out["players"]["Valk_P"]["by_gadget"] == {"Nitro Cell": 100}
+    ev["bursts"] = [(100, "Valk_P", 2, 7, 495)]                  # she shot him as it went off: the gun's kill
+    out = D.attribute_evidence(ev, {0xF0000001: "Ash_P"})
+    assert out["players"]["Valk_P"]["gadget_kills"] == {} and out["players"]["Valk_P"]["damage"] == 100
+
+
 def test_own_sides_items_are_not_enemy_damage():
     ev = _ev(items=[_item("Frag Grenade", "Fuze_P", 99.0, 11.0)])
     assert GD.credit("Ash_P", 100, 80, ev) is None
+
+
+def test_a_players_own_grenade_is_self_damage_and_a_teammates_is_friendly():
+    mine = _ev(items=[_item("Impact Grenade", "Ash_P", 99.0, 11.0)], feed=[], clock_ticks=200, bursts=[],
+               health={0xF0000001: [(0, 100, 10), (100, 80, 500)]})
+    out = D.attribute_evidence(mine, {0xF0000001: "Ash_P"})
+    assert out["players"]["Ash_P"]["self_damage"] == 20 and out["players"]["Ash_P"]["friendly_damage"] == 0
+    mate = dict(mine, items=[_item("Frag Grenade", "Fuze_P", 99.0, 11.0)])
+    out = D.attribute_evidence(mate, {0xF0000001: "Ash_P"})
+    assert out["players"]["Fuze_P"]["friendly_damage"] == 20
+    wire = dict(mine, items=[_item("Barbed Wire", "Fuze_P", 30.0, 11.0)])   # your side's wire doesn't hurt you
+    out = D.attribute_evidence(wire, {0xF0000001: "Ash_P"})
+    assert out["players"].get("Fuze_P", {}).get("friendly_damage", 0) == 0

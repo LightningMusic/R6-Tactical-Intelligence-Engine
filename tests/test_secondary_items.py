@@ -39,6 +39,15 @@ def test_a_thrown_item_is_named_by_its_id_and_belongs_to_the_player_on_that_oper
     assert (g["gadget"], g["op"], g["who"], g["type_id"]) == ("Frag Grenade", "Sledge", "Sledge_P", hex(FRAG))
     assert (g["x"], g["y"], g["x_rest"], g["y_rest"], g["z_rest"]) == (20.5, 10.2, 24.0, 12.0, 0.1)
     assert g["t"] < g["t_rest"]
+    assert "opened" not in g                                     # it broke nothing
+
+
+def test_what_an_item_broke_comes_from_the_destruction_stream_naming_it():
+    data, t_at = _round(_intro(0xF0000010, FRAG), _sample(0xF0000010, 0.0, 0.0, -100.0),
+                        b"\x00" * 400, _sample(0xF0000010, 20.5, 10.2, 1.5), _sample(0xF0000010, 24.0, 12.0, 0.1))
+    broke = {0xF0000010: [(5200, 7), (5000, 9), (5100, 7)], 0xF0000099: [(6000, 3)]}
+    g = SI.decode_items(data, _pos(Sledge_P=(20.0, 10.0)), t_at, {"Sledge_P": "SLEDGE"}, ids=IDS, broke=broke)[0]
+    assert (g["opened"], g["t_opened"]) == (2, 5.0)
 
 
 def test_unused_items_unknown_ids_and_objects_not_parked_at_the_start_are_left_out():

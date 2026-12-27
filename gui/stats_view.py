@@ -32,7 +32,7 @@ SHOOTING_COLUMNS = ["Player", "Rounds read", "Shots a round", "Shots that hit", 
                     "Damage to teammates"]
 GUN_COLUMNS = ["Player", "Gun", "Rounds", "Shots", "Shots that hit", "Damage a shot", "Everyone else with it: hit"]
 UTILITY_COLUMNS = ["Player", "Rounds read", "Secondaries used a round", "Rounds with one used", "In the prep phase",
-                   "Used most"]
+                   "Used most", "Damage done", "Kills", "Walls and floors opened"]
 COMMS_COLUMNS = ["Player", "Rounds with comms", "Lines a round", "Words a round", "Share of the talking",
                  "Enemy callouts"]
 FIGHT_COLUMNS = ["Player", "Rounds read", "Fights a round", "Hit first: won", "Hit first: lost", "Hit second: won",
@@ -91,7 +91,9 @@ def utility_cells(name: str, t: Totals) -> list[Cell]:
     return [(name, 0), count(n), per(t.utility_used / n if n else None, 2),
             share(t.utility_any / n if n else None, t.utility_any, n),
             share(t.utility_prep / t.utility_used if t.utility_used else None, t.utility_prep, t.utility_used),
-            (", ".join(f"{g} {k}" for g, k in top) if top else "–", top[0][1] if top else -1.0)]
+            (", ".join(f"{g} {k}" for g, k in top) if top else "–", top[0][1] if top else -1.0),
+            count(t.utility_damage) if n else ("–", -1.0), count(t.utility_kills) if n else ("–", -1.0),
+            count(t.utility_opened) if n else ("–", -1.0)]
 
 
 def gun_cells(g) -> list[Cell]:
@@ -574,7 +576,10 @@ class StatsView(QWidget):
                 "the replay: each charge is its own object there, and the round records it being thrown or set down. "
                 "A round counts only when the operator played has its gadgets in the replay's id list; operators "
                 "without one yet are left out rather than shown as using nothing. The prep phase is the first 45 "
-                "seconds. What each one achieved isn't counted yet.")
+                "seconds. Damage done and kills are the hits where the gadget sat at the victim when it went off and no "
+                "shot was right beside the hit in the replay (a hit beside a shot stays with the gun). Walls and floors "
+                "opened are the surfaces the replay says that gadget broke. Keeping a space shut (wire, shields) isn't "
+                "counted yet.")
 
     @staticmethod
     def _fight_note(t: Totals) -> str:

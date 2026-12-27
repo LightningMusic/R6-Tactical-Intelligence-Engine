@@ -77,15 +77,31 @@ def item_entities(data: bytes) -> dict[int, dict[str, Any]]:
     return out
 
 
+def broken_by(data: bytes) -> dict[int, list[tuple[int, int]]]:
+    """{entity ref: [(stream offset, level object id)]} for every destructible surface (wall, floor, barricade) an
+    entity broke: the destruction stream's object updates name the entity that caused them (integration/walls.py), and
+    for a thrown or placed gadget that is the item's own entity (2026-12-27, u43: 35 of 47 Impact Grenades, 15 of 26
+    Frags, 10 of 34 Nitro Cells, every Breach Charge)."""
+    from integration import walls as W
+    out: dict[int, list[tuple[int, int]]] = collections.defaultdict(list)
+    for off, oid, cause, _res, _n in W.object_updates(data, W.map_objects(data)):
+        out[cause].append((off, oid))
+    return out
+
+
 def decode_items(data: bytes, positions: Optional[dict], t_at: Optional[Callable[[int], Optional[float]]],
-                 op_of: Optional[dict] = None, ids: Optional[dict[int, tuple[str, str]]] = None) -> Optional[list[dict]]:
+                 op_of: Optional[dict] = None, ids: Optional[dict[int, tuple[str, str]]] = None,
+                 broke: Optional[dict[int, list[tuple[int, int]]]] = None) -> Optional[list[dict]]:
     """[{"t", "x", "y", "z", "t_rest", "x_rest", "y_rest", "z_rest", "who", "op", "gadget", "type_id"}], one per
     secondary gadget thrown or set down; (t, x, y, z) where it was let go, *_rest where it came to rest (for a thrown
-    explosive: where it went off). Times on the movement clock. None when the round has no positions."""
+    explosive: where it went off). Plus "opened" (how many walls, floors or barricades it broke) and "t_opened" (when the
+    first broke) for one that broke any. Times on the movement clock. None when the round has no positions."""
     if t_at is None or not positions:
         return None
     if ids is None:
         from integration.item_ids import ITEM_IDS as ids
+    if broke is None:
+        broke = broken_by(data)
     players = positions.get("players") or {}
     ops = {_norm(k): (v.get("name", "") if isinstance(v, dict) else str(v or "")) for k, v in (op_of or {}).items()}
     op_by_player = {name: ops.get(_norm(name), "") for name in players}
@@ -112,8 +128,14 @@ def decode_items(data: bytes, positions: Optional[dict], t_at: Optional[Callable
                     near.append((math.dist(q[1:4], (x, y, z)), n))
             if near and min(near)[0] <= OWNER_M:
                 who = min(near)[1]
-        out.append({"t": round(t, 2), "x": round(x, 2), "y": round(y, 2), "z": round(z, 2),
-                    "t_rest": round(t1, 2) if t1 is not None else None,
-                    "x_rest": round(x1, 2), "y_rest": round(y1, 2), "z_rest": round(z1, 2),
-                    "who": who, "op": op, "gadget": gadget, "type_id": f"{it['rid']:#x}"})
+        rec = {"t": round(t, 2), "x": round(x, 2), "y": round(y, 2), "z": round(z, 2),
+               "t_rest": round(t1, 2) if t1 is not None else None,
+               "x_rest": round(x1, 2), "y_rest": round(y1, 2), "z_rest": round(z1, 2),
+               "who": who, "op": op, "gadget": gadget, "type_id": f"{it['rid']:#x}"}
+        hits = broke.get(ref) or []
+        if hits:
+            rec["opened"] = len({oid for _o, oid in hits})
+            t_o = t_at(min(o for o, _oid in hits))
+            rec["t_opened"] = round(t_o, 2) if t_o is not None else None
+        out.append(rec)
     return sorted(out, key=lambda g: g["t"])

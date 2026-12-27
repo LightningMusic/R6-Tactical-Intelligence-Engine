@@ -44,7 +44,12 @@ log = logging.getLogger(__name__)
 # 12: a secondary gadget's damage goes to the item that did it (gadget_damage.ITEM_REACH: its resting spot at the victim,
 #     at the right moment), and a wire tick to the wire even while someone shoots (ITEM_OVER_SHOT): on stats.cc's labelled
 #     secondary hits 47 -> 75 of 88 right, 19 -> 8 wrong; gun credit unchanged.
-ENRICH_VERSION = 12
+# 13: one test decides gun or gadget for every drop: an item takes a drop from a shooter only when the drop is not tied
+#     to a shot in the stream (gadget_damage.SHOT_TIE_BYTES); kills by the killer's own item ("gadget_kills" per player,
+#     gadget_damage.item_kill); a player's own side's Nitro or grenade (OWN_ITEMS) as friendly damage, their own as
+#     "self_damage"; items carry "opened" (walls, floors, barricades broken) and "t_opened". stats.cc's labelled
+#     secondary hits 75 -> 81 of 88, own-side 3 -> 5 of 7; gun credit unchanged; item kills 18 of 19 right.
+ENRICH_VERSION = 13
 
 
 def logs(trace: list[dict], evidence: dict) -> dict:
@@ -106,6 +111,14 @@ def apply_damage(shots: dict, dmg: dict) -> None:
             p["friendly_damage"] = row["friendly_damage"]
         else:
             p.pop("friendly_damage", None)
+        if row.get("self_damage"):                           # their own Nitro or grenade hurting them (version 13)
+            p["self_damage"] = row["self_damage"]
+        else:
+            p.pop("self_damage", None)
+        if row.get("gadget_kills"):                          # kills their own gadget made (version 13)
+            p["gadget_kills"] = dict(row["gadget_kills"])
+        else:
+            p.pop("gadget_kills", None)
         if row.get("gadget_damage"):                         # damage their gadgets did (integration/gadget_damage.py)
             p.update(gadget_damage=row["gadget_damage"], gadget_hits=row.get("gadget_hits", 0),
                      by_gadget=dict(row.get("by_gadget") or {}))

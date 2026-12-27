@@ -64,6 +64,8 @@ class PlayerRound:
                                             # None: not an attack round, or the replay can't say who
     utility: Optional[tuple] = None         # ((gadget, seconds into the round), ...) secondaries thrown or set down
                                             # (integration/secondary_items.py); None: not read for their operator
+    utility_effect: Optional[tuple] = None  # (damage, kills, walls/floors/barricades opened) by those secondaries
+                                            # (fire record version 13); None when utility is None
 
 
 @dataclass
@@ -176,6 +178,23 @@ def _utility(record: Optional[dict], names: set[str], operator: Optional[str]) -
         return None
     return tuple((g.get("gadget"), float(g["t"])) for g in items
                  if g.get("who") and norm(g["who"]) in names and g.get("t") is not None)
+
+
+def _utility_effect(record: Optional[dict], names: set[str], used: Optional[tuple]) -> Optional[tuple]:
+    """(damage, kills, surfaces opened) by this player's secondary gadgets in a round whose uses can be read (`used`
+    from _utility): their record's by_gadget and gadget_kills for secondary kinds (integration/damage.py), and the
+    walls, floors and barricades their items broke (the items' "opened", integration/secondary_items.py)."""
+    if used is None:
+        return None
+    from integration.item_ids import ITEM_IDS
+    kinds = {g for g, _op in ITEM_IDS.values()}
+    players = {norm(k): v for k, v in ((record or {}).get("players") or {}).items()}
+    p = next((players[n] for n in sorted(names) if n in players), {}) or {}
+    damage = sum(int(v or 0) for g, v in (p.get("by_gadget") or {}).items() if g in kinds)
+    kills = sum(int(v or 0) for g, v in (p.get("gadget_kills") or {}).items() if g in kinds)
+    opened = sum(int(g.get("opened") or 0) for g in (record or {}).get("items") or []
+                 if g.get("who") and norm(g["who"]) in names)
+    return damage, kills, opened
 
 
 def _readable(operator: Optional[str], took: Optional[str]) -> bool:
@@ -393,7 +412,7 @@ def match_rounds(match: Any, roster: set[int], events: Optional[dict], positions
                 points=points.get((r.round_number, s.player_id)),
                 fire=fire, guns=guns, comms=_talk(heard, names), moments=tuple(moments), fired_as=fired_as,
                 team_kills=len(team_kills), friendly_damage=friendly, fights=pf, fought_as=fought_as, carried=carried,
-                utility=used))
+                utility=used, utility_effect=_utility_effect(record, names, used)))
         out += told.values()
     return out
 
@@ -527,6 +546,9 @@ class Totals:
     utility_prep: int = 0                   # ...of those, in the preparation phase
     utility_any: int = 0                    # rounds they used at least one
     utility_by: dict = field(default_factory=dict)      # gadget -> times used
+    utility_damage: int = 0                 # damage those secondaries did to the other side (fire record version 13)
+    utility_kills: int = 0                  # kills they made
+    utility_opened: int = 0                 # walls, floors and barricades they broke
 
     def add_round(self, won: Optional[bool], opening_called: Optional[bool] = None) -> None:
         self.rounds += 1
@@ -558,6 +580,10 @@ class Totals:
             self.utility_any += bool(p.utility)
             for g, _t in p.utility:
                 self.utility_by[g] = self.utility_by.get(g, 0) + 1
+        if p.utility_effect is not None:
+            self.utility_damage += p.utility_effect[0]
+            self.utility_kills += p.utility_effect[1]
+            self.utility_opened += p.utility_effect[2]
         if p.points is not None:
             self.rated += 1
             self.points += p.points

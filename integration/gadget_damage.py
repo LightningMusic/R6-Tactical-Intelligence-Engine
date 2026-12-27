@@ -97,6 +97,12 @@ ITEM_REACH: dict[str, tuple[float, Optional[float], Optional[float]]] = {
 # Item kinds that take a non-fatal drop even from a shooter firing at the victim then. Wire: 13 more right, none wrong,
 # gun credit unchanged (u38). Adding Nitro took 10 real bullet hits wrongly, every item 16, so the rest stay with the gun.
 ITEM_OVER_SHOT: frozenset[str] = frozenset({"Barbed Wire"})
+# Any other item takes the drop from a shooter only when the drop is not tied to a shot: a bullet's health write sits
+# right beside the shot in the late stream (stats.cc's bullet hits: median 180 bytes, 95% within 953), a blast's far
+# from any (median 2,538). None = off. Measured 2026-12-27 (u41, u44): on the 25 non-fatal drops where an enemy shot and
+# a different enemy's item both fit, 23 right at 600 (the shooter always: 15); the full attribution (u47): labelled
+# secondary hits 77 of 88 (75 without), gun credit unchanged; 400 to 1000 score the same.
+SHOT_TIE_BYTES: Optional[int] = 600
 _CARRIES: dict[str, set[str]] = collections.defaultdict(set)
 for _g, _ops in SECONDARY_CARRIERS.items():
     for _o in _ops:
@@ -193,18 +199,58 @@ def _item_cands(vp: tuple, tm: float, amount: int, ev: dict) -> list[tuple[int, 
     return out
 
 
-def item_over_shot(victim: str, t: float, amount: int, ev: dict) -> Optional[tuple[str, str]]:
-    """(owner, gadget) when an enemy secondary item of a kind in ITEM_OVER_SHOT fits this drop: it is credited even
-    though someone was shooting the victim then (damage.attribute_evidence; off when ITEM_OVER_SHOT is empty)."""
-    if not ITEMS or not ITEM_OVER_SHOT:
+def item_over_shot(victim: str, t: float, amount: int, ev: dict, gap: Optional[int] = None) -> Optional[tuple[str, str]]:
+    """(owner, gadget) when an enemy secondary item fits this drop although someone was shooting the victim then
+    (damage.attribute_evidence): a kind in ITEM_OVER_SHOT always, any other kind when `gap` (stream bytes from the
+    nearest enemy shot to the drop) is over SHOT_TIE_BYTES."""
+    loose = SHOT_TIE_BYTES is not None and gap is not None and gap > SHOT_TIE_BYTES
+    if not ITEMS or not (ITEM_OVER_SHOT or loose):
         return None
     tm = t - LATE_LAG if TRAP_LAG else t
     vp = _where((ev.get("tracks") or {}).get(victim) or [], tm)
     if vp is None:
         return None
     team = ev.get("team") or {}
-    keep = [c for c in _item_cands(vp, tm, amount, ev) if c[3] in ITEM_OVER_SHOT and c[2] != victim
+    keep = [c for c in _item_cands(vp, tm, amount, ev) if (c[3] in ITEM_OVER_SHOT or loose) and c[2] != victim
             and team.get(c[2]) != team.get(victim)]
+    return (min(keep)[2], min(keep)[3]) if keep else None
+
+
+def item_kill(victim: str, t: float, amount: int, ev: dict, killer: str, gap: Optional[int]) -> Optional[str]:
+    """The killer's own secondary item that dealt this killing drop, or None: one of theirs fits it and the drop is not
+    tied to a shot of theirs (`gap`: stream bytes from the killer's nearest shot, None when they fired none near it),
+    the same test item_over_shot uses. Off when SHOT_TIE_BYTES is None."""
+    if not ITEMS or SHOT_TIE_BYTES is None or not killer:
+        return None
+    tm = t - LATE_LAG if TRAP_LAG else t
+    vp = _where((ev.get("tracks") or {}).get(victim) or [], tm)
+    if vp is None:
+        return None
+    loose = gap is None or gap > SHOT_TIE_BYTES
+    keep = [c for c in _item_cands(vp, tm, amount, ev) if c[2] == killer and (c[3] in ITEM_OVER_SHOT or loose)]
+    return min(keep)[3] if keep else None
+
+
+# Own-side items that hurt their own side (the thrower included): wire and claymores don't.
+OWN_SIDE_ITEMS: frozenset[str] = frozenset({"Nitro Cell", "Frag Grenade", "Impact Grenade"})
+# credit them as friendly / self damage (damage.attribute_evidence). u47: labelled own-side secondary hits 3 -> 5 of 7,
+# enemy secondary hits 77 -> 81 of 88 (a drop the victim's own grenade explains no longer goes to a shooter), gun credit
+# unchanged.
+OWN_ITEMS = True
+
+
+def own_item(victim: str, t: float, amount: int, ev: dict, gap: Optional[int] = None) -> Optional[tuple[str, str]]:
+    """(owner, gadget) when the victim's own Nitro / grenade, or a teammate's, fits this drop and the drop is not tied
+    to an enemy shot (`gap` as in item_over_shot; None = no enemy shot near). The owner can be the victim."""
+    if not ITEMS or not OWN_ITEMS or (gap is not None and (SHOT_TIE_BYTES is None or gap <= SHOT_TIE_BYTES)):
+        return None
+    tm = t - LATE_LAG if TRAP_LAG else t
+    vp = _where((ev.get("tracks") or {}).get(victim) or [], tm)
+    if vp is None:
+        return None
+    team = ev.get("team") or {}
+    keep = [c for c in _item_cands(vp, tm, amount, ev) if c[3] in OWN_SIDE_ITEMS
+            and (c[2] == victim or (team.get(c[2]) is not None and team.get(c[2]) == team.get(victim)))]
     return (min(keep)[2], min(keep)[3]) if keep else None
 
 
