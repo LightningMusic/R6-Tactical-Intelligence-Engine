@@ -611,7 +611,21 @@ gadget and the operator.** Scripts and outputs: `D:\R6_Archive\reports\replay_re
     hatch or floor versus wall — every destructible object's rotation is a yaw only (one local axis vertical), so the
     record can't tell them apart; untested: the object's height against the floor levels, or its size.
   - Stats tab Utility table: damage done, kills, walls and floors opened, from the secondaries of the rounds that can be
-    read. **Open:** denial (wire, shields, claymores keeping a space shut) is not measured.
+    read. **Open:** denial (wire, shields, claymores keeping a space shut) is not measured: it needs each placed item's
+    lifetime (when it was destroyed or picked up), which is not decoded, and stats.cc's siege.db has no gadget
+    destruction or pickup table (its tables: damage, death, down, defuser, bans, loadouts), so there is no ground truth.
+    Untested: the post-rest Y = 0 record as "destroyed"; enemy positions within a radius of a live item.
+  - **Live 2026-12-27** (9f06bde). Server: deployed (container ENRICH_VERSION 13), copy re-read (453 rounds, 0 failed),
+    only fire records changed, tables and player_round_stats unchanged; gun damage −1,153 (0.3%), gadget 11,365 →
+    12,338, friendly 3,200 → 3,380, self 107, 65 gadget kills, 551 items opened 1,803 surfaces; swapped in (backup
+    `matches.db.bak-v13-20261227`, integrity ok, 78 matches / 463 rounds, healthy). Stick: 1,375 rounds, 0 failed, same
+    checks; gun damage −3,045 (0.3%), gadget 37,559 → 39,855, friendly 11,402 → 11,901, self 1,291, 196 gadget kills,
+    1,468 items opened 4,807 surfaces; written back with the same backup name. Checks:
+    `D:\R6_Archive\{stick,server}_v13_2026-12-27\check.txt`.
+  - Elijah's outcomes (`u50_outcome_v13.py` → `u50_outcome_v13.txt`, stick): claymores 444 used, 6.0 damage a use, 18
+    kills (everyone else in these rounds 5.8 a use, 3.3 kills per 100); Nitro 71, 7.6 a use, 5 kills, 34 surfaces opened
+    in 13 uses (everyone else 20.4 a use, 14.8 kills per 100 — mostly enemies and pug players, so not a like-for-like
+    comparison); Frag 36, 7.2 a use, 3 kills, 22 opened something; wire 102, 75 damage, 2 kills; self damage 51.
 - 2026-12-27, attack coverage tried with stats.cc's exact loadouts as labels (`u39_statscc_ids.py`, held out one match at
   a time): only 2 more ids qualify on 18 matches (Ace 0x663DE4CFC9 Stun Grenade 6/6 rounds, Lion 0x5D54962046 Frag 7/7),
   8 of 8 right held out. Not added yet: too few rounds; more stats.cc nights are the lever. Elijah's unread attack rounds
