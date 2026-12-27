@@ -62,6 +62,8 @@ class PlayerRound:
     fought_as: Optional[str] = None         # the name the round's fights file this player under
     carried: Optional[bool] = None          # carried the defuser first this round (integration/defuser_carrier.py);
                                             # None: not an attack round, or the replay can't say who
+    utility: Optional[tuple] = None         # ((gadget, seconds into the round), ...) secondaries thrown or set down
+                                            # (integration/secondary_items.py); None: not read for their operator
 
 
 @dataclass
@@ -87,7 +89,9 @@ class RoundFacts:
 # What the moments list offers, in its order. A player's moments and the team's ("an opening pick nobody called").
 MOMENT_KINDS = ["Kills", "Deaths", "Opening kills", "Opening deaths", "Trades", "Clutches", "Enemy callouts",
                 "Opening picks not called", "Team kills", "Hit first and lost", "Re-peeks",
-                "Died to the last enemy, team ahead", "Defuser drops"]
+                "Died to the last enemy, team ahead", "Defuser drops", "Secondary gadgets"]
+PREP_SECONDS = 45.0                         # the preparation phase, on the replay's movement clock (positions.PREP_SEC)
+THROWN = {"Frag Grenade", "Impact Grenade", "Nitro Cell", "Stun Grenade", "Smoke Grenade", "Impact EMP Grenade"}
 
 
 @dataclass(frozen=True)
@@ -156,6 +160,45 @@ def _carried(record: Optional[dict], names: set[str], side: Optional[str], read:
     if not read or side != "attack" or not dz.get("first"):
         return None, drops
     return norm(dz["first"]) in names, drops
+
+
+def _utility(record: Optional[dict], names: set[str], operator: Optional[str]) -> Optional[tuple]:
+    """((gadget, t), ...) the secondaries this player threw or set down, from a round's fire record (version 11). None
+    when the round can't show their uses: the record has no item list, or the id of the gadget they took isn't known
+    yet (integration/item_ids.py) -- a round that wasn't read, not a round they used nothing. Readable: every secondary
+    their operator can take has a known id, or the replay's own loadout (the record's "secondaries") names the one they
+    took and its id is known."""
+    items = (record or {}).get("items")
+    if items is None:
+        return None
+    took = next((v for k, v in ((record or {}).get("secondaries") or {}).items() if norm(k) in names), None)
+    if not _readable(operator, took):
+        return None
+    return tuple((g.get("gadget"), float(g["t"])) for g in items
+                 if g.get("who") and norm(g["who"]) in names and g.get("t") is not None)
+
+
+def _readable(operator: Optional[str], took: Optional[str]) -> bool:
+    from integration.gadgets import _norm
+    from integration.item_ids import ITEM_IDS
+    pairs = {(_norm(op), _norm(g)) for g, op in ITEM_IDS.values()}
+    op = _norm(operator)
+    return op in _FULL_OPS or bool(took and (op, _norm(took)) in pairs)
+
+
+# Operators every one of whose secondary options has a known item id: set by load_rounds from the database's
+# operator_gadget_options (synced from Ubisoft's operator pages).
+_FULL_OPS: set = set()
+
+
+def set_operator_options(options: dict[str, Iterable[str]]) -> None:
+    """{operator: its secondary options} -> which operators' uses can always be read."""
+    from integration.gadgets import _norm
+    from integration.item_ids import ITEM_IDS
+    pairs = {(_norm(op), _norm(g)) for g, op in ITEM_IDS.values()}
+    _FULL_OPS.clear()
+    _FULL_OPS.update(_norm(op) for op, gs in options.items()
+                     if gs and all((_norm(op), _norm(g)) in pairs for g in gs))
 
 
 def _gun_rows(record: Optional[dict]) -> tuple:
@@ -323,6 +366,10 @@ def match_rounds(match: Any, roster: set[int], events: Optional[dict], positions
             moments += [("Team kills", k["t"], f"{who(k.get('killer'))} killed teammate {who(k.get('victim'))}")
                         for k in team_kills if k.get("t") is not None]
             moments += [("Defuser drops", t, f"{who(w)} dropped the defuser") for t, w in dropped]
+            used = _utility(record, names, s.operator.name) if fire is not None else None
+            moments += [("Secondary gadgets", t, f"{who(s.player.name)} {'threw' if g in THROWN else 'set down'} "
+                                                 f"{'a ' if g in THROWN else ''}{g}" + (" (prep)" if t < PREP_SECONDS else ""))
+                        for g, t in used or ()]
             fought_as = next((n for n in sorted(names) if n in fought), None)
             pf = fought.get(fought_as) if fought_as else None
             if pf is not None:
@@ -345,7 +392,8 @@ def match_rounds(match: Any, roster: set[int], events: Optional[dict], positions
                 clutch=clutch,
                 points=points.get((r.round_number, s.player_id)),
                 fire=fire, guns=guns, comms=_talk(heard, names), moments=tuple(moments), fired_as=fired_as,
-                team_kills=len(team_kills), friendly_damage=friendly, fights=pf, fought_as=fought_as, carried=carried))
+                team_kills=len(team_kills), friendly_damage=friendly, fights=pf, fought_as=fought_as, carried=carried,
+                utility=used))
         out += told.values()
     return out
 
@@ -389,6 +437,15 @@ def load_rounds(repo) -> list[RoundFacts]:
     from analysis.vod_index import round_start
     bans, shots, comms = load_bans(repo.db), load_all_shots(repo.db), load_comms(repo.db)
     times = load_round_times(repo.db)
+    try:
+        opts: dict[str, list[str]] = collections.defaultdict(list)
+        with repo.db.get_connection() as conn:
+            for op, g in conn.execute("SELECT o.name, g.name FROM operator_gadget_options x JOIN operators o ON "
+                                      "o.operator_id = x.operator_id JOIN gadgets g ON g.gadget_id = x.gadget_id"):
+                opts[op].append(g)
+        set_operator_options(opts)
+    except Exception:                                        # noqa: BLE001 - an older database: loadouts decide
+        set_operator_options({})
     roster = {p.player_id for p in repo.get_team_players()}
     out = [r for m in _once(matches, events)
            for r in match_rounds(m, roster, events.get(m.match_id), positions.get(m.match_id), aliases,
@@ -465,6 +522,11 @@ class Totals:
     repeeks: int = 0                        # to someone they had already fought that round
     carry_rounds: int = 0                   # attack rounds where the replay says who carried the defuser first
     carried: int = 0                        # ...and it was them
+    utility_rounds: int = 0                 # player rounds whose secondaries could be read (integration/item_ids.py)
+    utility_used: int = 0                   # secondaries thrown or set down in them
+    utility_prep: int = 0                   # ...of those, in the preparation phase
+    utility_any: int = 0                    # rounds they used at least one
+    utility_by: dict = field(default_factory=dict)      # gadget -> times used
 
     def add_round(self, won: Optional[bool], opening_called: Optional[bool] = None) -> None:
         self.rounds += 1
@@ -489,6 +551,13 @@ class Totals:
         if p.carried is not None:
             self.carry_rounds += 1
             self.carried += p.carried
+        if p.utility is not None:
+            self.utility_rounds += 1
+            self.utility_used += len(p.utility)
+            self.utility_prep += sum(t < PREP_SECONDS for _g, t in p.utility)
+            self.utility_any += bool(p.utility)
+            for g, _t in p.utility:
+                self.utility_by[g] = self.utility_by.get(g, 0) + 1
         if p.points is not None:
             self.rated += 1
             self.points += p.points

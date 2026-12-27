@@ -328,6 +328,12 @@ Notes:
     death drops included, became 11,301; 5,219 named), on the server 453 rounds (8,880 became 3,892; 1,868 named).
     Only the positions rows changed on either. Old databases kept as `matches.db.bak-gadgets-20261219` beside each;
     copies in D:\R6_Archive\stick_gadgets_2026-12-19 and D:\R6_Archive\server_gadgets_2026-12-19.
+  - Note 2026-12-26 (utility tracking, Elijah's priority): secondary gadgets are now named and owned from each charge's
+    own item entity (`integration/secondary_items.py`, ids in `integration/item_ids.py`): 561 of 562 right against
+    stats.cc's loadouts on the 18 matches, owners 77 of 78 on its damage hits. Several of this step's "ability" ids were
+    really that operator's secondary (Thorn's wire as Razorbloom, Castle's alarm as Armor Panel, Kaid's Nitro as the
+    claw); `gadgets.py` now checks the item ids first. Coverage: 87% of defense rounds, 35% of attack. Shown in the Stats
+    tab's Utility table. Open: attack coverage, and what each use achieved. RESEARCH_FINDINGS, Gadgets.
 
 ## [x] Step 9. Explosions and gadget damage (2026-12-20)
 

@@ -182,6 +182,8 @@ def credit(victim: str, t: float, amount: int, ev: dict, side: str = "enemy") ->
             kind = g.get("type")
             if kind in TRAPS and d <= TRAPS[kind] and _fits(kind, amount):
                 cands.append((0, d, who, kind, "trap"))
+            elif kind == "Barbed Wire" and d <= WIRE_M and _fits("Barbed Wire", amount):     # named by integration/item_ids
+                cands.append((0, d, who, kind, "trap"))
             elif kind == "unidentified" and "Barbed Wire" in _CARRIES[_norm(ops.get(who))] and d <= WIRE_M \
                     and _fits("Barbed Wire", amount):
                 cands.append((0, d, who, "Barbed Wire", "trap"))

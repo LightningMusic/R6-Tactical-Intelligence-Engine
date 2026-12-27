@@ -39,7 +39,9 @@ log = logging.getLogger(__name__)
 #    40 of 42 first carriers right against stats.cc's saved defuser events, 43 of 48 drops.
 # 10: positions timed by the replay's own frame clock (integration/frame_clock.py) and the late-stream lag re-measured on it
 #     (positions.LATE_STREAM_LAG 0.6, gadget_damage.TRAP_LAG on): friendly fire 18 of 18 right against stats.cc (was 9 of 9).
-ENRICH_VERSION = 10
+# 11: secondary gadgets thrown or set down (integration/secondary_items.py): "items" = [{t, x, y, z, t_rest, x_rest, ...,
+#     who, op, gadget, type_id}] on the round, named by each item's own id (integration/item_ids.py).
+ENRICH_VERSION = 11
 
 
 def logs(trace: list[dict], evidence: dict) -> dict:
@@ -219,6 +221,28 @@ def enrich(shots: dict, data: bytes, raw: dict, positions: Optional[dict] = None
             shots.pop("defuser", None)
     except Exception as e:                                       # noqa: BLE001 - enrichment only
         log.warning("defuser carrier failed: %s", e)
+
+    try:
+        from integration import positions as _positions
+        from integration.secondary_items import decode_items
+        if t_at is None and frames is not None:
+            _p, t_at = _positions.decode_round_timed(data, raw, hz=4.0, frames=frames)
+            positions = positions or _p
+        op_of = {p.get("username"): (p.get("roleName") or p.get("operator") or "")
+                 for p in (raw.get("players") or []) if p.get("username")}
+        items = decode_items(data, positions, t_at, op_of) if t_at is not None else None
+        if items is not None:
+            shots["items"] = items
+            # the secondary each player took, from the replay's own loadout values (integration/loadouts.py, without
+            # the operators' options: 850 of 889 named right on the stats.cc games); None where it can't say. Tells a
+            # round where they used nothing from one whose gadget has no known id yet.
+            from integration.loadouts import secondaries
+            shots["secondaries"] = {u: v[0] for u, v in secondaries(data, list(op_of)).items()}
+        else:
+            shots.pop("items", None)
+            shots.pop("secondaries", None)
+    except Exception as e:                                       # noqa: BLE001 - enrichment only
+        log.warning("secondary gadgets failed: %s", e)
 
     shots["enrich_version"] = ENRICH_VERSION
     return shots

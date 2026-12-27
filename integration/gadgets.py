@@ -23,6 +23,7 @@ import unicodedata
 from typing import Any, Callable, Optional
 
 from integration.gadget_types import DEATH_DROPS, TYPES
+from integration.item_ids import ITEM_IDS
 from integration.positions import FC, _ref_at, at
 
 INTRO = bytes([0x61, 0x73, 0x85, 0xFE])
@@ -123,7 +124,10 @@ def decode_gadgets(data: bytes, positions: Optional[dict], t_at: Optional[Callab
         rid = kinds.get(ref)
         if rid in DEATH_DROPS:
             continue
-        known = TYPES.get(rid) if rid is not None else None
+        # An operator's own version of a secondary (integration/item_ids.py) comes first: step 8's table, which named
+        # types by which operator was in the round, took several of them for that operator's ability (Thorn's wire as
+        # Razorbloom, Castle's alarm as Armor Panel, Kaid's Nitro as the claw; RESEARCH_FINDINGS, Gadgets, 2026-12-26).
+        known = (ITEM_IDS.get(rid) or TYPES.get(rid)) if rid is not None else None
 
         def nearest(names, limit=None):
             best = None

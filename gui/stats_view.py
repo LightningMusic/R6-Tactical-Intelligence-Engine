@@ -31,6 +31,8 @@ BAN_COLUMNS = ["Banned by", "Operator", "Side", "Games", "Rounds won while banne
 SHOOTING_COLUMNS = ["Player", "Rounds read", "Shots a round", "Shots that hit", "Damage a shot", "Damage a round",
                     "Damage to teammates"]
 GUN_COLUMNS = ["Player", "Gun", "Rounds", "Shots", "Shots that hit", "Damage a shot", "Everyone else with it: hit"]
+UTILITY_COLUMNS = ["Player", "Rounds read", "Secondaries used a round", "Rounds with one used", "In the prep phase",
+                   "Used most"]
 COMMS_COLUMNS = ["Player", "Rounds with comms", "Lines a round", "Words a round", "Share of the talking",
                  "Enemy callouts"]
 FIGHT_COLUMNS = ["Player", "Rounds read", "Fights a round", "Hit first: won", "Hit first: lost", "Hit second: won",
@@ -81,6 +83,15 @@ def shooting_cells(name: str, t: Totals) -> list[Cell]:
     return [(name, 0), count(t.fire_rounds), per(t.shots_per_round), share(t.hit_rate, t.hits, t.damage_shots),
             per(t.damage_per_shot, 2), per(t.damage_per_round, 0),
             count(t.friendly_damage) if t.fire_rounds else ("–", -1.0)]
+
+
+def utility_cells(name: str, t: Totals) -> list[Cell]:
+    n = t.utility_rounds
+    top = sorted(t.utility_by.items(), key=lambda kv: -kv[1])[:2]
+    return [(name, 0), count(n), per(t.utility_used / n if n else None, 2),
+            share(t.utility_any / n if n else None, t.utility_any, n),
+            share(t.utility_prep / t.utility_used if t.utility_used else None, t.utility_prep, t.utility_used),
+            (", ".join(f"{g} {k}" for g, k in top) if top else "–", top[0][1] if top else -1.0)]
 
 
 def gun_cells(g) -> list[Cell]:
@@ -256,6 +267,8 @@ class StatsView(QWidget):
         self.shooting_table = self._table(layout, "Shooting", SHOOTING_COLUMNS, words=1)
         self.gun_table = self._table(layout, "Guns", GUN_COLUMNS, words=2)
         self.shooting_note = self._note(layout)
+        self.utility_table = self._table(layout, "Utility", UTILITY_COLUMNS, words=1)
+        self.utility_note = self._note(layout)
         self.fight_table = self._table(layout, "Fights", FIGHT_COLUMNS, words=1)
         self.death_table = self._table(layout, "How they died", DEATH_COLUMNS, words=1)
         self.fight_note = self._note(layout)
@@ -521,6 +534,8 @@ class StatsView(QWidget):
         self._fill(self.shooting_table, [(shooting_cells(n, t), t.fire_rounds) for n, t in s.players])
         self._fill(self.gun_table, [(gun_cells(g), g.rounds) for g in s.guns], most=12)
         self.shooting_note.setText(self._shooting_note(s.total))
+        self._fill(self.utility_table, [(utility_cells(n, t), t.utility_rounds) for n, t in s.players])
+        self.utility_note.setText(self._utility_note(s.total))
         fought = [(fight_cells(n, t), t.fight_rounds) for n, t in s.players]
         if s.fight_others.fight_rounds:
             fought.append((fight_cells(EVERYONE_ELSE, s.fight_others), s.fight_others.fight_rounds))
@@ -547,6 +562,19 @@ class StatsView(QWidget):
                 "kill feed shows a teammate killing them: the kill and that teammate's hits on them in the 10 seconds "
                 "before. Friendly hits that don't end in a team kill aren't counted yet, and none of it is in the damage "
                 "dealt.")
+
+    @staticmethod
+    def _utility_note(t: Totals) -> str:
+        if not t.rounds:
+            return ""
+        if not t.utility_rounds:
+            return ("None of these rounds has its secondary gadgets read yet. They are read from the replay when a match "
+                    "is imported.")
+        return ("Secondary gadgets (wire, shields, cameras, alarms, grenades, Nitro Cells, claymores...) are read from "
+                "the replay: each charge is its own object there, and the round records it being thrown or set down. "
+                "A round counts only when the operator played has its gadgets in the replay's id list; operators "
+                "without one yet are left out rather than shown as using nothing. The prep phase is the first 45 "
+                "seconds. What each one achieved isn't counted yet.")
 
     @staticmethod
     def _fight_note(t: Totals) -> str:
