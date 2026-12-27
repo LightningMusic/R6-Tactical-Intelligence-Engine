@@ -24,6 +24,23 @@ Format: `date - what went wrong - what fixed it - rule`.
   right (bbec40b). Rule: when an unexplained structure is most of a file, decode it before tuning anything around it.
 - A re-read logged "shot direction failed:" with an empty message; it was a StopIteration from `next()` in old code,
   not memory as first guessed (851b3fc). Rule: log the exception type (repr), never just str(e).
+- Secondary gadgets (307dadb): voting names for the "unidentified" placed objects looked like progress (50% named), until
+  checked against stats.cc's damage hits: 3 of 61 had such an object near them at all. Dumping every entity at a hit's
+  source point showed the real thing in one step: each charge is its own pre-made item, parked at (0, 0, -100) until
+  thrown, with its whole flight. Rule: check a decode against an independent labelled event (a hit point) early, and when
+  nothing is there, look at what *is* there, unfiltered, before refining the decode.
+- Elijah's guess ("each gadget probably has a unique ID") was right, one level finer than expected: per operator.
+- The id table first scored 97.4% because labels were only present for one kind of round: when an operator's other
+  options have no loadout value, those rounds come out "unknown" and dropping them made Fuze's Cluster Charge look like
+  a 100% Hard Breach Charge. Rule: when measuring purity against labels, count the unlabelled cases against it; missing
+  labels are rarely missing at random.
+- I adjusted the id rules after seeing the test's errors (unlabelled rounds, Sentry's two secondaries). The reasons stand
+  on their own, but the test is no longer blind. Rule: say so next to the number, and recheck on new labelled games.
+- Step 8's ability table had several operators' secondaries as their ability (Thorn's wire as Razorbloom...): naming by
+  "this operator is in every round it shows up in" can't tell an operator's own secondary from their ability. Rule: an
+  id is an operator's ability only if it also appears in rounds with each of their other loadouts.
+- `test_key_selection::test_the_answer_is_remembered_for_a_while` fails once the PC has been up ~12 days: it fakes the
+  monotonic clock as TTL + 1e6 s. Not a regression; it needs a clock offset relative to the real one.
 
 ## 2026-12-24 - two clocks mixed for weeks
 - Positions (movement clock, pinned to the kill feed) were read at late-stream times (shots, health), which are

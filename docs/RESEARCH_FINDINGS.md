@@ -543,6 +543,13 @@ gadget and the operator.** Scripts and outputs: `D:\R6_Archive\reports\replay_re
   35% of attack rounds; every option known for 29 operators (77% of defense rounds, 13% of attack).
 - Built: `integration/secondary_items.py` (`decode_items`), fire record version 11 ("items", "secondaries"), Stats tab
   Utility table and "Secondary gadgets" moments; a round counts only where the gadget taken has a known id.
+- **Live 2026-12-26** (307dadb). Stick: copy refreshed (backfill 1,375 rounds, 0 failed; gadget lists 1,286), 1,286 rounds
+  with 6,783 items (6,745 with an owner); damage, hits, friendly fire, gadget damage, first carriers and every table
+  unchanged (`D:\R6_Archive\stick_utility_2026-12-26\check.txt`); written back with `matches.db.bak-utility-20261226`;
+  stick app rebuilt with the new modules. Server: deployed, copy refreshed (453 rounds), checked the same way, swapped
+  in (backup `matches.db.bak-utility-20261226`, integrity ok, 78 matches / 463 rounds), 452 rounds with items.
+- First numbers (stick, `u31_stick.txt`, `u32_elijah.txt`): Elijah on defense 0.75 secondaries a round (teammates 1.08),
+  on attack 1.18 (0.85); in scrims defense 0.96 / 0.99 and attack 1.41 / 0.78. Added to his player review.
 - **Open:** (1) attack coverage: Stun Grenade (its loadout value is weak, so no id is named Stun yet), Hard Breach Charge
   for Fuze/Ying/Zofia, Frags of Maverick/Lion/Blackbeard, Ace/Brava claymores, Iana's EMP, Blitz/Glaz smokes; operators
   who take one secondary nearly always (Pulse, Tubarão, Mira Nitro) can't be told from an ability by contrast — untested:
