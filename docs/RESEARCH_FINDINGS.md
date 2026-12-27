@@ -565,6 +565,53 @@ gadget and the operator.** Scripts and outputs: `D:\R6_Archive\reports\replay_re
   Nitro 71 used, 453 (6 a use); wire 102 used, 72. Damage only: kills go to the feed's killer, impacts that open hatches
   and wire or Nitro that deny a space score 0, so this is not yet "what it achieved". Open: kills by gadget, breaches by
   impact (walls.py), and denial.
+- **2026-12-27, gun or gadget: one test for every drop** (Elijah: an item that can take a drop from a shooter at the same
+  moment is an inconsistency he won't live with). Scripts and outputs in
+  `D:\R6_Archive\reports\replay_re\utility_2026-12-26\` (u41–u49).
+  - Tried: does the health write say what did the damage? (`u42_hp_record.py` → `u42_hp_record.txt`, all 2,012 labelled
+    hits with a place.) **Showed: no.** The record holding the health property carries the same five properties for
+    bullets, explosions, fire, gas, wire, falls and melee (health, `0xFBBF9D08` float, `0xA5F688E7` state 2–4 when
+    dead, `0xC9527BDD` float, `0xD961FC99` flag), and no u32 in the 200 bytes after it is typical of bullets or of
+    explosions. Open: a type field elsewhere (the late stream around the write, a separate damage event).
+  - Tried: stream distance from the closest enemy shot to the drop (`u41_conflict.py` → `u41_conflict.txt`).
+    **Showed:** a bullet's health write sits beside its shot (bullets: median 180 bytes, 90% within 554, 95% within
+    953), a secondary gadget's far from any (median 2,538; abilities 1,299). On the 25 non-fatal drops where an enemy shot
+    and a *different* enemy's item both fit (`u44_features.py` → `u44_features.txt`): "item when the shot is over 600
+    bytes away" 23 right (the shooter always, the live rule: 15; the item always: 10). The two it misses: an Impact whose
+    health write is 128 bytes from a real shot (same moment, still open), and a 5-point hit stats.cc files as another
+    gadget. A gun-amount check (the shooter's gun's amounts learned from its clean hits in the match) told nothing: too
+    few clean hits per gun.
+  - Tried: when an item goes off (`u45_item_refs.py`, `u46_went_off.py` → `.txt`). **Showed:** a Nitro keeps getting
+    world packets until ~0.6 s before it goes off (thrown at 39.8 s, still at 66.6 s, stats.cc hit at 66 s), a Frag or
+    Impact gets its last at the blast, so the item's last world packet (`t_rest`) is its blast time for these three; a
+    labelled hit lands 0.1–1.6 s after on the late clock. After the last world packet a movement-stream record names
+    the item's ref after `[X][00 ×6][Y][00]`: for Nitro / Frag / Impact the first with Y ≠ 0 comes 0.02–0.6 s after
+    (median); claymores get one at the trigger (placed 93.9 s, record 129.18 s, stats.cc hit 129 s). The pattern also
+    matches other records (several per item, and Y = 0 ones), so it is not used yet — open: the exact record layout.
+    A tighter time window from this (blast −1 to +2 s instead of −2.5 to +3) changed nothing and cost one hit (u47).
+  - **Built** (fire record version 13, `9f06bde`): `gadget_damage.SHOT_TIE_BYTES = 600` — an item takes a drop from a
+    shooter only when the drop is not tied to a shot (wire ticks still always go to the wire); `item_kill` — a killing drop
+    goes to the killer's own item, counted in `gadget_kills`, when it fits and the drop isn't tied to a shot of theirs (a
+    hit the replay never wrote counts as tied when they fired in the window); `own_item` / `OWN_ITEMS` — a drop the
+    victim's own side's Nitro, Frag or Impact explains (not wire or claymores: they don't hurt their own side) is
+    friendly damage, the victim's own is `self_damage`. Full attribution on the 18 matches (`u47_score.py` →
+    `u47_score.txt`): labelled secondary hits 75 → **81 of 88**, own-side secondary hits 3 → 5 of 7, other gadgets
+    71 → 74 of 145, bullets unchanged (1,760 right, 69 wrong, 11 nobody); 400 to 1000 bytes all score the same.
+  - **Kills by gadget** (`u48_kill_kind.py` → `u48_kill_kind.txt`): killing hits booked to the killer's decoded item:
+    19, 18 right (17 explosives, 1 wire; the wrong one a 2-point finishing tick stats.cc calls a bullet); the older
+    trap/use guesses: 15, 13 really gadgets. 28 of the 34 labelled explosive kills are booked as gadget kills; the other
+    6 have no evidence and stay unknown (never counted as a gun kill). 13 killing bullets have no shot of the killer's in
+    the replay at all and are booked as unknown, not as gadgets.
+  - **Breaches by secondary items** (`u43_item_blasts.py`, `u43b_blast_stream.py`, `u49_broken_kind.py`): the destruction
+    stream (`walls.object_updates`) names the item's own entity as the cause of every surface it broke: on 60 rounds
+    35 of 47 Impact Grenades, 15 of 26 Frags, 10 of 34 Nitro Cells, 4 of 4 Breach Charges, 1 Observation Blocker. Their
+    resource ids are generic per explosion (Frag 0x7F1A5C26E, Impact 0xA75A5C2FE, Nitro 0x7F1A5C256, Breach Charge
+    0x7F1A5C257). The first update comes 0.07–0.1 s after the blast; about half sit outside a frame block, so they are
+    timed by the movement clock's fallback. `secondary_items.broken_by` / items' `"opened"`, `"t_opened"`. **Open:**
+    hatch or floor versus wall — every destructible object's rotation is a yaw only (one local axis vertical), so the
+    record can't tell them apart; untested: the object's height against the floor levels, or its size.
+  - Stats tab Utility table: damage done, kills, walls and floors opened, from the secondaries of the rounds that can be
+    read. **Open:** denial (wire, shields, claymores keeping a space shut) is not measured.
 - 2026-12-27, attack coverage tried with stats.cc's exact loadouts as labels (`u39_statscc_ids.py`, held out one match at
   a time): only 2 more ids qualify on 18 matches (Ace 0x663DE4CFC9 Stun Grenade 6/6 rounds, Lion 0x5D54962046 Frag 7/7),
   8 of 8 right held out. Not added yet: too few rounds; more stats.cc nights are the lever. Elijah's unread attack rounds

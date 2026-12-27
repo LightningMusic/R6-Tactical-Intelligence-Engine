@@ -6,6 +6,16 @@ fixed it. Merge repeats instead of adding them again, and keep the whole file sh
 
 Format: `date - what went wrong - what fixed it - rule`.
 
+## 2026-12-27 - two causes at one drop
+- Item credit let wire beat a shooter but kept Nitro and grenades behind any shot in the window, so the same blast
+  counted as a gadget or a gun depending on who else was firing; Elijah called it an inconsistency. Stream distance from
+  the shot to the health write decides it for every kind (9f06bde). Rule: when two causes can claim one event, find the
+  evidence that tells them apart and apply it to every kind, not a per-kind exception.
+- A killing hit the replay never wrote has no stream place, so "no shot near" came out true for a killer who did fire.
+  Rule: a missing measurement is unknown, never the answer that happens to fit.
+- Counting "not booked as a gun" as gadget kills made 14 bullet kills look like gadget kills; they were unknown (no shot
+  of the killer's in the replay). Rule: score each booking path on its own, never a "not this" bucket.
+
 ## 2026-12-24 - a report full of typed-in numbers
 - The 12-18 player report had about 40 numbers typed into its sentences; rebuilding it meant finding each one by hand,
   and three no longer held ("kills a death tripled", "lead grew on three of four", "December mostly unranked"). Now

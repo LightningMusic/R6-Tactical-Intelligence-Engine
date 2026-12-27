@@ -334,6 +334,12 @@ Notes:
     really that operator's secondary (Thorn's wire as Razorbloom, Castle's alarm as Armor Panel, Kaid's Nitro as the
     claw); `gadgets.py` now checks the item ids first. Coverage: 87% of defense rounds, 35% of attack. Shown in the Stats
     tab's Utility table. Open: attack coverage, and what each use achieved. RESEARCH_FINDINGS, Gadgets.
+  - Note 2026-12-27 (what each use achieved): secondary damage goes to the item that did it, and one test decides gun or
+    gadget for every drop (an item takes a drop from a shooter only when the drop isn't tied to a shot in the stream);
+    kills by the killer's own item; own-side Nitro/grenades as friendly or self damage; walls and floors each item
+    opened, from the destruction stream naming the item. stats.cc's labelled secondary hits 47 → 81 of 88 over the two
+    days, bullets unchanged; item kills 18 of 19. Fire record 13; Utility table columns. Open: denial (no ground truth),
+    hatch versus wall, attack coverage.
 
 ## [x] Step 9. Explosions and gadget damage (2026-12-20)
 

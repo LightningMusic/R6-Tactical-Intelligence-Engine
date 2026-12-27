@@ -21,6 +21,13 @@ done; nothing here blocks the other work.
       gadgets") and say if one you threw or set down is missing or one is listed that you didn't use. Against stats.cc it
       named 561 of 562 right; your own memory checks the rounds stats.cc can't. Added 2026-12-26.
 
+- [ ] **Say what "denial" should mean for your wire, Nitro and claymores.** The replay now shows each one's damage,
+      kills and the walls and floors it opened, but not whether it kept a space shut: stats.cc saves no gadget
+      destruction, so there's nothing to check a denial number against yet. Two things help. (1) Tell a session what
+      counts as your wire or claymore "doing its job" in your role (an enemy stopped at it, slowed then shot, forced to
+      clear it, a push that never came that way...). (2) Name two or three rounds you remember where a gadget of yours held
+      a door or a hallway, so a measure can be checked against them. Added 2026-12-27.
+
 - [ ] **Rewatch your lost fights** listed at the end of your player review
       (https://claude.ai/artifact/TXozTnzp2msZMZ1sznygYb, "Rounds to rewatch"): 21 fights with the recording file and
       timestamp. Look at where your crosshair sits before the enemy shows. Added 2026-12-25.
