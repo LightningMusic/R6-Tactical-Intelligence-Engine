@@ -231,7 +231,7 @@ def attribute_evidence(ev: dict, slots: Optional[dict[int, str]] = None, trace: 
     times = [b[0] for b in full]
     death = {victim: (when, killer) for when, killer, victim in ev["feed"]}
 
-    from integration.gadget_damage import credit as _gadget_credit, facing as _facing
+    from integration.gadget_damage import credit as _gadget_credit, facing as _facing, item_over_shot as _item_over_shot
 
     def _blank() -> dict:
         return {"damage": 0, "other_damage": 0, "shots": 0, "hits": 0, "weapons": {},
@@ -332,6 +332,15 @@ def attribute_evidence(ev: dict, slots: Optional[dict[int, str]] = None, trace: 
                 who = killer if _enemy(killer, victim) else None     # a team kill or a fall is nobody's
             else:
                 who = voted
+                over = _item_over_shot(victim, t, drop, ev) if who is not None and victim else None
+                if over is not None:                     # an enemy's wire or grenade right there (gadget_damage)
+                    if trace is not None:
+                        trace.append({"victim": victim, "t": t, "drop": drop, "left": left, "who": over[0],
+                                      "how": "gadget item", "place": place, "gun": False})
+                    _gadget(per.setdefault(over[0], _blank()), over[1], drop)
+                    attributed += drop
+                    gadget_total += drop
+                    continue
             if who is None:
                 how, by = _uncredited(victim, t, drop, place, lo, hi, fatal, died, killer)
                 if trace is not None:

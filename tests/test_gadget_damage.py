@@ -177,3 +177,38 @@ def test_the_teammate_rule_needs_facing_and_a_drop_bigger_than_a_gadget_tick():
     for drop, yaw in ((30, 0.0), (5, 180.0), (15, 180.0), (6, 180.0)):
         _out, trace = _mate_fire(drop, yaw)
         assert [x["how"] for x in trace] == ["none"], (drop, yaw)
+
+
+def _item(gadget, who, rest_t, x, t=None):
+    return {"gadget": gadget, "who": who, "t": rest_t - 1 if t is None else t, "t_rest": rest_t,
+            "x_rest": x, "y_rest": 0.0, "z_rest": 5.0}
+
+
+def test_a_thrown_secondary_is_credited_to_the_item_that_landed_by_the_victim():
+    # Valkyrie's Nitro came to rest 2 m from the Ash a moment before; the counter rule could only say "Impact or Nitro"
+    ev = _ev(items=[_item("Nitro Cell", "Valk_P", 99.0, 12.0)], uses=[(98, "Valk_P", "secondary")])
+    assert GD.credit("Ash_P", 100, 80, ev) == ("Valk_P", "Nitro Cell", "item")
+
+
+def test_an_item_too_far_or_long_settled_is_not_the_explosion():
+    far = _ev(items=[_item("Frag Grenade", "Valk_P", 99.0, 20.0)])
+    old = _ev(items=[_item("Frag Grenade", "Valk_P", 60.0, 11.0)])
+    assert GD.credit("Ash_P", 100, 80, far) is None
+    assert GD.credit("Ash_P", 100, 80, old) is None
+
+
+def test_a_wire_tick_goes_to_the_wire_even_while_someone_shoots():
+    ev = _ev(items=[_item("Barbed Wire", "Smoke_P", 30.0, 11.0)], feed=[], clock_ticks=200,
+             bursts=[(100, "Thorn_P", 3, 7, 495)], health={0xF0000001: [(0, 100, 10), (100, 95, 500)]})
+    out = D.attribute_evidence(ev, {0xF0000001: "Ash_P"})
+    assert out["players"]["Smoke_P"]["by_gadget"] == {"Barbed Wire": 5}
+    assert out["players"]["Thorn_P"]["damage"] == 0
+    ev["items"] = [_item("Nitro Cell", "Smoke_P", 99.0, 11.0)]    # anything else stays with the shooter
+    ev["health"] = {0xF0000001: [(0, 100, 10), (100, 60, 500)]}
+    out = D.attribute_evidence(ev, {0xF0000001: "Ash_P"})
+    assert out["players"]["Thorn_P"]["damage"] == 40 and not out["players"]["Smoke_P"]["by_gadget"]
+
+
+def test_own_sides_items_are_not_enemy_damage():
+    ev = _ev(items=[_item("Frag Grenade", "Fuze_P", 99.0, 11.0)])
+    assert GD.credit("Ash_P", 100, 80, ev) is None

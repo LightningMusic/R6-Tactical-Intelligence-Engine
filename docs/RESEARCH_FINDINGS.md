@@ -548,6 +548,15 @@ gadget and the operator.** Scripts and outputs: `D:\R6_Archive\reports\replay_re
   unchanged (`D:\R6_Archive\stick_utility_2026-12-26\check.txt`); written back with `matches.db.bak-utility-20261226`;
   stick app rebuilt with the new modules. Server: deployed, copy refreshed (453 rounds), checked the same way, swapped
   in (backup `matches.db.bak-utility-20261226`, integrity ok, 78 matches / 463 rounds), 452 rounds with items.
+- **2026-12-27, what they did: secondary damage credited to the item** (`u36_cache.py`, `u37_item_probe.py`,
+  `u38_score.py`). On stats.cc's labelled hits the true item sits close: wire within 2.6 m of the victim (any time after
+  it was set), Nitro within 4.6 m, Frag 3.3, Impact 5.1 (the hit −2 to +2.4 s from the throw ending), claymores within
+  2 m. Of 152 hits from abilities, gas and fire, 4 had an enemy item that close. `gadget_damage.credit` now tries the
+  round's items first (`ITEM_REACH`), and a wire tick goes to the wire even while someone shoots (`ITEM_OVER_SHOT`):
+  labelled secondary hits **47 → 75 of 88 right** (wrong 19 → 8, nobody 22 → 5); gun credit unchanged (1,760); other
+  gadgets unchanged. Letting Nitro (or every item) beat a shooter took 10 (16) real bullet hits wrongly: not used. The 5
+  left uncredited are operators without a known item id. Fire record version 12. **Open:** abilities' damage (46 wrong
+  of 145) and the remaining 8.
 - First numbers (stick, `u31_stick.txt`, `u32_elijah.txt`): Elijah on defense 0.75 secondaries a round (teammates 1.08),
   on attack 1.18 (0.85); in scrims defense 0.96 / 0.99 and attack 1.41 / 0.78. Added to his player review.
 - **Open:** (1) attack coverage: Stun Grenade (its loadout value is weak, so no id is named Stun yet), Hard Breach Charge

@@ -84,6 +84,19 @@ AMOUNT: dict[str, tuple[Optional[int], Optional[int]]] = {
     '"Rtila" Electroclaw': (None, 15), "Shock Wire": (None, 15), "Cluster Charge": (30, None),
     "Remote Gas Grenade": (None, 20), "Shock Drone": (None, 6), "Barbed Wire": (None, 6), "thrown": (15, None),
 }
+# Secondary gadgets by their own item (integration/secondary_items.py, the round's "items"): gadget -> (metres from
+# where it came to rest to the victim, earliest and latest seconds from coming to rest to the hit; None = no limit).
+# Measured 2026-12-27 on stats.cc's labelled hits (u37): wire within 2.6 m at any time after it was set; Nitro within
+# 4.6 m, Frag 3.3, Impact 5.1, 2 s either side of the throw ending; claymores within 2 m, later. Of 152 hits from
+# abilities, gas and fire, 4 had an enemy item that close.
+ITEMS = True
+ITEM_REACH: dict[str, tuple[float, Optional[float], Optional[float]]] = {
+    "Barbed Wire": (3.0, -1.0, None), "Claymore": (3.0, -1.0, None),
+    "Nitro Cell": (5.5, -2.5, 3.0), "Frag Grenade": (5.5, -2.5, 3.0), "Impact Grenade": (5.5, -2.5, 3.0),
+}
+# Item kinds that take a non-fatal drop even from a shooter firing at the victim then. Wire: 13 more right, none wrong,
+# gun credit unchanged (u38). Adding Nitro took 10 real bullet hits wrongly, every item 16, so the rest stay with the gun.
+ITEM_OVER_SHOT: frozenset[str] = frozenset({"Barbed Wire"})
 _CARRIES: dict[str, set[str]] = collections.defaultdict(set)
 for _g, _ops in SECONDARY_CARRIERS.items():
     for _o in _ops:
@@ -163,16 +176,51 @@ def _where(track: list, t: float) -> Optional[tuple[float, float, float]]:
     return (best[1], best[2], best[3]) if abs(best[0] - t) <= 2.5 else None
 
 
-def credit(victim: str, t: float, amount: int, ev: dict, side: str = "enemy") -> Optional[tuple[str, str, str]]:
-    """(username, gadget, "trap" | "use") for a drop no shot explains, or None.
+def _item_cands(vp: tuple, tm: float, amount: int, ev: dict) -> list[tuple[int, float, str, str, str]]:
+    """Secondary items (the round's "items") whose resting spot and timing fit a hit on a victim standing at vp at
+    movement-clock second tm (ITEM_REACH)."""
+    out = []
+    for it in ev.get("items") or []:
+        rule = ITEM_REACH.get(it.get("gadget"))
+        if not rule or not it.get("who") or it.get("x_rest") is None:
+            continue
+        reach, lo, hi = rule
+        rest = it["t_rest"] if it.get("t_rest") is not None else it["t"]
+        d = math.dist((it["x_rest"], it["y_rest"], it["z_rest"]), vp)
+        if d <= reach and (lo is None or tm - rest >= lo) and (hi is None or tm - rest <= hi) \
+                and (it["gadget"] != "Barbed Wire" or _fits("Barbed Wire", amount)):
+            out.append((-1, d, it["who"], it["gadget"], "item"))
+    return out
 
-    `ev` is a damage.round_evidence record holding "uses", "ops", "gadgets", "tracks" and "team". `side`: "enemy"
+
+def item_over_shot(victim: str, t: float, amount: int, ev: dict) -> Optional[tuple[str, str]]:
+    """(owner, gadget) when an enemy secondary item of a kind in ITEM_OVER_SHOT fits this drop: it is credited even
+    though someone was shooting the victim then (damage.attribute_evidence; off when ITEM_OVER_SHOT is empty)."""
+    if not ITEMS or not ITEM_OVER_SHOT:
+        return None
+    tm = t - LATE_LAG if TRAP_LAG else t
+    vp = _where((ev.get("tracks") or {}).get(victim) or [], tm)
+    if vp is None:
+        return None
+    team = ev.get("team") or {}
+    keep = [c for c in _item_cands(vp, tm, amount, ev) if c[3] in ITEM_OVER_SHOT and c[2] != victim
+            and team.get(c[2]) != team.get(victim)]
+    return (min(keep)[2], min(keep)[3]) if keep else None
+
+
+def credit(victim: str, t: float, amount: int, ev: dict, side: str = "enemy") -> Optional[tuple[str, str, str]]:
+    """(username, gadget, "item" | "trap" | "use") for a drop no shot explains, or None.
+
+    `ev` is a damage.round_evidence record holding "uses", "ops", "gadgets", "tracks", "team" and, when the round's
+    fire record has them, "items" (its secondary gadgets, which come first: they name the very gadget). `side`: "enemy"
     (the other side's gadgets) or "own" (the victim's side, the victim included: friendly fire, roadmap step 10)."""
     ops = ev.get("ops") or {}
     team = ev.get("team") or {}
     cands: list[tuple[int, float, str, str, str]] = []
     tm = t - LATE_LAG if TRAP_LAG else t                   # t on the movement clock, where tracks and gadgets live
     vp = _where((ev.get("tracks") or {}).get(victim) or [], tm)
+    if vp is not None and ITEMS:
+        cands += _item_cands(vp, tm, amount, ev)
     if vp is not None:
         for g in ev.get("gadgets") or []:
             who = g.get("who")

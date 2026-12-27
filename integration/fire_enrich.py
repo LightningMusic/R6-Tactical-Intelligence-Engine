@@ -41,7 +41,10 @@ log = logging.getLogger(__name__)
 #     (positions.LATE_STREAM_LAG 0.6, gadget_damage.TRAP_LAG on): friendly fire 18 of 18 right against stats.cc (was 9 of 9).
 # 11: secondary gadgets thrown or set down (integration/secondary_items.py): "items" = [{t, x, y, z, t_rest, x_rest, ...,
 #     who, op, gadget, type_id}] on the round, named by each item's own id (integration/item_ids.py).
-ENRICH_VERSION = 11
+# 12: a secondary gadget's damage goes to the item that did it (gadget_damage.ITEM_REACH: its resting spot at the victim,
+#     at the right moment), and a wire tick to the wire even while someone shoots (ITEM_OVER_SHOT): on stats.cc's labelled
+#     secondary hits 47 -> 75 of 88 right, 19 -> 8 wrong; gun credit unchanged.
+ENRICH_VERSION = 12
 
 
 def logs(trace: list[dict], evidence: dict) -> dict:
@@ -132,6 +135,8 @@ def refine_match(rounds: list[tuple[dict, dict]]) -> None:
     from integration.damage import attribute_evidence, name_slots
     slots = name_slots([ev for _s, ev in rounds])
     for shots, ev in rounds:
+        if shots.get("items") is not None:
+            ev.setdefault("items", shots["items"])   # the round's secondary gadgets credit their own damage (gadget_damage)
         if shots.get("players"):
             trace: list[dict] = []
             apply_damage(shots, attribute_evidence(ev, slots, trace=trace))
