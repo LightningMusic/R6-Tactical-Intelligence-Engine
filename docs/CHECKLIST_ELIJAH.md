@@ -21,12 +21,38 @@ done; nothing here blocks the other work.
       gadgets") and say if one you threw or set down is missing or one is listed that you didn't use. Against stats.cc it
       named 561 of 562 right; your own memory checks the rounds stats.cc can't. Added 2026-12-26.
 
-- [ ] **Say what "denial" should mean for your wire, Nitro and claymores.** The replay now shows each one's damage,
-      kills and the walls and floors it opened, but not whether it kept a space shut: stats.cc saves no gadget
-      destruction, so there's nothing to check a denial number against yet. Two things help. (1) Tell a session what
-      counts as your wire or claymore "doing its job" in your role (an enemy stopped at it, slowed then shot, forced to
-      clear it, a push that never came that way...). (2) Name two or three rounds you remember where a gadget of yours held
-      a door or a hallway, so a measure can be checked against them. Added 2026-12-27.
+- [ ] **Confirm five denial rounds** (your definition from 2026-12-27 is in use; first numbers below). Watch these in
+      the in-game replay and answer each one Yes / No / Can't tell. Times are the round timer. Enemies are named by
+      operator.
+      1. **2026-12-21 Nighthaven Labs, round 4** (you on Flores, attack). Your claymore kills the enemy Warden at about
+         1:35. Kill from the gadget.
+      2. **2026-12-16 Chalet, round 4** (you on Thunderbird, defense; you died at about 1:47). One wire is broken by the
+         enemy Montagne standing at it at about 1:34. Another wire hurts the enemy Sledge (down to 18 health) at about
+         0:42, and a teammate kills him later. Cost to clear it, plus damage and slowing.
+      3. **2026-12-16 Consulate, round 8** (you on Frost, defense). Your Welcome Mat catches the enemy Ying at about
+         1:34. Tanner kills him about 23 s later. Caught.
+      4. **2026-12-21 Bank, round 2** (you on Tachanka, defense). The enemy Blitz is near your wire from about 2:47,
+         then shoots it from about 6 m at about 2:36. Delay plus a cost to clear it. Who broke it is only a candidate.
+      5. **2026-12-21 Fortress, round 2** (you on Thunderbird, defense). The enemy Jackal comes within about 2 m of your
+         wire three times (about 1:25, 1:16 and 1:05) and backs off each time without breaking it. A teammate kills
+         him at about 1:00. Turned back. This is the kind of event the replay can't prove on its own.
+      Three short questions:
+      - A. When an enemy comes up to your gadget and backs off without touching it (round 5), should that count?
+        (a) yes, as denial; (b) as "possible" only, shown apart; (c) no.
+      - B. An enemy shooting out your camera or alarm: count it as intel (it shows where they are)? (a) yes; (b) no;
+        (c) only when a teammate called it.
+      - C. Your Kaid claws: no hard breach has failed next to one in any stored round; 9 opened right beside one. Is
+        that how it goes? (a) they usually EMP or Kali the claw first; (b) my claws are mostly on walls they don't
+        breach; (c) something looks wrong; (d) don't know.
+      First numbers (all your archived rounds; only events that met the 95% bar are counted):
+      - Wire, 98 placed: 17 broken by an enemy who had to come up to it or use a Frag (6 of those died within 15 s:
+        3 to you, 3 to teammates); 5 hurt an enemy, 2 of them finishing him.
+      - Welcome Mat, 325 placed: 22 catches (checked: 44 of 46 caught enemies lost health or died right away); 9 of the
+        22 were killed within 15 s (5 by you, 4 by teammates).
+      - Claymore, 446 placed: 18 enemies hurt, 17 killed by it.
+      - Not counted yet: "turned back" candidates (Gu 94, Volcán 47, mat 31, claymore 31, alarm 19, wire 10), cameras
+        destroyed (104 of 178; not checked yet), Gu and Volcán damage, unused entries and intel (not decoded).
+      Updated 2026-12-27 (first asked earlier the same day).
 
 - [ ] **Rewatch your lost fights** listed at the end of your player review
       (https://claude.ai/artifact/TXozTnzp2msZMZ1sznygYb, "Rounds to rewatch"): 21 fights with the recording file and

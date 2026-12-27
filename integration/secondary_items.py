@@ -77,6 +77,29 @@ def item_entities(data: bytes) -> dict[int, dict[str, Any]]:
     return out
 
 
+DESTROYED_BIT = 0x0800   # a placed item's packet with this flag bit: it was destroyed (2026-12-27, d2-d5)
+# Kinds where the bit was checked: a wire, shield or alarm with an enemy blast on it gets it 0.1-0.3 s after the blast
+# (6 of 6), and none of stats.cc's 39 wire hits came from a wire after it. Claymores never get it (0 of 58: their trigger
+# is another record), and for thrown abilities the item entity is only the projectile, so it means something else there.
+DESTROYABLE = frozenset({"Barbed Wire", "Deployable Shield", "Proximity Alarm", "Bulletproof Camera"})
+
+
+def destroyed_at(data: bytes, refs: set[int]) -> dict[int, int]:
+    """{entity ref: stream offset of its first destroyed packet} for the given item entities. Flags with any of the
+    top four bits set are round-start state dumps, not events, and are skipped."""
+    out: dict[int, int] = {}
+    i = data.find(FC)
+    while i != -1:
+        if i + 6 <= len(data):
+            ref = _ref_at(data, i)
+            if ref in refs and ref not in out:
+                f = struct.unpack_from("<H", data, i + 4)[0]
+                if f & DESTROYED_BIT and not f & 0xF000:
+                    out[ref] = i
+        i = data.find(FC, i + 1)
+    return out
+
+
 def broken_by(data: bytes) -> dict[int, list[tuple[int, int]]]:
     """{entity ref: [(stream offset, level object id)]} for every destructible surface (wall, floor, barricade) an
     entity broke: the destruction stream's object updates name the entity that caused them (integration/walls.py), and
@@ -95,7 +118,8 @@ def decode_items(data: bytes, positions: Optional[dict], t_at: Optional[Callable
     """[{"t", "x", "y", "z", "t_rest", "x_rest", "y_rest", "z_rest", "who", "op", "gadget", "type_id"}], one per
     secondary gadget thrown or set down; (t, x, y, z) where it was let go, *_rest where it came to rest (for a thrown
     explosive: where it went off). Plus "opened" (how many walls, floors or barricades it broke) and "t_opened" (when the
-    first broke) for one that broke any. Times on the movement clock. None when the round has no positions."""
+    first broke) for one that broke any, and "t_destroyed" for a wire, shield, alarm or camera that was destroyed
+    before the round ended (DESTROYABLE). Times on the movement clock. None when the round has no positions."""
     if t_at is None or not positions:
         return None
     if ids is None:
@@ -105,8 +129,11 @@ def decode_items(data: bytes, positions: Optional[dict], t_at: Optional[Callable
     players = positions.get("players") or {}
     ops = {_norm(k): (v.get("name", "") if isinstance(v, dict) else str(v or "")) for k, v in (op_of or {}).items()}
     op_by_player = {name: ops.get(_norm(name), "") for name in players}
+    ents = item_entities(data)
+    gone = destroyed_at(data, {r for r, it in ents.items() if it["world"] and it["rid"] is not None
+                               and (ids.get(it["rid"]) or ("",))[0] in DESTROYABLE})
     out = []
-    for ref, it in item_entities(data).items():
+    for ref, it in ents.items():
         known = ids.get(it["rid"]) if it["rid"] is not None else None
         if not known or not it["world"]:
             continue
@@ -137,5 +164,9 @@ def decode_items(data: bytes, positions: Optional[dict], t_at: Optional[Callable
             rec["opened"] = len({oid for _o, oid in hits})
             t_o = t_at(min(o for o, _oid in hits))
             rec["t_opened"] = round(t_o, 2) if t_o is not None else None
+        if ref in gone and gone[ref] > o1:
+            t_d = t_at(gone[ref])
+            if t_d is not None:
+                rec["t_destroyed"] = round(t_d, 2)
         out.append(rec)
     return sorted(out, key=lambda g: g["t"])

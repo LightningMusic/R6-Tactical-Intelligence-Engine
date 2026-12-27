@@ -626,6 +626,65 @@ gadget and the operator.** Scripts and outputs: `D:\R6_Archive\reports\replay_re
     kills (everyone else in these rounds 5.8 a use, 3.3 kills per 100); Nitro 71, 7.6 a use, 5 kills, 34 surfaces opened
     in 13 uses (everyone else 20.4 a use, 14.8 kills per 100 — mostly enemies and pug players, so not a like-for-like
     comparison); Frag 36, 7.2 a use, 3 kills, 22 opened something; wire 102, 75 damage, 2 kills; self damage 51.
+- **2026-12-27, denial** (Elijah's definition, his message 2026-12-27: (1) an enemy turns back or reroutes at the gadget,
+  (2) any delay, even one second, (3) a utility or time cost to clear it, (4) damage, slowing or a kill from it,
+  including setting up a teammate's kill, (5) an entry left unused while it stood; intel counts too; every defensive
+  gadget, electricity included; 95–100% or flag it). Scripts and outputs: `D:\R6_Archive\reports\replay_re\denial_2026-12-27\`.
+  - **A placed gadget's destruction is in the replay** (`d1_lifetime.py`, `d2_flags.py`, `d3_destroyer.py`,
+    `d5_alive_check.py`, the four stats.cc nights, ~200 rounds). About a second after it is set down an item gets an
+    "armed" packet (flag 0x4C0, or 0x480 then 0x440: `01 04 <8-byte id> <ref>`). When it is destroyed it gets one
+    packet with flag bit **0x800** (wire 0x880 `00 40 <ref> 00000000 <n>`, alarm 0x840, shield 0x8A0, camera 0x890).
+    Flags with any of the top four bits set (0x1FC0, 0xFF60...) are round-start state dumps, not events. Checks: an
+    enemy Frag, Impact or Nitro going off within 3 m of a wire, shield or alarm is followed by its 0x800 packet 0.1–0.3 s
+    later in 6 of 6 cases; **none of stats.cc's 39 wire hits came from a wire after its 0x800 packet** (20 before it,
+    19 from wires never flagged; 5 hits had no item at the source point). Flagged on those nights: wire 47 of 165,
+    alarm 8 of 40, shield 5 of 44, camera 11 of 37. A wire whose packet came with an enemy within ~2 m (most of them)
+    fits being meleed. Built: `secondary_items.destroyed_at`, items' `"t_destroyed"` for `DESTROYABLE` kinds (wire,
+    shield, alarm, camera). Not yet re-read into the stored databases.
+  - **Not the same meaning everywhere:** claymores never get the bit (0 of 58; their trigger is the u46 record). For
+    thrown abilities the item entity is only the projectile: every Gu gets the bit the moment it lands (15 of 15),
+    Hibana's pellets when they go. Frost's Welcome Mat gets it when it catches someone (below). Camera destruction is
+    not checked against anything yet (no blast on a camera in the labelled set), so cameras are not counted.
+  - The entity named in the 0x800 packet is not the destroyer's gun (0 of 74 resolve through `shot_owners`), not a
+    player in all but 3 cases; who destroyed it comes from positions and blasts instead (`d4_destroyer_gun.py`). Open:
+    what that entity is.
+  - **Mat catches checked** (`d8_mat_check.py` → `d8_mat_check.txt`, every Frost in the cache): a mat's 0x800 packet at
+    its rest time with an enemy within 1.5 m = caught. 44 of 46 such enemies lost health at that moment or died within
+    15 s (95.7%). 14 mat packets had no enemy near (mat shot or meleed, untested).
+  - **The measure** (`d6_cache.py` → `d6_cache.jsonl`: every archived round with LightningMusic6, 1,397 read, 1,310
+    after de-duplication, 655 attack / 655 defense; `d7_denial.py` → `d7_denial.txt` / `.json`, `d7_summary.txt`,
+    `d9_followup.py` → `d9_followup.txt`):
+    - counted (meets the bar): **hurt** = a non-bullet hit credited to the owner with the enemy within the gadget's
+      reach, given to the owner's nearest gadget only; wire only for wire-sized ticks (≤ 15; one 95-point "wire kill"
+      was a bullet with no shot in the replay); **caught** (mats, above); **cleared** = the 0x800 packet with an enemy
+      within 3 m on its floor, or an enemy explosive going off within 4 m inside 1 s; wire, shield and alarm only.
+    - flagged, not counted: **cleared from range** (an enemy within 20 m on its floor who fired that second facing it
+      within 25°); **destroyed, by whom unclear**; **turned back** = an enemy closed from 6 m+ to within 2.5 m, was not
+      hurt and did not clear it, and was 6 m+ away again within 8 s on the side they came from (entry and exit within
+      60°), alive, while it stood — positions can't say why, and walls are not known, so a gadget behind a wall looks
+      the same; **Kaid claws**: a hard breach (Exothermic Charge, S.E.L.M.A.) within 2.5 m of his claw that never opened
+      a wall.
+    - not measured: (5) unused entries (no entry map); intel (alarm and camera alerts not decoded); Gu, Volcán and other
+      ability damage (no non-bullet hit sits near his Gu at all; fire credit is 74/145 right, below the bar); delay as a
+      number (the time an enemy stood at a wire before clearing it is in the output, but nothing says how long they
+      would have taken without it).
+  - **Elijah's numbers** (stick copy, all archived rounds): wire 98 placed: 16 cleared by an enemy at it, 1 by an enemy
+    Frag, 5 hurt an enemy (2 finished one), 11 destroyed by someone unclear, 1 shot from range (flagged); 6 of the 17
+    enemies who cleared one (at it or by Frag) died within 15 s (3 to him, 3 to teammates). Welcome Mat 325: 22 catches; 9 of the caught died
+    within 15 s (5 to him, 4 to teammates). Claymore 446: 18 enemies hurt, 17 killed by it, 1 more killed by a teammate
+    within 15 s. Thorn's Razorbloom 149: 1 kill. Turned-back candidates (not counted): Gu 94 enemies, Volcán 47, mat 31,
+    claymore 31, alarm 19, Razorbloom 13, wire 10, camera 3. Claws 445: no failed breach found next to one; 9 hard
+    breaches opened beside his claws. Cameras 178: 104 got the 0x800 packet, 8 with an enemy at or facing it — not
+    counted until the camera flag is checked.
+  - **Candidate rounds sent to Elijah to confirm** (`d7_candidates.txt`): 2026-12-21 Nighthaven Labs r4 (Flores
+    claymore kills the enemy Warden), 2026-12-16 Chalet r4 (Thunderbird: one wire cleared by the enemy Montagne at it,
+    another hurts the enemy Sledge to 18), 2026-12-16 Consulate r8 (Frost mat catches the enemy Ying), 2026-12-21 Bank r2
+    (Tachanka wire: the enemy Blitz near it 11 s, then shoots it from 6 m), 2026-12-21 Fortress r2 (Thunderbird wire: the
+    enemy Jackal comes within ~2 m three times and backs off; turned-back candidate). His answers are the ground truth the
+    turned-back measure doesn't have.
+  - **Open:** what the 0x800 packet's entity ref is; the camera flag; claymore lifetime; Gu triggers (the landed mine
+    isn't a tracked entity: find it); claw state and why no breach beside a claw failed; alarm and camera alerts (intel);
+    entries (needs door and window positions per map); a check of "turned back" against Elijah's answers or video.
 - 2026-12-27, attack coverage tried with stats.cc's exact loadouts as labels (`u39_statscc_ids.py`, held out one match at
   a time): only 2 more ids qualify on 18 matches (Ace 0x663DE4CFC9 Stun Grenade 6/6 rounds, Lion 0x5D54962046 Frag 7/7),
   8 of 8 right held out. Not added yet: too few rounds; more stats.cc nights are the lever. Elijah's unread attack rounds

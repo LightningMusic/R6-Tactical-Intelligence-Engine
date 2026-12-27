@@ -50,6 +50,27 @@ def test_what_an_item_broke_comes_from_the_destruction_stream_naming_it():
     assert (g["opened"], g["t_opened"]) == (2, 5.0)
 
 
+def test_a_wire_gets_its_destroyed_time_from_the_destroyed_packet_and_a_frag_never_does():
+    data, t_at = _round(_intro(0xF0000030, WIRE), _sample(0xF0000030, 0.0, 0.0, -100.0),
+                        _intro(0xF0000031, FRAG), _sample(0xF0000031, 0.0, 0.0, -100.0),
+                        b"\x00" * 300, _sample(0xF0000030, 30.0, 5.0, 0.0), _sample(0xF0000031, 40.0, 5.0, 0.0),
+                        _sample(0xF0000030, 0.0, 0.0, 0.0, flags=0x04C0),          # armed a second later: not destroyed
+                        b"\x00" * 2000, _sample(0xF0000031, 0.0, 0.0, 0.0, flags=0x0880),
+                        _sample(0xF0000030, 0.0, 0.0, 0.0, flags=0x1FC0),          # a state dump: skipped
+                        _sample(0xF0000030, 0.0, 0.0, 0.0, flags=0x0880))
+    out = {g["gadget"]: g for g in SI.decode_items(data, _pos(Smoke_P=(30.0, 5.0), Sledge_P=(40.0, 5.0)), t_at,
+                                                   {"Smoke_P": "SMOKE", "Sledge_P": "SLEDGE"}, ids=IDS)}
+    wire_end = len(data) - 26                                   # the last packet's FC marker (26 bytes from its end)
+    assert out["Barbed Wire"]["t_destroyed"] == round(wire_end / 1000.0, 2)
+    assert "t_destroyed" not in out["Frag Grenade"]             # the flag only means "destroyed" for placed kinds
+
+
+def test_a_wire_nobody_destroyed_has_no_destroyed_time():
+    data, t_at = _round(_intro(0xF0000032, WIRE), _sample(0xF0000032, 0.0, 0.0, -100.0),
+                        b"\x00" * 300, _sample(0xF0000032, 30.0, 5.0, 0.0))
+    assert "t_destroyed" not in SI.decode_items(data, _pos(Smoke_P=(30.0, 5.0)), t_at, {"Smoke_P": "SMOKE"}, ids=IDS)[0]
+
+
 def test_unused_items_unknown_ids_and_objects_not_parked_at_the_start_are_left_out():
     data, t_at = _round(_intro(0xF0000011, WIRE), _sample(0xF0000011, 0.0, 0.0, -100.0),          # never used
                         _intro(0xF0000012, 0x1234567890), _sample(0xF0000012, 0.0, 0.0, -100.0),

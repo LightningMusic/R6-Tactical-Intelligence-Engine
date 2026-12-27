@@ -340,6 +340,11 @@ Notes:
     opened, from the destruction stream naming the item. stats.cc's labelled secondary hits 47 → 81 of 88 over the two
     days, bullets unchanged; item kills 18 of 19. Fire record 13; Utility table columns. Open: denial (no ground truth),
     hatch versus wall, attack coverage.
+  - Note 2026-12-27 (denial, Elijah's definition): a placed wire, shield or alarm's destruction is decoded (flag bit
+    0x800; 6/6 after blasts, 0 of 39 stats.cc wire hits after it) and items carry `t_destroyed` in new imports; mat
+    catches checked 44/46. First counts in CHECKLIST_ELIJAH.md with five candidate rounds for him to confirm. Not in the
+    app or the stored databases yet: waiting on his answers (turned-back and intel aren't at the bar). RESEARCH_FINDINGS,
+    Gadgets, "denial".
 
 ## [x] Step 9. Explosions and gadget damage (2026-12-20)
 

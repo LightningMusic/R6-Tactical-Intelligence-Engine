@@ -6,6 +6,15 @@ fixed it. Merge repeats instead of adding them again, and keep the whole file sh
 
 Format: `date - what went wrong - what fixed it - rule`.
 
+## 2026-12-27 - one flag, several meanings
+- The 0x800 "destroyed" bit checked out for wire, but the same bit lands on every Gu the moment it lands (it's the
+  projectile entity) and on a mat when it catches someone. Rule: validate a decoded field per gadget kind before counting
+  it for that kind; don't carry one kind's meaning over.
+- Keying gadgets by Python `id()` merged events from different rounds (ids are reused once an object is freed). Rule: key
+  records by their data (match, round, kind, time, spot), never by object identity.
+- A 95-point "wire kill" was a bullet with no shot in the replay. Rule: check a credited amount against what the gadget
+  can do before using it as evidence.
+
 ## 2026-12-27 - two causes at one drop
 - Item credit let wire beat a shooter but kept Nitro and grenades behind any shot in the window, so the same blast
   counted as a gadget or a gun depending on who else was firing; Elijah called it an inconsistency. Stream distance from
