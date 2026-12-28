@@ -245,3 +245,65 @@ def test_a_players_own_grenade_is_self_damage_and_a_teammates_is_friendly():
     wire = dict(mine, items=[_item("Barbed Wire", "Fuze_P", 30.0, 11.0)])   # your side's wire doesn't hurt you
     out = D.attribute_evidence(wire, {0xF0000001: "Ash_P"})
     assert out["players"].get("Fuze_P", {}).get("friendly_damage", 0) == 0
+
+
+def _ability(gadget, who, rest_t, x):
+    return dict(_item(gadget, who, rest_t, x), type_id="0x0")
+
+
+def test_an_abilitys_own_object_at_the_victim_takes_its_damage():
+    # 2026-12-28 (abilities a13): labelled ability hits 63 -> 98 of 145 right against stats.cc
+    ev = _ev(abilities=[_ability("Razorbloom Shell", "Thorn_P", 99.6, 12.0)])
+    assert GD.credit("Ash_P", 100, 20, ev) == ("Thorn_P", "Razorbloom Shell", "ability")
+    assert GD.credit("Ash_P", 100, 5, ev) is None                    # a Razorbloom does at least 7
+    far = _ev(abilities=[_ability("Razorbloom Shell", "Thorn_P", 99.6, 16.0)])
+    assert GD.credit("Ash_P", 100, 20, far) is None
+
+
+def test_an_abilitys_usual_amount_beats_a_nearer_one():
+    # gas victims often stand nearer a Razorbloom; 15 is a gas tick, not a Razorbloom hit
+    ev = _ev(abilities=[_ability("Razorbloom Shell", "Thorn_P", 50.0, 11.0),
+                        _ability("Remote Gas Grenade", "Smoke_P", 50.0, 14.0)])
+    assert GD.credit("Ash_P", 100, 15, ev) == ("Smoke_P", "Remote Gas Grenade", "ability")
+    assert GD.credit("Ash_P", 100, 20, ev) == ("Thorn_P", "Razorbloom Shell", "ability")
+
+
+def test_a_secondary_item_still_comes_before_an_ability():
+    ev = _ev(items=[_item("Nitro Cell", "Valk_P", 99.0, 12.0)],
+             abilities=[_ability("Razorbloom Shell", "Thorn_P", 99.6, 11.0)])
+    assert GD.credit("Ash_P", 100, 80, ev) == ("Valk_P", "Nitro Cell", "item")
+
+
+def test_a_dying_shot_is_not_given_to_an_ability():
+    ev = _ev(abilities=[_ability("Razorbloom Shell", "Ash_P", 50.0, 31.0)], feed=[(101, "Thorn_P", "Fuze_P")],
+             clock_ticks=200, bursts=[(60, "Fuze_P", 3, 9, 100)], health={0xF0000002: [(0, 100, 10), (100, 73, 500)]})
+    ev["team"] = dict(ev["team"], Ash_P=1)                          # an ability on Thorn's own side can't hurt her
+    trace = []
+    D.attribute_evidence(ev, {0xF0000002: "Thorn_P"}, trace=trace)
+    assert [(x["how"], x["who"]) for x in trace] == [("dying shot", "Fuze_P")]
+
+
+def test_an_ability_takes_a_drop_from_a_shooter_only_when_no_shot_sits_beside_it():
+    base = dict(abilities=[_ability("Razorbloom Shell", "Thorn_P", 99.6, 11.0)], feed=[], clock_ticks=200,
+                bursts=[(100, "Kapkan_P", 3, 7, 495)])
+    tied = _ev(health={0xF0000001: [(0, 100, 10), (100, 80, 500)]}, **base)
+    loose = _ev(health={0xF0000001: [(0, 100, 10), (100, 80, 5000)]}, **base)
+    assert D.attribute_evidence(tied, {0xF0000001: "Ash_P"})["players"]["Kapkan_P"]["damage"] == 20
+    out = D.attribute_evidence(loose, {0xF0000001: "Ash_P"})
+    assert out["players"]["Thorn_P"]["by_gadget"] == {"Razorbloom Shell": 20}
+    assert out["players"]["Kapkan_P"]["damage"] == 0
+
+
+def test_the_own_sides_gas_is_friendly_damage():
+    ev = _ev(abilities=[_ability("Remote Gas Grenade", "Smoke_P", 90.0, 31.0)], feed=[], clock_ticks=200, bursts=[],
+             health={0xF0000002: [(0, 100, 10), (100, 85, 500)]})
+    out = D.attribute_evidence(ev, {0xF0000002: "Thorn_P"})
+    assert out["players"]["Smoke_P"]["friendly_damage"] == 15 and out["damage_friendly"] == 15
+    ev["abilities"] = [_ability("Razorbloom Shell", "Smoke_P", 90.0, 31.0)]   # a Razorbloom never hurts its own side
+    assert D.attribute_evidence(ev, {0xF0000002: "Thorn_P"})["damage_friendly"] == 0
+
+
+def test_without_abilities_switched_on_nothing_changes(monkeypatch):
+    monkeypatch.setattr(GD, "ABILITIES", False)
+    ev = _ev(abilities=[_ability("Razorbloom Shell", "Thorn_P", 99.6, 12.0)])
+    assert GD.credit("Ash_P", 100, 20, ev) is None

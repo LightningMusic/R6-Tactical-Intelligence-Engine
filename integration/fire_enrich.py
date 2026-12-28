@@ -59,7 +59,10 @@ log = logging.getLogger(__name__)
 # 16: "ability_meters" = {username: [[on, off], ...]} for the abilities switched on rather than spent (Vigil, Caveira,
 #     Nokk, Iana, Solis, Solid Snake, Clash): each drain of the ability item's meter 0x9B814FCB (secondary_items.meter_spans;
 #     Vigil's 15 s full drain matches Ubisoft's Y11S1.3 number). Never live as 15: both came in one re-read.
-ENRICH_VERSION = 16
+# 17: an ability's damage goes to the ability object at the victim (gadget_damage.ABILITY_REACH: Razorbloom, gas, Gu,
+#     Kapkan's device, Denari, Frost's mat, Aruni, Ash's round, Zofia's lifeline; the usual amount a hit first): on
+#     stats.cc's labelled ability hits 63 -> 98 of 145 right, to nobody 37 -> 15; gun credit 1,760 -> 1,759.
+ENRICH_VERSION = 17
 
 
 def logs(trace: list[dict], evidence: dict) -> dict:
@@ -160,6 +163,8 @@ def refine_match(rounds: list[tuple[dict, dict]]) -> None:
     for shots, ev in rounds:
         if shots.get("items") is not None:
             ev.setdefault("items", shots["items"])   # the round's secondary gadgets credit their own damage (gadget_damage)
+        if shots.get("abilities") is not None:
+            ev.setdefault("abilities", shots["abilities"])   # and the operators' ability objects (version 17)
         if shots.get("players"):
             trace: list[dict] = []
             apply_damage(shots, attribute_evidence(ev, slots, trace=trace))

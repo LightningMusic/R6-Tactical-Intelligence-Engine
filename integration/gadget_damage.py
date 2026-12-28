@@ -109,6 +109,31 @@ for _g, _ops in SECONDARY_CARRIERS.items():
         _CARRIES[_norm(_o)].add(_g)
 
 
+# Operators' abilities by their own object (secondary_items.decode_items with ability_ids: the round's "abilities", fire
+# record 14 on): gadget -> (metres from where it came to rest to the victim, earliest and latest seconds from rest to the
+# hit, least and most damage a hit; None = no limit). Measured 2026-12-28 on stats.cc's labelled hits (abilities a10:
+# Gu median 1.5 m, Kapkan's device 1.3, Denari 1.6, Frost's mat 2.0, Razorbloom 3.0, gas 3.3, Ash's round 3.3). Left out:
+# Goyo's canister (its fire is credited to whoever sets it off, by shot or blast, often not Goyo), abilities that move
+# (Twitch's drone, BU-GI) and ones whose own object is not what hurts.
+ABILITIES = True
+ABILITY_REACH: dict[str, tuple[float, Optional[float], Optional[float], Optional[int], Optional[int]]] = {
+    "Razorbloom Shell": (4.5, -1.0, None, 7, None), "Remote Gas Grenade": (7.0, 0.0, None, None, 22),
+    "Gu Mine": (3.0, -1.0, None, None, 12), "Entry Denial Device": (5.5, -1.0, None, 50, 75),
+    "Breaching Round": (4.0, -1.0, None, None, None), "T.R.I.P. Connector": (3.0, -1.0, None, 15, None),
+    "Welcome Mat": (3.0, -1.0, None, 30, None), "Surya Gate": (4.5, -1.0, None, None, None),
+    "KS79 LIFELINE": (3.0, -1.0, 10.0, None, None),
+}
+# What one hit of each usually does (stats.cc's labelled amounts): an ability whose usual amount the drop matches is
+# chosen before a nearer one whose amount doesn't (gas victims often stood nearer a Gu, a Razorbloom or Kapkan's device).
+ABILITY_SIG: dict[str, frozenset[int]] = {
+    "Remote Gas Grenade": frozenset({15, 5}), "Gu Mine": frozenset({3, 12}), "Razorbloom Shell": frozenset({20}),
+    "Entry Denial Device": frozenset({60, 61, 62}), "T.R.I.P. Connector": frozenset({20, 22}),
+    "Surya Gate": frozenset({5, 30}), "Welcome Mat": frozenset({110}),
+}
+# abilities that also hurt their own side, credited as friendly / self damage when no enemy shot is near
+OWN_SIDE_ABILITIES: frozenset[str] = frozenset({"Remote Gas Grenade", "Breaching Round", "KS79 LIFELINE"})
+
+
 def _fits(gadget: str, amount: int) -> bool:
     lo, hi = AMOUNT.get(gadget, (None, None))
     return (lo is None or amount >= lo) and (hi is None or amount <= hi)
@@ -199,6 +224,50 @@ def _item_cands(vp: tuple, tm: float, amount: int, ev: dict) -> list[tuple[int, 
     return out
 
 
+def _ability_cands(vp: tuple, tm: float, amount: int, ev: dict) -> list[tuple[int, float, str, str]]:
+    """[(0 if the amount is the ability's usual one else 1, metres, owner, gadget)] for the round's abilities whose
+    resting spot, timing and damage fit a hit on a victim at vp at movement-clock second tm (ABILITY_REACH)."""
+    if not ABILITIES:
+        return []
+    out = []
+    for a in ev.get("abilities") or []:
+        rule = ABILITY_REACH.get(a.get("gadget"))
+        if not rule or not a.get("who"):
+            continue
+        reach, lo, hi, least, most = rule
+        if a.get("x_rest") is not None:
+            p, rest = (a["x_rest"], a["y_rest"], a["z_rest"]), (a["t_rest"] if a.get("t_rest") is not None else a["t"])
+        else:
+            p, rest = (a["x"], a["y"], a["z"]), a["t"]
+        d = math.dist(p, vp)
+        if d <= reach and (lo is None or tm - rest >= lo) and (hi is None or tm - rest <= hi) \
+                and (least is None or amount >= least) and (most is None or amount <= most):
+            out.append((0 if amount in ABILITY_SIG.get(a["gadget"], ()) else 1, d, a["who"], a["gadget"]))
+    return out
+
+
+def _sided(cands: list, victim: str, ev: dict, side: str) -> list:
+    team = ev.get("team") or {}
+    if side == "own":
+        return [c for c in cands if c[3] in OWN_SIDE_ABILITIES and (c[2] == victim or (
+            team.get(c[2]) is not None and team.get(c[2]) == team.get(victim)))]
+    return [c for c in cands if c[2] != victim and team.get(c[2]) != team.get(victim)]
+
+
+def _dying_shot(victim: str, t: float, ev: dict) -> bool:
+    """Did the victim kill an enemy within damage.DYING_BEFORE / DYING_AFTER of this drop? Then the dying-shot rule
+    explains it (their killer's last hit), and an ability doesn't take it."""
+    from integration import damage as _damage
+    team = ev.get("team") or {}
+    return any(k == victim and y != victim and team.get(y) != team.get(victim)
+               and when - _damage.DYING_BEFORE <= t <= when + _damage.DYING_AFTER for when, k, y in ev.get("feed") or [])
+
+
+def _victim_at(victim: str, t: float, ev: dict) -> tuple[float, Optional[tuple]]:
+    tm = t - LATE_LAG if TRAP_LAG else t
+    return tm, _where((ev.get("tracks") or {}).get(victim) or [], tm)
+
+
 def item_over_shot(victim: str, t: float, amount: int, ev: dict, gap: Optional[int] = None) -> Optional[tuple[str, str]]:
     """(owner, gadget) when an enemy secondary item fits this drop although someone was shooting the victim then
     (damage.attribute_evidence): a kind in ITEM_OVER_SHOT always, any other kind when `gap` (stream bytes from the
@@ -213,7 +282,11 @@ def item_over_shot(victim: str, t: float, amount: int, ev: dict, gap: Optional[i
     team = ev.get("team") or {}
     keep = [c for c in _item_cands(vp, tm, amount, ev) if (c[3] in ITEM_OVER_SHOT or loose) and c[2] != victim
             and team.get(c[2]) != team.get(victim)]
-    return (min(keep)[2], min(keep)[3]) if keep else None
+    if keep:
+        return min(keep)[2], min(keep)[3]
+    # an enemy ability takes it on the same test (abilities a13: labelled ability hits 88 -> 98 of 145, 1 bullet hit lost)
+    abil = _sided(_ability_cands(vp, tm, amount, ev), victim, ev, "enemy") if loose else []
+    return (min(abil)[2], min(abil)[3]) if abil else None
 
 
 def item_kill(victim: str, t: float, amount: int, ev: dict, killer: str, gap: Optional[int]) -> Optional[str]:
@@ -228,7 +301,10 @@ def item_kill(victim: str, t: float, amount: int, ev: dict, killer: str, gap: Op
         return None
     loose = gap is None or gap > SHOT_TIE_BYTES
     keep = [c for c in _item_cands(vp, tm, amount, ev) if c[2] == killer and (c[3] in ITEM_OVER_SHOT or loose)]
-    return min(keep)[3] if keep else None
+    if keep:
+        return min(keep)[3]
+    abil = [c for c in _ability_cands(vp, tm, amount, ev) if c[2] == killer] if loose else []
+    return min(abil)[3] if abil else None
 
 
 # Own-side items that hurt their own side (the thrower included): wire and claymores don't.
@@ -251,14 +327,21 @@ def own_item(victim: str, t: float, amount: int, ev: dict, gap: Optional[int] = 
     team = ev.get("team") or {}
     keep = [c for c in _item_cands(vp, tm, amount, ev) if c[3] in OWN_SIDE_ITEMS
             and (c[2] == victim or (team.get(c[2]) is not None and team.get(c[2]) == team.get(victim)))]
-    return (min(keep)[2], min(keep)[3]) if keep else None
+    if keep:
+        return min(keep)[2], min(keep)[3]
+    # the own side's gas, breaching round or lifeline, only where no enemy shot is near at all
+    if gap is not None or _dying_shot(victim, t, ev):
+        return None
+    abil = _sided(_ability_cands(vp, tm, amount, ev), victim, ev, "own")
+    return (min(abil)[2], min(abil)[3]) if abil else None
 
 
 def credit(victim: str, t: float, amount: int, ev: dict, side: str = "enemy") -> Optional[tuple[str, str, str]]:
-    """(username, gadget, "item" | "trap" | "use") for a drop no shot explains, or None.
+    """(username, gadget, "item" | "ability" | "trap" | "use") for a drop no shot explains, or None.
 
     `ev` is a damage.round_evidence record holding "uses", "ops", "gadgets", "tracks", "team" and, when the round's
-    fire record has them, "items" (its secondary gadgets, which come first: they name the very gadget). `side`: "enemy"
+    fire record has them, "items" (its secondary gadgets, which come first: they name the very gadget) and "abilities"
+    (the operators' own ability objects, next). `side`: "enemy"
     (the other side's gadgets) or "own" (the victim's side, the victim included: friendly fire, roadmap step 10)."""
     ops = ev.get("ops") or {}
     team = ev.get("team") or {}
@@ -299,10 +382,18 @@ def credit(victim: str, t: float, amount: int, ev: dict, side: str = "enemy") ->
         keep = [c for c in cands if c[2] == victim or (team.get(c[2]) is not None and team.get(c[2]) == team.get(victim))]
     else:
         keep = [c for c in cands if c[2] != victim and team.get(c[2]) != team.get(victim)]
-    if not keep:
-        return None
-    pick = min(keep)
-    return pick[2], pick[3], pick[4]
+    pick = min(keep) if keep else None
+    if pick is not None and pick[4] == "item":             # a secondary item names the very gadget: it comes first
+        return pick[2], pick[3], pick[4]
+    # then an ability's own object at the victim (ABILITY_REACH), unless the dying-shot rule explains the drop; before
+    # step 8's placed gadgets and the charge-counter timing, which only infer the owner (abilities a13: labelled ability
+    # hits 63 -> 98 of 145 right, to nobody 37 -> 15; gun credit 1,760 -> 1,759)
+    if vp is not None and not _dying_shot(victim, t, ev):
+        abil = _sided(_ability_cands(vp, tm, amount, ev), victim, ev, side)
+        if abil:
+            a = min(abil)
+            return a[2], a[3], "ability"
+    return (pick[2], pick[3], pick[4]) if pick is not None else None
 
 
 def evidence(data: bytes, dissect: dict, clock: Callable[[int], int], positions: Optional[dict]) -> dict[str, Any]:

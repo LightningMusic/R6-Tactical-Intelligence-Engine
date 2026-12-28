@@ -238,3 +238,14 @@ def test_a_secondary_id_comes_before_the_ability_table():
     assert clash, "the test needs an id both tables name"
     rid = clash[0]
     assert (G.ITEM_IDS.get(rid) or G.TYPES.get(rid)) == ITEM_IDS[rid]
+
+
+def test_stats_page_counts_ability_damage_apart_from_secondaries():
+    # fire record 17: an ability's damage is credited to its own object; secondaries stay in the Utility table
+    from analysis.stats_page import _ability_effect
+    record = {"players": {"Thorn_P": {"by_gadget": {"Razorbloom Shell": 40, "Nitro Cell": 80, "Claymore or Frag Grenade": 30,
+                                                    "Remote Gas Grenade": 15},
+                                      "gadget_kills": {"Razorbloom Shell": 1, "Nitro Cell": 1}}}}
+    assert _ability_effect(record, {"thorn_p"}, (("Razorbloom Shell", 20.0, 0),)) == (55, 1)
+    assert _ability_effect(record, {"thorn_p"}, None) is None                    # not read: no number
+    assert _ability_effect(record, {"someone"}, ()) == (0, 0)

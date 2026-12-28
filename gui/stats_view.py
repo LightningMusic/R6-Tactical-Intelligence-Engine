@@ -34,7 +34,7 @@ GUN_COLUMNS = ["Player", "Gun", "Rounds", "Shots", "Shots that hit", "Damage a s
 UTILITY_COLUMNS = ["Player", "Rounds read", "Secondaries used a round", "Rounds with one used", "In the prep phase",
                    "Used most", "Damage done", "Kills", "Walls and floors opened"]
 ABILITY_COLUMNS = ["Player", "Rounds read", "Uses a round", "Rounds with one used", "In the prep phase", "Used most",
-                   "Walls and floors opened"]
+                   "Damage done", "Kills", "Walls and floors opened"]
 COMMS_COLUMNS = ["Player", "Rounds with comms", "Lines a round", "Words a round", "Share of the talking",
                  "Enemy callouts"]
 FIGHT_COLUMNS = ["Player", "Rounds read", "Fights a round", "Hit first: won", "Hit first: lost", "Hit second: won",
@@ -105,6 +105,7 @@ def ability_cells(name: str, t: Totals) -> list[Cell]:
             share(t.ability_any / n if n else None, t.ability_any, n),
             share(t.ability_prep / t.ability_used if t.ability_used else None, t.ability_prep, t.ability_used),
             (", ".join(f"{g} {k}" for g, k in top) if top else "–", top[0][1] if top else -1.0),
+            count(t.ability_damage) if n else ("–", -1.0), count(t.ability_kills) if n else ("–", -1.0),
             count(t.ability_opened) if n else ("–", -1.0)]
 
 
@@ -613,8 +614,11 @@ class StatsView(QWidget):
                 "from their ability's meter, one use each time it drained. 60 operators' abilities are read so far; a "
                 "round on one without a reading yet (Montagne's shield, Glaz's scope, Warden, IQ, Pulse...) is left "
                 "out rather than shown as using nothing. "
-                "Being used is counted here, not what it did after; walls and floors opened are the surfaces the "
-                "replay says it broke.")
+                "Damage done is what the ability's own object did where it lay (Thorn's Razorbloom, Smoke's gas, Lesion's "
+                "Gu, Kapkan's device, Denari's lasers, Frost's mat, Aruni's gate, Ash's round, Zofia's lifeline: 98 of 145 "
+                "such hits went to the right player when checked against stats.cc), plus what the charge counter's timing "
+                "credits for Fuze, Flores and Twitch; matches read before this was added show less. Walls and floors "
+                "opened are the surfaces the replay says it broke.")
 
     @staticmethod
     def _fight_note(t: Totals) -> str:
