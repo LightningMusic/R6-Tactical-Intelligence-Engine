@@ -132,6 +132,20 @@ ABILITY_SIG: dict[str, frozenset[int]] = {
 }
 # abilities that also hurt their own side, credited as friendly / self damage when no enemy shot is near
 OWN_SIDE_ABILITIES: frozenset[str] = frozenset({"Remote Gas Grenade", "Breaching Round", "KS79 LIFELINE"})
+# Goyo's canister is set off by anyone who shoots it or blows it up, and stats.cc credits its fire to them (2026-12-28,
+# abilities a15/a16: Ash's breaching round 0.1 m from the canister, Ace's S.E.L.M.A. 0.3 m, Goyo's own impact grenade
+# 2 m; Ubisoft's Goyo page: set off by damaging it). A 14-point fire tick at a victim within CANISTER_REACH of a canister
+# goes to whoever's explosive came to rest within SET_OFF_NEAR m of it in the SET_OFF_WINDOW s before, else to the Goyo:
+# 16 of 19 labelled fire hits right (missed: a Twitch drone zapping it from afar, a BU-GI that drove off). Their own side
+# included: friendly or self damage.
+CANISTER = "Volcán Canister"
+CANISTER_REACH, SET_OFF_NEAR, SET_OFF_WINDOW = 6.0, 3.0, 10.0
+FIRE_TICKS: frozenset[int] = frozenset({14})
+SET_OFF_BY: frozenset[str] = frozenset({
+    "Impact Grenade", "Frag Grenade", "Nitro Cell", "Breach Charge", "Claymore", "Hard Breach Charge", "Breaching Round",
+    "S.E.L.M.A. Aqua Breacher", "BU-GI Auto Breacher", "APM-6 Cluster Charge", "Shock Drone", "Kludge Drone",
+    "LV Explosive Lance", "X-KAIROS", "KS79 LIFELINE", "Airjab Launcher", "Exothermic Charge"})
+FIRE = True
 
 
 def _fits(gadget: str, amount: int) -> bool:
@@ -246,6 +260,41 @@ def _ability_cands(vp: tuple, tm: float, amount: int, ev: dict) -> list[tuple[in
     return out
 
 
+def _rest(a: dict) -> tuple[tuple[float, float, float], float]:
+    if a.get("x_rest") is not None:
+        return (a["x_rest"], a["y_rest"], a["z_rest"]), (a["t_rest"] if a.get("t_rest") is not None else a["t"])
+    return (a["x"], a["y"], a["z"]), a["t"]
+
+
+def fire_by(vp: tuple, tm: float, amount: int, ev: dict) -> Optional[str]:
+    """Who set off the Goyo canister whose fire this drop is (CANISTER, SET_OFF_*), or None when it isn't one."""
+    if not (ABILITIES and FIRE) or amount not in FIRE_TICKS:
+        return None
+    cans = [a for a in ev.get("abilities") or [] if a.get("gadget") == CANISTER and a.get("who")
+            and _rest(a)[1] <= tm and math.dist(_rest(a)[0], vp) <= CANISTER_REACH]
+    if not cans:
+        return None
+    best = None
+    for c in cans:
+        cp = _rest(c)[0]
+        for x in (ev.get("items") or []) + (ev.get("abilities") or []):
+            if x.get("gadget") not in SET_OFF_BY or not x.get("who"):
+                continue
+            xp, xr = _rest(x)
+            if math.dist(xp, cp) <= SET_OFF_NEAR and tm - SET_OFF_WINDOW <= xr <= tm + 0.5 and (best is None or xr > best[0]):
+                best = (xr, x["who"])
+    return best[1] if best else min(cans, key=lambda a: math.dist(_rest(a)[0], vp))["who"]
+
+
+def _fire_sided(vp: tuple, tm: float, amount: int, ev: dict, victim: str, side: str) -> Optional[str]:
+    who = fire_by(vp, tm, amount, ev)
+    if who is None:
+        return None
+    team = ev.get("team") or {}
+    mate = who == victim or (team.get(who) is not None and team.get(who) == team.get(victim))
+    return who if mate == (side == "own") else None
+
+
 def _sided(cands: list, victim: str, ev: dict, side: str) -> list:
     team = ev.get("team") or {}
     if side == "own":
@@ -285,6 +334,9 @@ def item_over_shot(victim: str, t: float, amount: int, ev: dict, gap: Optional[i
     if keep:
         return min(keep)[2], min(keep)[3]
     # an enemy ability takes it on the same test (abilities a13: labelled ability hits 88 -> 98 of 145, 1 bullet hit lost)
+    fire = _fire_sided(vp, tm, amount, ev, victim, "enemy") if loose else None
+    if fire is not None:
+        return fire, CANISTER
     abil = _sided(_ability_cands(vp, tm, amount, ev), victim, ev, "enemy") if loose else []
     return (min(abil)[2], min(abil)[3]) if abil else None
 
@@ -329,6 +381,9 @@ def own_item(victim: str, t: float, amount: int, ev: dict, gap: Optional[int] = 
             and (c[2] == victim or (team.get(c[2]) is not None and team.get(c[2]) == team.get(victim)))]
     if keep:
         return min(keep)[2], min(keep)[3]
+    fire = _fire_sided(vp, tm, amount, ev, victim, "own")     # a canister they or a teammate set off
+    if fire is not None:
+        return fire, CANISTER
     # the own side's gas, breaching round or lifeline, only where no enemy shot is near at all
     if gap is not None or _dying_shot(victim, t, ev):
         return None
@@ -389,6 +444,9 @@ def credit(victim: str, t: float, amount: int, ev: dict, side: str = "enemy") ->
     # step 8's placed gadgets and the charge-counter timing, which only infer the owner (abilities a13: labelled ability
     # hits 63 -> 98 of 145 right, to nobody 37 -> 15; gun credit 1,760 -> 1,759)
     if vp is not None and not _dying_shot(victim, t, ev):
+        fire = _fire_sided(vp, tm, amount, ev, victim, side)     # Goyo's fire: whoever set the canister off
+        if fire is not None:
+            return fire, CANISTER, "ability"
         abil = _sided(_ability_cands(vp, tm, amount, ev), victim, ev, side)
         if abil:
             a = min(abil)

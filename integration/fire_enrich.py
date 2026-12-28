@@ -61,7 +61,9 @@ log = logging.getLogger(__name__)
 #     Vigil's 15 s full drain matches Ubisoft's Y11S1.3 number). Never live as 15: both came in one re-read.
 # 17: an ability's damage goes to the ability object at the victim (gadget_damage.ABILITY_REACH: Razorbloom, gas, Gu,
 #     Kapkan's device, Denari, Frost's mat, Aruni, Ash's round, Zofia's lifeline; the usual amount a hit first): on
-#     stats.cc's labelled ability hits 63 -> 98 of 145 right, to nobody 37 -> 15; gun credit 1,760 -> 1,759.
+#     stats.cc's labelled ability hits 63 -> 98 of 145 right, to nobody 37 -> 15; gun credit 1,760 -> 1,759. Goyo's
+#     canister fire to whoever set it off (gadget_damage.fire_by; 16 of 19 fire hits): ability hits 102 of 145, friendly
+#     fire 38 -> 41 of 73 right.
 ENRICH_VERSION = 17
 
 

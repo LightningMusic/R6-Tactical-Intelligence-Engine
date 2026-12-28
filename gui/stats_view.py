@@ -615,8 +615,10 @@ class StatsView(QWidget):
                 "round on one without a reading yet (Montagne's shield, Glaz's scope, Warden, IQ, Pulse...) is left "
                 "out rather than shown as using nothing. "
                 "Damage done is what the ability's own object did where it lay (Thorn's Razorbloom, Smoke's gas, Lesion's "
-                "Gu, Kapkan's device, Denari's lasers, Frost's mat, Aruni's gate, Ash's round, Zofia's lifeline: 98 of 145 "
-                "such hits went to the right player when checked against stats.cc), plus what the charge counter's timing "
+                "Gu, Kapkan's device, Denari's lasers, Frost's mat, Aruni's gate, Ash's round, Zofia's lifeline: 102 of "
+                "145 such hits went to the right player when checked against stats.cc). Goyo's fire counts for whoever set "
+                "his canister off, as the game does: often an attacker's explosive, sometimes burning their own team. "
+                "Also what the charge counter's timing "
                 "credits for Fuze, Flores and Twitch; matches read before this was added show less. Walls and floors "
                 "opened are the surfaces the replay says it broke.")
 

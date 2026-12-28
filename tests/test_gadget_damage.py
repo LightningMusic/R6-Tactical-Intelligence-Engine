@@ -307,3 +307,18 @@ def test_without_abilities_switched_on_nothing_changes(monkeypatch):
     monkeypatch.setattr(GD, "ABILITIES", False)
     ev = _ev(abilities=[_ability("Razorbloom Shell", "Thorn_P", 99.6, 12.0)])
     assert GD.credit("Ash_P", 100, 20, ev) is None
+
+
+def test_goyos_fire_goes_to_whoever_set_the_canister_off():
+    # 2026-12-28 (abilities a16): stats.cc credits the fire to whoever shot or blew up the canister, 16 of 19 right
+    can = _ability("Volcán Canister", "Smoke_P", 20.0, 12.0)              # a defender's canister by Ash_P (10, 0)
+    ev = _ev(abilities=[can])
+    assert GD.credit("Ash_P", 100, 14, ev) == ("Smoke_P", "Volcán Canister", "ability")   # nobody else: its Goyo
+    assert GD.credit("Ash_P", 100, 20, ev) is None                         # not a fire tick
+    ev = _ev(abilities=[can, _ability("Breaching Round", "Fuze_P", 97.0, 12.5)])   # an attacker's round at the canister
+    assert GD.credit("Ash_P", 100, 14, ev) is None                         # not the enemy's damage...
+    assert GD.own_item("Ash_P", 100, 14, ev) == ("Fuze_P", "Volcán Canister")        # ...friendly fire from Fuze
+    ev = _ev(abilities=[can, _ability("Breaching Round", "Ash_P", 97.0, 12.5)])
+    assert GD.own_item("Ash_P", 100, 14, ev) == ("Ash_P", "Volcán Canister")         # his own round: self damage
+    old = _ev(abilities=[can, _ability("Breaching Round", "Fuze_P", 60.0, 12.5)])    # long before: Goyo's again
+    assert GD.credit("Ash_P", 100, 14, old) == ("Smoke_P", "Volcán Canister", "ability")
