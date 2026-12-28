@@ -7,10 +7,19 @@ fixed it. Merge repeats instead of adding them again, and keep the whole file sh
 Format: `date - what went wrong - what fixed it - rule`.
 
 ## 2026-12-28 - a background job killed by its own parent
-- A v14 job ran build + re-read from one PowerShell script: `Set-Location` didn't reach `cmd` (build "not recognized"),
-  and stopping the script killed the re-read, whose `>` log PowerShell itself was piping (it had already written rounds
-  into the copy). Rule: start each long job with `Start-Process -WorkingDirectory ... -RedirectStandardOutput`, so the
-  child owns its log; after stopping anything, check its children and re-copy a work database they touched.
+- A v14 job ran build + re-read from one PowerShell script: the build was "not recognized" (twice: v14 and v15), and
+  stopping the script killed the re-read, whose `>` log PowerShell itself was piping (it had already written rounds
+  into the copy). The real cause of "not recognized": this shell sets `NoDefaultCurrentDirectoryInExePath=1`, so `cmd`
+  never runs a bare `build_and_deploy.bat` from the current folder whatever the working directory. Rule: call batch
+  files by full path (or `.\name.bat`); start each long job with `Start-Process -WorkingDirectory ...
+  -RedirectStandardOutput`, so the child owns its log; after stopping anything, check its children and re-copy a work
+  database they touched; check the build log's first lines a minute after starting, not at the end.
+- A join that can match two inputs to one record will, sooner or later: the fire backfill's roster + time join wrote a
+  second game of the same night over four spring matches, unnoticed through six re-reads (each log showed "-> match
+  147" three times). Rule: when writing derived data onto stored rows, check a field both sides carry (here the
+  operators) before writing, and scan run logs for one target written from two sources.
+- Two independent readings of the same thing (charge counter vs objects) found three wrong ids, a duplicated entity
+  and the bad join in an afternoon. Rule: before trusting a new decode, find a second path to the same count.
 - Elijah's guess for two batteries dying together (Kali or a frag) became the test, not the answer: an Impact EMP
   landed there, and both came back on 9 s later. Rule: test a guess against what else was at the spot, then report.
 

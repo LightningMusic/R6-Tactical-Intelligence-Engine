@@ -364,6 +364,14 @@ Notes:
     EMPs (one Elijah's): Bandit by timing 14. Montagne's Impact EMP id added. Live on the stick and the server the same
     day (both databases re-read: 17,192 / 6,389 abilities, damage unchanged). Next: check the damaging abilities
     against stats.cc's damage labels, the probable tier, then the denial measure into Stats.
+  - Note 2026-12-28 later (the checks): stats.cc's labelled gadget hits put the instigator's own decoded ability by the
+    victim (Razorbloom 27/29, gas 20/20, Gu 13/13, Denari 5/5, mat 4/4). Each operator's charge counter and the ability
+    objects agree in 90–98% of player-rounds for 24 operators; that test confirmed Gu, Kali's lance and Fenrir's mine,
+    withdrew Thorn's second id, and found Kaid's claw written twice (merged: 41% → 90%). Abilities that leave no object
+    (Blitz, Finka, Lion, Jackal, Dokkaebi, Deimos, Oryx and 8 more) are counted from the counter: 53 operators in the
+    Stats tab (fire record version 15, 9b92e5e). Switched-on abilities (Vigil, Caveira, Nøkk, Warden, Solis, Iana)
+    have a draining meter on their item: found, not built. Found on the way: the fire backfill had put a second game's
+    records on 4 spring matches (147, 154, 174, 179); fixed (e6efbf6) and re-read. RESEARCH_FINDINGS, Gadgets.
 
 ## [x] Step 9. Explosions and gadget damage (2026-12-20)
 
