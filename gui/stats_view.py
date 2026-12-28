@@ -611,7 +611,7 @@ class StatsView(QWidget):
                 "Abilities that leave no object (Blitz's flashes, Finka's surges, Lion's and Jackal's scans, Oryx's "
                 "dashes, ...) are counted from the operator's charge counter instead, one use per charge spent, and "
                 "abilities switched on (Vigil's cloak, Caveira's Silent Step, Nøkk, Iana, Solis, Solid Snake, Clash) "
-                "from their ability's meter, one use each time it drained. 60 operators' abilities are read so far; a "
+                "from their ability's meter, one use each time it drained. 61 operators' abilities are read so far; a "
                 "round on one without a reading yet (Montagne's shield, Glaz's scope, Warden, IQ, Pulse...) is left "
                 "out rather than shown as using nothing. "
                 "Damage done is what the ability's own object did where it lay (Thorn's Razorbloom, Smoke's gas, Lesion's "

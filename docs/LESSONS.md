@@ -22,6 +22,10 @@ Format: `date - what went wrong - what fixed it - rule`.
   and the bad join in an afternoon. Rule: before trusting a new decode, find a second path to the same count.
 - Elijah's guess for two batteries dying together (Kali or a frag) became the test, not the answer: an Impact EMP
   landed there, and both came back on 9 s later. Rule: test a guess against what else was at the spot, then report.
+- The v17 re-read was started, stopped and restarted twice to add more code (fire rule, then Flores/Zero), about 30
+  min lost. Rule: finish and score every change on the cached evidence first, then start the heavy re-read once.
+- A PowerShell-built Python file failed to parse: `"$nlABIL"` reads as one variable named `nlABIL`. Rule: write
+  `${nl}` (or a here-string) when a variable touches text.
 
 ## 2026-12-27 - one flag, several meanings
 - The 0x800 "destroyed" bit checked out for wire, but the same bit lands on every Gu the moment it lands (it's the

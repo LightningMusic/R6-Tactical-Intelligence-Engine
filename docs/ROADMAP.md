@@ -378,8 +378,9 @@ Notes:
     (Razorbloom, gas, Gu, Kapkan's device, Denari, Frost's mat, Aruni, Ash's round, Zofia's lifeline, Flores's drone),
     and Goyo's fire to whoever set his canister off: stats.cc's labelled ability hits 63 → 104 of 145 right (to nobody
     37 → 15), friendly fire 37 → 41 of 73, gun credit unchanged within 1 hit. Flores's drone and Zero's Argus camera
-    got their ids (61 operators). The Stats tab's Abilities table shows damage done and kills. Being re-read into the
-    stick and the server.
+    got their ids (61 operators). The Stats tab's Abilities table shows damage done and kills. Live 2026-12-28 on the
+    stick and the server, both re-read (only shot records changed; stick gadget damage 39.6k → 60.4k, server 12.3k →
+    20.2k).
 
 ## [x] Step 9. Explosions and gadget damage (2026-12-20)
 
