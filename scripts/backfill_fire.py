@@ -106,6 +106,38 @@ def rec_groups(sources: list[Path]):
         yield folder.name, sorted(folder.glob("*.rec"))
 
 
+def stored_operators(conn: sqlite3.Connection, match_id: int, round_number: int) -> dict[str, str]:
+    """{lowercased name or alias: operator} saved for one stored round."""
+    out: dict[str, str] = {}
+    for pid, op in conn.execute(
+            "SELECT s.player_id, o.name FROM rounds r JOIN player_round_stats s ON s.round_id = r.round_id "
+            "JOIN operators o ON o.operator_id = s.operator_id WHERE r.match_id = ? AND r.round_number = ?",
+            (match_id, round_number)):
+        for (n,) in conn.execute("SELECT name FROM players WHERE player_id = ? UNION "
+                                 "SELECT alias FROM player_aliases WHERE player_id = ?", (pid, pid)):
+            if n:
+                out[n.lower()] = op
+    return out
+
+
+SAME_ROUND_MIN = 3          # players compared before a verdict
+SAME_ROUND_SHARE = 0.5      # share of them on the operator the database has
+
+
+def same_round(raw: dict, stored: dict[str, str]) -> bool | None:
+    """Is this replay round the stored round? The operators each player was on (the header's roleName) against the
+    ones saved for that round: True / False, None when too few players can be compared. A roster + time join can put
+    two games of one night on the same stored match (2026-12-28: spring custom-game nights, matches 147, 154, 174 and
+    179 each got a second game's fire records over their own); the operators tell them apart."""
+    from integration.gadgets import _norm
+    pairs = [(_norm(p.get("roleName") or ""), _norm(stored[p["username"].lower()]))
+             for p in raw.get("players") or [] if p.get("username") and p["username"].lower() in stored
+             and p.get("roleName")]
+    if len(pairs) < SAME_ROUND_MIN:
+        return None
+    return sum(a == b for a, b in pairs) / len(pairs) >= SAME_ROUND_SHARE
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--db", required=True, type=Path)
@@ -144,7 +176,7 @@ def main() -> int:
     index = Index(conn)
 
     t0 = time.time()
-    joined = unjoined = written = no_round = failed = rounds_seen = 0
+    joined = unjoined = written = no_round = failed = rounds_seen = other_game = 0
     for fi, (label, recs) in enumerate(rec_groups(args.sources), 1):
         raws: list[tuple[Path, dict]] = []
         for rec in recs:
@@ -178,6 +210,11 @@ def main() -> int:
                                 (match_id, stored)).fetchone():
                 no_round += 1
                 continue
+            if same_round(raw, stored_operators(conn, match_id, stored)) is False:
+                other_game += 1
+                print(f"  {rec.name}: the operators aren't the ones stored for match {match_id} round {stored} "
+                      "(another game that night?): not written")
+                continue
             try:
                 data = read_rec(rec)
                 try:                                                   # the replay's own clock for positions
@@ -207,7 +244,8 @@ def main() -> int:
               f"({time.time() - t0:.0f}s elapsed)", flush=True)
     conn.close()
     print(f"\nmatches joined {joined}, folders with no stored match {unjoined}, rounds seen "
-          f"{rounds_seen}, written {written}, not in the database {no_round}, failed {failed}, "
+          f"{rounds_seen}, written {written}, not in the database {no_round}, another game's {other_game}, "
+          f"failed {failed}, "
           f"{time.time() - t0:.0f}s" + ("  (dry run -- nothing written)" if args.dry_run else ""))
     return 0
 
