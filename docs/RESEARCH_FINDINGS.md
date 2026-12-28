@@ -669,7 +669,7 @@ gadget and the operator.** Scripts and outputs: `D:\R6_Archive\reports\replay_re
       number (the time an enemy stood at a wire before clearing it is in the output, but nothing says how long they
       would have taken without it).
   - **Elijah's numbers** (stick copy, all archived rounds): wire 98 placed: 16 cleared by an enemy at it, 1 by an enemy
-    Frag, 5 hurt an enemy (2 finished one), 11 destroyed by someone unclear, 1 shot from range (flagged); 6 of the 17
+    Frag, 5 hurt an enemy (2 finished one), 11 destroyed by someone unclear, 1 shot from range (flagged; it was the gas pipe, see Elijah's answers below); 6 of the 17
     enemies who cleared one (at it or by Frag) died within 15 s (3 to him, 3 to teammates). Welcome Mat 325: 22 catches; 9 of the caught died
     within 15 s (5 to him, 4 to teammates). Claymore 446: 18 enemies hurt, 17 killed by it, 1 more killed by a teammate
     within 15 s. Thorn's Razorbloom 149: 1 kill. Turned-back candidates (not counted): Gu 94 enemies, Volcán 47, mat 31,
@@ -685,6 +685,58 @@ gadget and the operator.** Scripts and outputs: `D:\R6_Archive\reports\replay_re
   - **Open:** what the 0x800 packet's entity ref is; the camera flag; claymore lifetime; Gu triggers (the landed mine
     isn't a tracked entity: find it); claw state and why no breach beside a claw failed; alarm and camera alerts (intel);
     entries (needs door and window positions per map); a check of "turned back" against Elijah's answers or video.
+  - **Elijah's answers, 2026-12-27 (later the same day).** Round 1 (claymore kill on a flank: "exactly what it was
+    supposed to"; a claymore is partly intel, mainly a kill), round 2 (the wire broken is intel too: "you can hear
+    that"; the Sledge damage counts) and round 3 (mat catch) confirmed. Round 4: "you can't shoot barbed wire", probably
+    the gas pipe. Round 5: check the walls. A: look at walls, teammates and other gadgets first, show as possible (b).
+    B: (c), camera or alarm intel only when a teammate called it. C: his claws go on walls that matter; attackers EMP
+    them, or a teammate or a Twitch drone gets in; judge a claw by "is it placed, and in a logical-looking position".
+    Hard breaches: Ace's and Hibana's are thrown and can be intercepted, destroyed by electricity, or shot; a Thermite
+    charge on an electrified wall is destroyed as soon as the placing animation ends. Turned back: the map data should
+    say where walls are; an educated guess from the raw data is fine.
+  - **Bank round 2 (match 231): the gas pipe, confirmed** (`d14_props.py`; packets dumped inline). The prop
+    `61E910A0E8` (one of Bank's three on the g11 list, at (-38.8, 19.0, -3.8)) sits 1.5 m from his wire. It takes hit
+    packets (`60 73 85 FE`, flag `0x0140`) at 61.47–61.83 s and 68.46–68.50 s, which line up with the enemy Blitz's
+    bursts (late stream 62 s and 69 s; at 69 s nobody else fired), then a **`0x0880` packet at 68.54 s: the same tick as
+    the wire's own 0x880**. A teammate's alarm 2.6 m away went at 68.58 s. So the set-off of a prop is the 0x800 bit on
+    the prop's own change packet, and "shot from 6 m" was the Blitz shooting the pipe, not the wire. Over every
+    destroyed gadget of his (148 in 140 rounds: wire 32, camera 109, alarm 7) a fixed object set off within 4 m and
+    0.3 s explains exactly this one. Bank's other prop `61E910A0E2` sets off the same way (0x0880 at 98.03 s, same
+    round). Fixes to the measure: "shot from range" is dropped for wire and cameras (Elijah; bulletproof); the Bank wire
+    counts as cleared by an enemy (the pipe). Wire cleared by an enemy is now 18 (16 at it, 1 Frag, 1 gas pipe).
+  - **Fortress round 2 (match 236): not credited, stays possible** (`d13_fortress_pic.py` → `d13_fortress_r2.png`,
+    walls decode inline). The Jackal paces one corridor (x -56 to -65, y 99–101) and turns at its west end three times,
+    2.3 m from the wire. Elijah reinforced the wall right there in prep (38–50 s, three reinforcements along x -64.3,
+    y 93–96); the attackers' Ace blew that wall from 184 s (0:41). On the drawn plan the wire is past a line of breakable
+    surfaces from where the Jackal turned. The Bandit killed him from behind at 1:00. "Held by the reinforced wall plus
+    wire" and "holding an angle" fit equally; positions can't decide.
+  - **A wall test from where players walked: not at the bar** (`d10_walls.py`, `d10b_walls.py` → `d10_walls.txt`,
+    `d10b_walls.txt`). Every 4 Hz track in the cache marks the 0.25 m cells it crosses, per map version; a straight line
+    is "blocked" if it crosses a run of never-walked cells. Checked on 15,472 real gun hits (which need a clear line,
+    wallbangs aside) against random same-floor pairs at the same distances, built on one half of the matches and tested
+    on the other: walked cells alone call 57–61% of real hit lines blocked (random pairs 81%); widened one cell plus the
+    lines of the other half's hits, 15–17% (random 43–46%); widened two cells, 5–7%, but then random pairs drop to
+    19–21%, i.e. real walls are being erased. An unwalked spot is not a wall (furniture, open floor nobody crosses). Not
+    used to judge turned-back. **Next for walls:** bullet impact records (they name solid geometry, see "Map state and
+    map data"; a position per impact would trace walls directly) — untested.
+  - **Thermite charges killed without blowing: found** (`d11_charge_flags.py` → `d11_charge_flags.txt` on 7 rounds,
+    `d12_charge_kills.py` → `d12_charge_kills.txt` / `.json` on all 347 charges in 270 rounds). After the charge's
+    placed packet (0x03C0) comes an armed packet about 2.3 s later (0x0480 with first byte 01, or 0x0680); a charge that
+    dies without going off then gets **a second 0x0480 packet whose first byte is 00**. Over all 347: the 281 that opened
+    a wall never got it; the 43 that got it never opened one (23 had neither). Seconds from armed to killed: 0–5 for 39
+    of 43. The packet's entity ref is not the claw (0 of 7), so the cause is read around it: a Kaid claw standing within
+    2 m (placed before, not destroyed before: 7, all enemy claws, 0.5–1.9 m); the Thermite dying within 3 s before (2);
+    unknown 34, of which 21 had Bandit on defense (his batteries aren't decoded as gadgets yet) and 12 had no
+    electricity at all (a defender's grenade or C4 on the charge, or something else: untested). Border 2026-10-26 r1
+    shows Elijah's sequence exactly: the claw kills the first charge (61.2 s), the claw gets its own destroyed packet
+    (0x8C0, 66.6 s), the second charge opens the wall (72.8 s). Claws get the 0x800 bit too (0x8C0): 25 of his 436.
+    **None of the 43 killed charges was next to one of Elijah's claws.** Not checked: Ace's S.E.L.M.A. (75 in the
+    cache; its walls are credited by another resource, so `opened` is unreliable there) and Hibana's pellets.
+  - **Claw spots, first look** (`d15_claw_spots.py` → `d15_claw_spots.txt`): the nearest wall or hatch reinforced that
+    round (stored walls decode; a reinforcement's spot is the reinforcer + 0.8 m along their facing, ~0.5 m out). His
+    claws: 64% within 2 m of one (278 of 436: hatch 181, wall 97), 27% with none on or near their floor. Everyone
+    else's: 79% within 2 m, 9% none. His "none" claws bunch on Coastline (27) and Sept–Oct matches, which points at the
+    reinforcement reading there as much as at placement. Not a verdict; not shown to anyone as one.
 - 2026-12-27, attack coverage tried with stats.cc's exact loadouts as labels (`u39_statscc_ids.py`, held out one match at
   a time): only 2 more ids qualify on 18 matches (Ace 0x663DE4CFC9 Stun Grenade 6/6 rounds, Lion 0x5D54962046 Frag 7/7),
   8 of 8 right held out. Not added yet: too few rounds; more stats.cc nights are the lever. Elijah's unread attack rounds

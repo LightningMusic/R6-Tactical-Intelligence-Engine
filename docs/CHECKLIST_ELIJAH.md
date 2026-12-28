@@ -21,7 +21,34 @@ done; nothing here blocks the other work.
       gadgets") and say if one you threw or set down is missing or one is listed that you didn't use. Against stats.cc it
       named 561 of 562 right; your own memory checks the rounds stats.cc can't. Added 2026-12-26.
 
-- [ ] **Confirm five denial rounds** (your definition from 2026-12-27 is in use; first numbers below). Watch these in
+- [ ] **Denial, two more questions** (your answers of 2026-12-27 are in; what they changed is just below). Answer with
+      the letter:
+      - D. The enemy Montagne broke your wire on Chalet standing right at it. How do attackers break barbed wire
+        up close? (a) melee; (b) only with an explosive or a gadget; (c) both; (d) don't know.
+      - E. 12 enemy Thermite charges died without going off in rounds with no Kaid or Bandit on defense. What usually
+        kills a placed charge then? (a) a defender's grenade or C4 thrown at it; (b) a Mute jammer; (c) something else
+        (say what); (d) don't know.
+      What your answers changed:
+      - Rounds 1, 2 and 3 confirmed. Round 4: you were right. Bank's gas pipe sits 1.5 m from your wire. The enemy
+        Blitz shot it twice, and it went off on the exact tick your wire and a teammate's alarm were destroyed. Counted
+        now as a wire the enemy had to clear. Wires broken by an enemy are 18 (16 up close, 1 Frag, 1 gas pipe). Across
+        all 148 of your destroyed gadgets, that's the only one a prop explains.
+      - Round 5 (Fortress): not counted, kept as "possible". You reinforced the wall right there in prep. The Jackal
+        turned at the end of his corridor, 2.3 m from the wire, and the enemy Ace blew that same wall at 0:41.
+        The picture is `D:\R6_Archive\reports\replay_re\denial_2026-12-27\d13_fortress_r2.png`.
+      - Walls: a wall map built from where everyone walked isn't good enough. It still calls about 1 in 5 real gun
+        lines blocked. Next try: bullet impacts, which land on real walls.
+      - Electricity: found. A Thermite charge that dies without blowing gets its own packet a few seconds after it's
+        set. Of 347 charges, the 281 that opened a wall never got it, and the 43 that got it never opened one. 7 died
+        next to a standing enemy claw, 21 in rounds with an enemy Bandit (his batteries aren't decoded yet), and 2
+        when the Thermite died. None died next to one of your claws. That fits what you said: they EMP the claw or
+        go around it.
+      - Claws: 64% of yours sit within 2 m of a wall or hatch reinforced that round, against 79% for other Kaids. The
+        gap is mostly on Coastline and in Sept–Oct matches, where the reading of reinforced walls may be the weak
+        part. A first look, not a verdict.
+      Updated 2026-12-27.
+
+- [x] **Confirm five denial rounds** (answered 2026-12-27: 1–3 yes, 4 gas pipe, 5 check walls; A b, B c). Watch these in
       the in-game replay and answer each one Yes / No / Can't tell. Times are the round timer. Enemies are named by
       operator.
       1. **2026-12-21 Nighthaven Labs, round 4** (you on Flores, attack). Your claymore kills the enemy Warden at about

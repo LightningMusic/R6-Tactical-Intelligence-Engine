@@ -345,6 +345,12 @@ Notes:
     catches checked 44/46. First counts in CHECKLIST_ELIJAH.md with five candidate rounds for him to confirm. Not in the
     app or the stored databases yet: waiting on his answers (turned-back and intel aren't at the bar). RESEARCH_FINDINGS,
     Gadgets, "denial".
+  - Note 2026-12-27 later (his answers): rounds 1–3 confirmed; Bank wire was the gas pipe (prop's own 0x0880 on the
+    wire's tick); Fortress stays "possible". Thermite charges killed without blowing decoded (second 0x0480 packet;
+    281/281 opened without it, 43/43 with it unopened); claw-killed 7, Bandit rounds 21 (batteries not decoded). A walls
+    test from walked cells failed the bar (1 in 5 real gun lines read blocked); bullet impacts next. Camera/alarm intel
+    only when a teammate called it (needs the comms timeline). Two more questions (D, E) in CHECKLIST_ELIJAH.md. Still
+    not in the app.
 
 ## [x] Step 9. Explosions and gadget damage (2026-12-20)
 

@@ -14,6 +14,11 @@ Format: `date - what went wrong - what fixed it - rule`.
   records by their data (match, round, kind, time, spot), never by object identity.
 - A 95-point "wire kill" was a bullet with no shot in the replay. Rule: check a credited amount against what the gadget
   can do before using it as evidence.
+- "Blitz shot the wire from 6 m" went to Elijah as a candidate; barbed wire can't be shot. It was a gas pipe 1.5 m away,
+  provable from the prop's own packet. Rule: before offering a cause, ask whether the game allows it; when two gadgets
+  die on one tick, look for an explosion first.
+- A wall map from "where nobody walked" looked reasonable on the plan but called 1 in 5 real gun lines blocked once
+  tested. Rule: test a derived map against events that prove open space (hits) before using it to judge anything.
 
 ## 2026-12-27 - two causes at one drop
 - Item credit let wire beat a shooter but kept Nitro and grenades behind any shot in the window, so the same blast
