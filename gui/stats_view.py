@@ -607,9 +607,12 @@ class StatsView(QWidget):
         return ("Abilities that are objects in the replay (Bandit's batteries, Kaid's claws, Mute's jammers, Thermite's "
                 "charges, Castle's panels, drones like Echo's and Twitch's, ...) are read the same way as secondaries: "
                 "each charge has its operator's own id, and the round records it being set down, thrown or launched. "
-                "35 operators' abilities are read so far; a round on an operator without one (Montagne's shield, "
-                "Glaz's scope, Vigil, Caveira...) is left out rather than shown as using nothing. Being set down is "
-                "counted here, not what it did after; walls and floors opened are the surfaces the replay says it broke.")
+                "Abilities that leave no object (Blitz's flashes, Finka's surges, Lion's and Jackal's scans, Oryx's "
+                "dashes, ...) are counted from the operator's charge counter instead, one use per charge spent. 53 "
+                "operators' abilities are read so far; a round on one whose ability is switched on rather than spent "
+                "(Montagne's shield, Glaz's scope, Vigil, Caveira...) is left out rather than shown as using nothing. "
+                "Being used is counted here, not what it did after; walls and floors opened are the surfaces the "
+                "replay says it broke.")
 
     @staticmethod
     def _fight_note(t: Totals) -> str:

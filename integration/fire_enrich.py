@@ -52,7 +52,11 @@ log = logging.getLogger(__name__)
 # 14: operators' abilities read from their own item ids (integration/ability_ids.py, 39 confirmed ids for 35 operators,
 #     Bandit's batteries among them): "abilities" = [{t, x, y, z, t_rest, ..., who, op, gadget, type_id, opened}] on the
 #     round, the same records as "items"; and the stored rounds re-read for "t_destroyed" (version 13 left them unread).
-ENRICH_VERSION = 14
+# 15: the ids checked against each operator's gadget-charge counter (2026-12-28): Lesion's Gu, Kali's lance and Fenrir's
+#     Dread Mine confirmed, Thorn's second id withdrawn, one object written twice counted once (secondary_items.merge_twins);
+#     and "ability_charges" = {username: [t, ...]}, every player's counter drops, for the abilities that leave no item
+#     (secondary_items.COUNTER_ABILITIES: Blitz, Finka, Lion, Jackal, Dokkaebi, Deimos, Oryx, ...).
+ENRICH_VERSION = 15
 
 
 def logs(trace: list[dict], evidence: dict) -> dict:
@@ -245,7 +249,8 @@ def enrich(shots: dict, data: bytes, raw: dict, positions: Optional[dict] = None
 
     try:
         from integration import positions as _positions
-        from integration.secondary_items import ability_ids, broken_by, decode_items, item_entities
+        from integration.secondary_items import (ability_ids, broken_by, counter_uses, decode_items, item_entities,
+                                                 merge_twins)
         if t_at is None and frames is not None:
             _p, t_at = _positions.decode_round_timed(data, raw, hz=4.0, frames=frames)
             positions = positions or _p
@@ -258,8 +263,12 @@ def enrich(shots: dict, data: bytes, raw: dict, positions: Optional[dict] = None
             shots["items"] = items
             # operators' abilities, read the same way from their own item ids (integration/ability_ids.py); kept
             # apart from "items" so the secondaries' counts and damage credit stay as they were
-            shots["abilities"] = decode_items(data, positions, t_at, op_of, ids=ability_ids(), broke=broke,
-                                              ents=ents) or []
+            shots["abilities"] = merge_twins(decode_items(data, positions, t_at, op_of, ids=ability_ids(), broke=broke,
+                                                          ents=ents) or [])
+            # every player's ability-charge drops, timed (secondary_items.counter_uses): the uses of abilities that
+            # leave no item of their own (COUNTER_ABILITIES: Blitz's flashes, Finka's surges, Lion's scans...)
+            from integration.damage import late_clock
+            shots["ability_charges"] = counter_uses(data, list(op_of), late_clock(data)[0])
             # the secondary each player took, from the replay's own loadout values (integration/loadouts.py, without
             # the operators' options: 850 of 889 named right on the stats.cc games); None where it can't say. Tells a
             # round where they used nothing from one whose gadget has no known id yet.
@@ -268,6 +277,7 @@ def enrich(shots: dict, data: bytes, raw: dict, positions: Optional[dict] = None
         else:
             shots.pop("items", None)
             shots.pop("abilities", None)
+            shots.pop("ability_charges", None)
             shots.pop("secondaries", None)
     except Exception as e:                                       # noqa: BLE001 - enrichment only
         log.warning("secondary gadgets failed: %s", e)

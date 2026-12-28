@@ -117,7 +117,7 @@ def test_ability_ids_never_name_a_secondary_or_a_death_drop_and_bandits_battery_
     from integration.item_ids import ITEM_IDS
     assert not [rid for rid in ABILITY_IDS if rid in ITEM_IDS or rid in DEATH_DROPS]
     assert SI.ability_ids()[0x5917D2F8F3] == ("Shock Wire", "Bandit")
-    assert all(tier in ("CONFIRMED", "PROBABLE", "PART") for _a, _o, tier in ABILITY_IDS.values())
+    assert all(tier in ("CONFIRMED", "PROBABLE", "PART", "WITHDRAWN") for _a, _o, tier in ABILITY_IDS.values())
     assert not [rid for rid in SI.ability_ids() if ABILITY_IDS[rid][2] != "CONFIRMED"]
 
 
@@ -158,6 +158,38 @@ def test_the_stats_page_reads_abilities_only_where_the_record_and_the_operator_a
     assert SP._abilities(rec, {"elijah_p"}, "Montagne") is None        # his shield is not an object: not read
     assert SP._abilities({"items": []}, {"elijah_p"}, "Bandit") is None  # a record from before version 14
     assert SP._abilities(dict(rec, abilities=[]), {"elijah_p"}, "Bandit") == ()
+
+
+def test_one_object_written_twice_is_one_use_but_a_gadget_set_again_on_its_spot_is_two():
+    from integration.secondary_items import merge_twins
+    claw = {"who": "Elijah_P", "type_id": "0x37802d1c97", "x_rest": 49.7, "y_rest": -18.9, "z_rest": 17.5}
+    twins = [dict(claw, t=27.8, t_rest=43.76), dict(claw, t=42.2, t_rest=44.07)]
+    assert merge_twins(twins) == [twins[0]]
+    again = [dict(claw, t=20.0, t_rest=20.5), dict(claw, t=60.0, t_rest=60.4)]     # came to rest 40 s apart
+    assert len(merge_twins(again)) == 2
+    other = [twins[0], dict(twins[1], who="James_P")]                               # a different owner
+    assert len(merge_twins(other)) == 2
+
+
+def test_ability_ids_take_the_charge_counter_evidence():
+    from integration.ability_ids import ABILITY_IDS
+    assert ABILITY_IDS[0x512B6EFE33][1:] == ("Lesion", "CONFIRMED")
+    assert ABILITY_IDS[0x5B52EDC335][1:] == ("Kali", "CONFIRMED")
+    assert ABILITY_IDS[0x5BA42DDF84][1:] == ("Fenrir", "CONFIRMED")
+    assert ABILITY_IDS[0x53D5D2C065][2] == "WITHDRAWN"                             # not a Razorbloom use
+
+
+def test_the_stats_page_reads_counted_abilities_and_old_records_stay_unread():
+    from analysis import stats_page as SP
+    rec = {"enrich_version": 15, "abilities": [], "ability_charges": {"Elijah_P": [50.2, 101.0], "James_P": [12.0]}}
+    assert SP._abilities(rec, {"elijah_p"}, "Lion") == (("EE-ONE-D scan", 50.2, 0), ("EE-ONE-D scan", 101.0, 0))
+    assert SP._abilities({"abilities": []}, {"elijah_p"}, "Lion") is None          # no counter times: not read
+    assert SP._abilities(rec, {"elijah_p"}, "Vigil") is None                       # switched on: not counted yet
+    gu = {"who": "Elijah_P", "gadget": "Gu Mine", "t": 30.0, "type_id": "0x512b6efe33"}
+    assert SP._abilities({"enrich_version": 14, "abilities": [gu]}, {"elijah_p"}, "Lesion") is None
+    assert SP._abilities({"enrich_version": 15, "abilities": [gu]}, {"elijah_p"}, "Lesion") == (("Gu Mine", 30.0, 0),)
+    thorn = {"who": "Elijah_P", "gadget": "Razorbloom Shell", "t": 30.0, "type_id": "0x53d5d2c065"}
+    assert SP._abilities({"enrich_version": 14, "abilities": [thorn]}, {"elijah_p"}, "Thorn") == ()
 
 
 def test_a_secondary_id_comes_before_the_ability_table():

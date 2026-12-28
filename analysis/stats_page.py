@@ -183,19 +183,37 @@ def _utility(record: Optional[dict], names: set[str], operator: Optional[str]) -
                  if g.get("who") and norm(g["who"]) in names and g.get("t") is not None)
 
 
+CONFIRMED_IN_15 = {"lesion", "kali", "fenrir"}    # ability ids confirmed with fire record version 15 (_norm'd operators)
+
+
 def _abilities(record: Optional[dict], names: set[str], operator: Optional[str]) -> Optional[tuple]:
     """((ability, t, surfaces opened), ...) this player's own ability items, from a round's fire record (version 14's
     "abilities"). None when the round can't show them: the record predates version 14, or their operator has no
-    confirmed ability id (integration/ability_ids.py) -- not read, which is not the same as used none."""
+    confirmed ability id (integration/ability_ids.py) -- not read, which is not the same as used none. An operator whose
+    ability leaves no item (secondary_items.COUNTER_ABILITIES) is read from the record's "ability_charges" (version 15)
+    instead: one use per charge their counter lost, with no surfaces opened."""
     got = (record or {}).get("abilities")
     if got is None:
         return None
     from integration.gadgets import _norm
-    from integration.secondary_items import ability_ids
-    if _norm(operator) not in {_norm(op) for _a, op in ability_ids().values()}:
+    from integration.secondary_items import COUNTER_ABILITIES, ability_ids, merge_twins
+    counted = {_norm(op): a for op, a in COUNTER_ABILITIES.items()}
+    if _norm(operator) in counted:
+        charges = (record or {}).get("ability_charges")
+        if charges is None:
+            return None
+        return tuple((counted[_norm(operator)], float(t), 0) for user, ts in charges.items() if norm(user) in names
+                     for t in ts)
+    confirmed = ability_ids()
+    if _norm(operator) not in {_norm(op) for _a, op in confirmed.values()}:
         return None
-    return tuple((g.get("gadget"), float(g["t"]), int(g.get("opened") or 0)) for g in got
-                 if g.get("who") and norm(g["who"]) in names and g.get("t") is not None)
+    if _norm(operator) in CONFIRMED_IN_15 and int((record or {}).get("enrich_version") or 0) < 15:
+        return None                                   # their ids weren't read into records before version 15
+    ids = {f"{rid:#x}" for rid in confirmed}
+    return tuple((g.get("gadget"), float(g["t"]), int(g.get("opened") or 0))
+                 for g in merge_twins([g for g in got if g.get("t") is not None])
+                 if g.get("who") and norm(g["who"]) in names
+                 and (g.get("type_id") is None or g["type_id"] in ids))   # an id withdrawn since it was stored
 
 
 def _utility_effect(record: Optional[dict], names: set[str], used: Optional[tuple]) -> Optional[tuple]:

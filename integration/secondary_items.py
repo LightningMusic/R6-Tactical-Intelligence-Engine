@@ -154,6 +154,58 @@ def ability_ids() -> dict[int, tuple[str, str]]:
     return {rid: (a, op) for rid, (a, op, tier) in ABILITY_IDS.items() if tier == "CONFIRMED"}
 
 
+# Abilities that leave no item of their own (or whose items don't count uses: Trax lays many stingers, a Black Mirror is
+# two entities), counted instead from the operator's gadget-charge counter, which drops once per use
+# (replay_utility.OWNER_ITEM_HASH / gadget_damage.gadget_uses). Where both exist the two agree exactly in 90-98% of
+# player-rounds for 24 operators (stick, 6,936 player-rounds; abilities_2026-12-28/a7_counter_check.txt), and on Blitz,
+# Finka and Lion each drop starts the ability's recharge meter (0xB5F44CC8, 0 to 1) at the same second (t2_timeline.txt).
+# Left out: switched-on abilities whose counter never moves (Vigil, Caveira, Nokk, Warden, Glaz, IQ, Pulse, Solis,
+# Montagne...), Striker/Sentry (their counter is a secondary), and operators whose counter isn't found (Capitao, Iana,
+# Amaru, Zero).
+COUNTER_ABILITIES = {"Blitz": "G52 Tactical Shield flash", "Finka": "Adrenal Surge", "Lion": "EE-ONE-D scan",
+                     "Jackal": "Eyenox scan", "Dokkaebi": "Logic Bomb", "Deimos": "Deathmark Tracker",
+                     "Oryx": "Remah Dash", "Osa": "Talon-8 Clear Shield", "Ying": "Candela", "Sens": "R.O.U. Projector",
+                     "Flores": "RCE-Ratero Charge", "Gridlock": "Trax Stingers", "Alibi": "Prisma", "Mira": "Black Mirror",
+                     "Tubarão": "Zoto Canister"}
+
+
+def counter_uses(data: bytes, usernames: list[str], clock: Callable[[int], int]) -> dict[str, list[float]]:
+    """{username: [seconds on the movement clock]} for each charge of their operator's ability they used: the counter's
+    drops (late-stream seconds, + half a second, - positions.LATE_STREAM_LAG)."""
+    from integration.gadget_damage import gadget_uses
+    from integration.positions import LATE_STREAM_LAG
+    out: dict[str, list[float]] = {}
+    for s, user, slot in gadget_uses(data, usernames, clock):
+        if slot == "ability":
+            out.setdefault(user, []).append(round(max(0.0, s + 0.5 - LATE_STREAM_LAG), 1))
+    return out
+
+
+# One ability object is sometimes written as two item entities: same id, same owner, coming to rest at the same spot
+# (within 5 cm) within 2 s of each other (Kaid's claw 115 times in 1,064 on the stick, Razorblooms 24 in 1,995). Merged,
+# the objects equal the gadget-charge counter's uses for Kaid in 90% of rounds instead of 41% (18 stats.cc matches;
+# abilities_2026-12-28/a8_probable_counter.txt). Re-placed gadgets (a battery or panel back on the same spot) come to
+# rest seconds apart and stay separate. The earlier copy is kept (neither is nearer the counter's drop: 2.3 s vs 2.7 s).
+TWIN_M, TWIN_S = 0.05, 2.0
+
+
+def merge_twins(records: list[dict]) -> list[dict]:
+    """The records with each second copy of one object (TWIN_M, TWIN_S) left out, in time order."""
+    keep: list[dict] = []
+
+    def rest(r: dict) -> tuple:
+        return (r.get("x_rest", r.get("x")), r.get("y_rest", r.get("y")), r.get("z_rest", r.get("z")))
+
+    for r in sorted(records, key=lambda g: g["t"]):
+        t1 = r.get("t_rest") if r.get("t_rest") is not None else r["t"]
+        if any(k.get("type_id") == r.get("type_id") and k.get("who") == r.get("who")
+               and None not in rest(k) + rest(r) and math.dist(rest(k), rest(r)) <= TWIN_M
+               and abs((k.get("t_rest") if k.get("t_rest") is not None else k["t"]) - t1) <= TWIN_S for k in keep):
+            continue
+        keep.append(r)
+    return keep
+
+
 def decode_items(data: bytes, positions: Optional[dict], t_at: Optional[Callable[[int], Optional[float]]],
                  op_of: Optional[dict] = None, ids: Optional[dict[int, tuple[str, str]]] = None,
                  broke: Optional[dict[int, list[tuple[int, int]]]] = None,
