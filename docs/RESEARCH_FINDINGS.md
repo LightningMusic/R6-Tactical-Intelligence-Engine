@@ -776,6 +776,63 @@ gadget and the operator.** Scripts and outputs: `D:\R6_Archive\reports\replay_re
     2, Thermite died 2, unknown 16. The 23 "neither": 6 never armed and 2 more lost their Thermite within 10 s (not read as
     denial); 3 had a jammer within 2.5 m (jammed: possible); 12 open (across all 23, Kaid was on defence in 7 rounds and
     Tubarão in 3).
+  - **The two "battery destroyed on the same tick" were EMPs, not blasts** (2026-12-27/28, `d24_battery_blast.py` →
+    `d24_battery_blast.txt`; Elijah guessed Kali or a frag). In both rounds item 0x59EF4B63B5 came to rest 0.7–2.2 m from
+    the batteries ~0.1 s before their 0x0880, and the batteries got a second 0x0880 9.0 s (match 151 r5) and 8.5 s
+    (match 110 r1) later; the charge died 0.07–0.12 s after that second one. So 0x0880 there is the battery switching
+    **off**, and the second one is it coming back **on** (the Impact EMP lasts 9 s within 2 m, siege.gg / Ubisoft;
+    Thatcher's 15 s). Both charges are Bandit kills by timing: **14 of the 34, not 12**. Match 151 r5 (Chalet): Elijah
+    (Montagne) EMP'd two batteries at 96.3 s; Thermite's charge armed at 103.9 s, the batteries came back at 105.4 s and
+    killed it; his second EMP at 109.6 s covered the next charge, which opened the wall (4 surfaces) — the first one was
+    placed ~7.6 s into the 9 s, the second ~3.3 s in. Match 110 r1 (Nighthaven): an enemy Montagne EMP'd Elijah's (Bandit)
+    battery at 67.9 s; it came back at 76.4 s and killed the charge armed at 74.1 s. Ubisoft's Shifting Tides guide names
+    batteries and jammers as "prime targets" for Kali's lance: not seen in these two.
+  - **0x59EF4B63B5 = Montagne's Impact EMP Grenade** (`d25_emp.py` → `d25_emp.txt/.json`, 114 Montagne-attack rounds +
+    60 without): thrown in 9 Montagne rounds (17 throws), 0 control rounds; Montagne nearest at release 13/17. The replay's
+    loadout value doesn't name it (integration/loadouts gives None for 8 of the 9), so it came in by hand:
+    `item_ids.py` (u23_build_ids.py's new HAND list, with its evidence).
+  - **The 0x0880 bit by kind** (d25, 617 placed items in 174 rounds): wire 68 with it, all once; shields 8, once;
+    alarms 5, once; **batteries 26: 12 twice, 9 s apart (6) or 15 s (6)**, 9 with an Impact EMP within 3 m at the first;
+    **cameras 29: 17 got it again 1–66 s later**, never near an Impact EMP. So for wire, shields and alarms it still
+    reads as destroyed; for batteries it is off (EMP) and on again; for cameras it is something else (the camera's own EMP
+    pulse? open) — **cameras are out of `secondary_items.DESTROYABLE`**, and the "camera 109 destroyed" in Elijah's
+    earlier denial numbers is not a destroyed count. Built: batteries get `"emp_off"` = [[off, on], ...] and `"t_off"`
+    for a last switch-off with no partner when the round ran ≥ 16.5 s on (destroyed, or its wall opened: in 151 r5 a
+    battery went off for good at 109.7 s next to the charge that opened the wall at 112.9 s; the replay doesn't say
+    which). Open: what a camera's 0x0880 is; whether a battery's lone 0x0880 is destroyed or wall-gone.
+  - **Open, seen on the way:** an item's first world packet is not always its release (Elijah's EMP in 151 r5: first
+    packet 84.1 s, came to rest 96.3 s, 12 packets) — "t" for thrown items may be early; untested how often.
+- **2026-12-27/28, every ability with an object in the replay has its own id** (`D:\R6_Archive\reports\replay_re\
+  abilities_2026-12-27`: `a1_ability_candidates.py`, `a2_ability_table.py`, `a3_gun_drops.py`, `a4_build_ability_ids.py`
+  → `.txt`/`.json`). Elijah: "every unique ability should have some kind of unique ID". The battery is an item entity
+  (parked at (0, 0, −100) at the start, class 0x9A86604C like wire), so abilities are found the way secondaries were,
+  from the archive item table (`utility_2026-12-26/u21_all.jsonl`, 89,736 items let go): an id is an **ability** when
+  its owners (within 2.5 m at release) are one operator in ≥ 90% of ≥ 20 sightings, **and its owners' secondaries match
+  that operator's usual mix** (a secondary's id sits on one secondary; an ability follows the operator whatever they
+  took: e.g. the battery 85% Nitro vs Bandit's 84%; Thermite's 0x37802D20BC is 88% Stun vs his 34% → his Stun Grenade,
+  not an ability), **and it is not let go at the owner's death** (a3: ids at ~1 a round with class 0x0/0x24A9CE56 are
+  let go within 1.5 s of the owner dying 76–100% of the time = their guns; abilities 0–5%). It finds the ids already
+  known independently: Kaid's claw, Mute's jammer, Valkyrie's Black Eye, Thermite's charge, Thatcher's E.G.S., Fuze's
+  cluster. `integration/ability_ids.py` (generated): **39 CONFIRMED ids for 35 operators** (≥ 50 sightings, the mix test
+  can tell — the operator's top secondary ≤ 80% of their rounds — or confirmed separately: claw, jammer, cluster,
+  battery), **15 PROBABLE** (the mix test can't tell: Alibi, Fenrir, Gridlock, Kali, Lesion, Mira, Tubarão, ...; or < 50
+  sightings: Noor, 2nd ids), **1 PART** (Aruni's gate makes two entities at one spot 88% of the time). Castle's three
+  panel ids never share a spot (0%): separate uses. Names from database/seed_operators.py, except Denari (seed says
+  "B.O.L.T. Micro-Pylon"; Ubisoft's page: T.R.I.P. Connector — the seed list is out of date there). Also found: a
+  **drone id per attacker** (0x5EFC174xxx, thrown, ~1 a round, 18 operators; not used yet: drone_owners.py has drones).
+  No object ability found for Capitão, Flores, Osa, Rauora, Sens, Ying, Zero (no id passes); not objects at all:
+  Montagne, Glaz, Vigil, Caveira, Pulse, IQ, Nøkk, Warden, Solis, Solid Snake, Finka, Blitz, Clash, Oryx, Deimos,
+  Dokkaebi, Iana, Lion, Jackal, Amaru, Maverick, Sledge, Buck, Blackbeard, Doc, Striker, Sentry, Skopós (their abilities
+  are worn, held, or player states: open, untested). Candidates the mix test can't place for those (Buck 0x37802D1884,
+  Glaz 0x37802D1B2C, Pulse 0x37802D1EB2, Blackbeard 0x645B092B1D, ...) are most likely their main secondaries: open.
+  **Built** (fire record version 14): the round's `"abilities"` = the same records as `"items"` for the confirmed ids,
+  kept apart so the secondaries' counts and damage credit don't change; Stats tab Abilities table (rounds read, uses a
+  round, rounds with one used, prep share, used most, walls opened) and "Abilities" moments; a round on an operator
+  without a confirmed id is left out, not shown as none. Checked on matches 110 r1 and 151 r5 (16 and 14 abilities: Mute's
+  jammers, Thunderbird's stations, Kapkan's EDDs, Elijah's 4 batteries with the EMP span, Ash's round and the
+  Thermite/Zofia breaches with their walls). **Not checked against an outside source yet**: stats.cc saves no ability
+  uses; its `damage_events.damage_item_id` labels gadget damage, which can check the damaging abilities (Kapkan, Lesion,
+  Ela, Goyo, Smoke, Thorn, Fenrir) next.
 - 2026-12-27, attack coverage tried with stats.cc's exact loadouts as labels (`u39_statscc_ids.py`, held out one match at
   a time): only 2 more ids qualify on 18 matches (Ace 0x663DE4CFC9 Stun Grenade 6/6 rounds, Lion 0x5D54962046 Frag 7/7),
   8 of 8 right held out. Not added yet: too few rounds; more stats.cc nights are the lever. Elijah's unread attack rounds

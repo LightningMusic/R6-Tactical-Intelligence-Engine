@@ -21,6 +21,23 @@ done; nothing here blocks the other work.
       gadgets") and say if one you threw or set down is missing or one is listed that you didn't use. Against stats.cc it
       named 561 of 562 right; your own memory checks the rounds stats.cc can't. Added 2026-12-26.
 
+- [ ] **Spot-check the new Abilities table** once it's on the stick (Stats tab, under Utility; moments "Abilities").
+      Your batteries, claws, jammers, Castle panels etc. are now counted, as each one is set down, thrown or launched.
+      Pick two rounds you remember (a Bandit one, a Kaid or Mute one) and say if the count is off. Nothing outside the
+      replay checks this yet: stats.cc doesn't save ability uses. Added 2026-12-28.
+
+- [x] **Two batteries gone at once** (your guess 2026-12-27: an explosion, Kali or a frag). It was an EMP, both times
+      a Montagne's Impact EMP: the batteries switched off and came back on 9.0 and 8.5 s later, and the Thermite charge
+      died 0.1 s after they came back. One of the two was your own throw (12 Feb, Chalet, round 5, you on Montagne): your
+      EMP 96 s into the round (prep included) covered two batteries, Thermite's charge armed 7.6 s into the 9 s and got
+      killed when they came back; your second EMP at 110 s covered the next charge, which opened the wall. The other was
+      an enemy Montagne on your battery (12 Nov, Nighthaven, round 1): it came back on and killed the charge. So those
+      two are Bandit kills too: 14 of the 34, not 12.
+      Also found: for batteries the "destroyed" packet is really "switched off", 9 s apart for an Impact EMP and 15 s for
+      Thatcher's; and for cameras it repeats every few seconds, so the 109 "destroyed cameras" in your earlier numbers
+      were not destroyed counts (the wire, shield and alarm ones stand). Kali's lance is the gadget Ubisoft names for
+      batteries; none was involved in these two. Updated 2026-12-28.
+
 - [x] **Denial, two more questions** (answered 2026-12-27: D melee; E electricity, also Mute stops it, Tubarão freezes
       it, then a shot / melee / blast ruins it, or its own team shoots it). From now on, base mechanics get looked up
       online first; you get asked only when sources disagree or the data doesn't fit.

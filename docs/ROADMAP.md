@@ -356,6 +356,13 @@ Notes:
     on arming at a live wall): 12; claw credit withdrawn to "possible" (claw within 2 m: 7 killed vs 13 opened); jammer 3
     possible, blast 1, unknown 16. Still not in the app; next: battery into gadget_types + the fire record, then the
     denial measure into Stats with the "possible" tier shown apart.
+  - Note 2026-12-28 (Elijah: "every unique ability should have some kind of unique ID"): the battery is in, and so is
+    every ability that is an object in the replay — `integration/ability_ids.py`, generated from the archive item
+    table, 39 confirmed ids for 35 operators (15 probable, not read yet); fire record version 14 carries them as
+    "abilities"; Stats tab Abilities table + moments (05c45e4). Batteries get their EMP switch-offs ("emp_off": 9 s
+    Impact EMP, 15 s Thatcher); cameras out of the destroyed check (their bit repeats). The two "same tick" kills were
+    EMPs (one Elijah's): Bandit by timing 14. Montagne's Impact EMP id added. Next: check the damaging abilities
+    against stats.cc's damage labels, the probable tier, then the denial measure into Stats.
 
 ## [x] Step 9. Explosions and gadget damage (2026-12-20)
 

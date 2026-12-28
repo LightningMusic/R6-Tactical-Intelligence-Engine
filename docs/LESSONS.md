@@ -6,10 +6,19 @@ fixed it. Merge repeats instead of adding them again, and keep the whole file sh
 
 Format: `date - what went wrong - what fixed it - rule`.
 
+## 2026-12-28 - a background job killed by its own parent
+- A v14 job ran build + re-read from one PowerShell script: `Set-Location` didn't reach `cmd` (build "not recognized"),
+  and stopping the script killed the re-read, whose `>` log PowerShell itself was piping (it had already written rounds
+  into the copy). Rule: start each long job with `Start-Process -WorkingDirectory ... -RedirectStandardOutput`, so the
+  child owns its log; after stopping anything, check its children and re-copy a work database they touched.
+- Elijah's guess for two batteries dying together (Kali or a frag) became the test, not the answer: an Impact EMP
+  landed there, and both came back on 9 s later. Rule: test a guess against what else was at the spot, then report.
+
 ## 2026-12-27 - one flag, several meanings
 - The 0x800 "destroyed" bit checked out for wire, but the same bit lands on every Gu the moment it lands (it's the
-  projectile entity) and on a mat when it catches someone. Rule: validate a decoded field per gadget kind before counting
-  it for that kind; don't carry one kind's meaning over.
+  projectile entity) and on a mat when it catches someone; on a battery it is an EMP switch-off (again 9 or 15 s later),
+  on a camera it repeats every few seconds (2026-12-28). Rule: validate a decoded field per gadget kind before counting
+  it for that kind (count how often it repeats per item); don't carry one kind's meaning over.
 - Keying gadgets by Python `id()` merged events from different rounds (ids are reused once an object is freed). Rule: key
   records by their data (match, round, kind, time, spot), never by object identity.
 - A 95-point "wire kill" was a bullet with no shot in the replay. Rule: check a credited amount against what the gadget
