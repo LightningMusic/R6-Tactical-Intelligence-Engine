@@ -903,6 +903,12 @@ gadget and the operator.** Scripts and outputs: `D:\R6_Archive\reports\replay_re
     Iana, Solis, Solid Snake, Clash (`t3_meter_spans.py` → `.txt` on the t2 rounds: Vigil's uses 4–15 s, Iana's Gemini
     10 s, Caveira's 1–15 s). Open: one Nøkk use lasted 41 s (HEL said to be 20 s; slower drain when not sprinting?),
     Warden's item has the meter but none of 3 rounds drained it (left out), Clash's meter unchecked. Glaz, IQ, Pulse, Montagne, Warden (most rounds) and Osa showed no meter: open.
+    **Live 2026-12-28 (v16, both databases re-read, `D:\R6_Archive\v15_2026-12-28`, check_v15.py):** stick 1,286
+    rounds: abilities 17,192 → 19,298 (Gu +1,683, Dread Mine +569, Lance +152; twins merged: Razorbloom −98, Electroclaw
+    −109), 20,362 charge drops, 1,959 meter uses; 31 rounds from another game skipped (147, 154, 174, 179), and damage
+    moved only in those 4 matches; tables and player_round_stats unchanged. Server 452 rounds: abilities 6,389 → 7,270,
+    7,571 charge drops, 809 meter uses, damage identical (363,713), no cross-game rounds. Backups
+    `matches.db.bak-v15-20261228` on both; server health 200, container ENRICH_VERSION 16.
 - 2026-12-27, attack coverage tried with stats.cc's exact loadouts as labels (`u39_statscc_ids.py`, held out one match at
   a time): only 2 more ids qualify on 18 matches (Ace 0x663DE4CFC9 Stun Grenade 6/6 rounds, Lion 0x5D54962046 Frag 7/7),
   8 of 8 right held out. Not added yet: too few rounds; more stats.cc nights are the lever. Elijah's unread attack rounds

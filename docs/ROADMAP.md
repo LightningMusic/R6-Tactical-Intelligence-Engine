@@ -369,9 +369,11 @@ Notes:
     objects agree in 90–98% of player-rounds for 24 operators; that test confirmed Gu, Kali's lance and Fenrir's mine,
     withdrew Thorn's second id, and found Kaid's claw written twice (merged: 41% → 90%). Abilities that leave no object
     (Blitz, Finka, Lion, Jackal, Dokkaebi, Deimos, Oryx and 8 more) are counted from the counter: 53 operators in the
-    Stats tab (fire record version 15, 9b92e5e). Switched-on abilities (Vigil, Caveira, Nøkk, Warden, Solis, Iana)
-    have a draining meter on their item: found, not built. Found on the way: the fire backfill had put a second game's
-    records on 4 spring matches (147, 154, 174, 179); fixed (e6efbf6) and re-read. RESEARCH_FINDINGS, Gadgets.
+    Stats tab (fire record version 15, 9b92e5e). Switched-on abilities (Vigil, Caveira, Nøkk, Solis, Iana, Snake,
+    Clash) are read from the meter that drains on their item (fire record version 16, 02e4393): 60 operators read.
+    Warden's meter did not drain in 3 rounds (open). Found on the way: the fire backfill had put a second game's
+    records on 4 spring matches (147, 154, 174, 179); fixed (e6efbf6). The stick and the server were re-read on v16
+    on 2026-12-28; the 31 rounds from other games were skipped. RESEARCH_FINDINGS, Gadgets.
 
 ## [x] Step 9. Explosions and gadget damage (2026-12-20)
 
