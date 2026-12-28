@@ -361,7 +361,8 @@ Notes:
     table, 39 confirmed ids for 35 operators (15 probable, not read yet); fire record version 14 carries them as
     "abilities"; Stats tab Abilities table + moments (05c45e4). Batteries get their EMP switch-offs ("emp_off": 9 s
     Impact EMP, 15 s Thatcher); cameras out of the destroyed check (their bit repeats). The two "same tick" kills were
-    EMPs (one Elijah's): Bandit by timing 14. Montagne's Impact EMP id added. Next: check the damaging abilities
+    EMPs (one Elijah's): Bandit by timing 14. Montagne's Impact EMP id added. Live on the stick and the server the same
+    day (both databases re-read: 17,192 / 6,389 abilities, damage unchanged). Next: check the damaging abilities
     against stats.cc's damage labels, the probable tier, then the denial measure into Stats.
 
 ## [x] Step 9. Explosions and gadget damage (2026-12-20)

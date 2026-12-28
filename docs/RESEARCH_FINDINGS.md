@@ -833,6 +833,14 @@ gadget and the operator.** Scripts and outputs: `D:\R6_Archive\reports\replay_re
   Thermite/Zofia breaches with their walls). **Not checked against an outside source yet**: stats.cc saves no ability
   uses; its `damage_events.damage_item_id` labels gadget damage, which can check the damaging abilities (Kapkan, Lesion,
   Ela, Goyo, Smoke, Thorn, Fenrir) next.
+  - **Live 2026-12-28** (05c45e4; `D:\R6_Archive\v14_2026-12-28`: run/check logs, before/after copies). Stick: rebuilt
+    and copied (H: = R6_PROJ by label), copy re-read (238 matches, 1,375 rounds, 0 failed), only fire records changed,
+    tables and player_round_stats unchanged, every damage/kill total identical; 17,192 abilities (99.5% with an owner,
+    1,803 opened something), 17 more items (Montagne's EMP), 665 wire/shield/alarm destroyed, batteries 16 EMP spans +
+    112 off for good; written back (stick db unchanged since the copy, old file `matches.db.bak-v14-20261228`, integrity
+    ok, 234 matches / 1,325 rounds). Server: busy check IDLE, deployed (container ENRICH_VERSION 14), copy re-read (77
+    matches, 453 rounds, 0 failed), same checks (6,389 abilities, damage identical), swapped in (backup
+    `matches.db.bak-v14-20261228`, integrity ok, 78 / 463, health 200). Checks: `stick_check.txt`, `server_check.txt`.
 - 2026-12-27, attack coverage tried with stats.cc's exact loadouts as labels (`u39_statscc_ids.py`, held out one match at
   a time): only 2 more ids qualify on 18 matches (Ace 0x663DE4CFC9 Stun Grenade 6/6 rounds, Lion 0x5D54962046 Frag 7/7),
   8 of 8 right held out. Not added yet: too few rounds; more stats.cc nights are the lever. Elijah's unread attack rounds
