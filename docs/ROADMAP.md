@@ -374,6 +374,12 @@ Notes:
     Warden's meter did not drain in 3 rounds (open). Found on the way: the fire backfill had put a second game's
     records on 4 spring matches (147, 154, 174, 179); fixed (e6efbf6). The stick and the server were re-read on v16
     on 2026-12-28; the 31 rounds from other games were skipped. RESEARCH_FINDINGS, Gadgets.
+  - Note 2026-12-28 evening (fire record version 17): abilities' damage now goes to the ability object at the victim
+    (Razorbloom, gas, Gu, Kapkan's device, Denari, Frost's mat, Aruni, Ash's round, Zofia's lifeline, Flores's drone),
+    and Goyo's fire to whoever set his canister off: stats.cc's labelled ability hits 63 → 104 of 145 right (to nobody
+    37 → 15), friendly fire 37 → 41 of 73, gun credit unchanged within 1 hit. Flores's drone and Zero's Argus camera
+    got their ids (61 operators). The Stats tab's Abilities table shows damage done and kills. Being re-read into the
+    stick and the server.
 
 ## [x] Step 9. Explosions and gadget damage (2026-12-20)
 

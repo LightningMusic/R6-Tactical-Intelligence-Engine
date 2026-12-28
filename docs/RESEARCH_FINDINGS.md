@@ -128,6 +128,16 @@ round). Pairs are `[length byte][7 zero bytes][bytes]`, up to `teamscore1`.
     to the end is a third stream of 42-byte records (entity ref, a repeated resource-id-like value, a 5-byte value of
     about 11.37e9, a small rising counter); what it holds is **open** (the 5-byte value was not near any clock reading
     to test as a timestamp).
+  - 2026-12-28 (`header_index_2026-12-24/h18`–`h20`, outputs `h18_third_run.txt`, `h19_third_seq.txt`,
+    `h20_third_counts.txt`): the records are per player body. The "5-byte value" is one constant per player (an id of
+    the player, not a time); the other 5-byte value is resource-id shaped (0x61AC2Axxxx mostly, 373 kinds in 282
+    player-rounds), several in exact pairs with identical totals (…30D/…30F, …20F/…211, …159/…15D) and in fixed runs
+    (…20B then …20F then …211). The last u16 is a counter shared by all players across the stream (order, not seconds);
+    no time field found. Per player-round (40 rounds of 2026-12-21): no id's count equals shots, reloads, kills, ability
+    or secondary charges; most rise with movement packets (r 0.5–0.7), so they look like movement / animation state
+    changes; 0x2EC67F3E tracks deaths (equal 66%, r 0.50). **Open:** naming them needs labelled actions — asked Elijah
+    for a scripted test replay (CHECKLIST_ELIJAH.md); timing them needs the record's place against the clock (untested:
+    the counter against the main stream's records).
   - **Built (2026-12-26): `integration/frame_clock.py`**; `positions.decode_round_timed(..., frames=)` uses it for every
     packet inside a block (1.5% of movement packets in a test round fall outside and keep the interpolated time); the
     importer, the re-read and `scripts/backfill_fire.py` pass it from the .rec file; stored positions say
@@ -909,6 +919,45 @@ gadget and the operator.** Scripts and outputs: `D:\R6_Archive\reports\replay_re
     moved only in those 4 matches; tables and player_round_stats unchanged. Server 452 rounds: abilities 6,389 → 7,270,
     7,571 charge drops, 809 meter uses, damage identical (363,713), no cross-game rounds. Backups
     `matches.db.bak-v15-20261228` on both; server health 200, container ENRICH_VERSION 16.
+- **2026-12-28 later, abilities' damage credited to their own object** (fire record v17, 7ae26e7 + 4383356; scripts and
+  outputs `D:\R6_Archive\reports\replay_re\abilities_2026-12-28\a10`–`a17`, on the a5 cache of the 18 stats.cc
+  matches). Before: of stats.cc's 145 labelled ability hits (non-bullet, not a secondary, not friendly), 63 right, 45
+  wrong, 37 to nobody; step 8's placed-gadget list and the charge-counter timing were the only evidence.
+  - a10 (distance from the instigator's own decoded ability's resting spot to the victim): Gu median 1.5 m, Kapkan's
+    device 1.3, Denari 1.6, Frost's mat 2.0, Razorbloom 3.0, gas 3.3, Ash's round 3.3, Aruni 3.2. Moving or
+    remote abilities are far (Twitch's drone 8.5, BU-GI 6.6, Fuze's cluster 5.0) and were left out. Amounts: gas 15 (or
+    5), Gu 3 / 12, Razorbloom mostly 20, Kapkan 60–62, Denari 20–22, Frost's mat 110.
+  - a11 (abilities offered as secondary items): 63 → 88 right but 7 bullet hits lost (no amount check; they beat a live
+    shot and the dying shot). a12 (only where no shot explains the drop, amount checked): 85 right, gas going to a
+    nearer Gu / Razorbloom / Kapkan device. a13: the usual amount first (SIG), dying shots kept (DYING), and an ability
+    takes a drop from a shooter only when the drop is not tied to a shot (the secondaries' SHOT_TIE_BYTES test):
+    **98 right / 32 wrong / 15 nobody**, both nights better (Dec 15–17 37 → 64, Dec 21 26 → 34); bullets 1,760 →
+    1,759; secondaries 81 either way. a14 = the app's own code: the same numbers.
+  - **Goyo's canister** (a15, a16): stats.cc credits its fire (item 0x4F0FF3F201, always 14 a tick) to whoever set the
+    canister off — Ash's breaching round 0.1 m from it (Ash burned himself), Ace's S.E.L.M.A. 0.3 m (burned his own
+    team), Goyo's own impact grenade 2 m (burned himself); Ubisoft's Goyo page and PC Gamer: anyone sets it off by
+    shooting or blowing it up. Rule: a 14 tick within 6 m of a canister goes to the latest explosive that came to rest
+    within 3 m of it in the 10 s before, else the Goyo: **16 of 19** (6 events only). Missed: Elijah's Twitch drone
+    zapping it from afar (no object at the canister), a BU-GI that drove off. With it (a17): ability hits 102 / 28 / 15,
+    friendly fire 38 → 41 right of 73 (nobody 12 → 7). The canister's `t_opened` is NOT its detonation time (only set
+    when its blast broke a surface).
+  - Built: `gadget_damage.ABILITY_REACH`, `ABILITY_SIG`, `OWN_SIDE_ABILITIES` (gas, breaching round, lifeline),
+    `fire_by`; `fire_enrich.refine_match` hands the round's "abilities" to the crediting; Stats tab Abilities table
+    shows damage done and kills.
+  - **Flores's drone and Zero's Argus camera** (a19, a20, 7a8437e): both ids sit in the archive item table
+    (utility_2026-12-26/u21_all_table.txt) beside stats.cc's own ids and missed the 90% owner bar (88%, 82%: others stand
+    by them). Flores 0x4A684B14E2 (430 sightings, whatever secondary he took): objects = his charge counter **12 of 12**
+    player-rounds; 6 of stats.cc's 8 drone hits have one 1.9–4.2 m from the victim 2–11 s after it parked (stats.cc's
+    own id for the blast, 0x4A684B138B, is the same family). Zero 0x5B38C9928C: stats.cc labels Zero's laser damage
+    with this exact id; his counter never moves (no counter test); 0–3 a round. 0x4A684B1350 is Flores's Claymore
+    (already in item_ids). Generated by `a20_build_ability_ids.py` (OUTSIDE_CONFIRMED). Flores left COUNTER_ABILITIES;
+    his drone is in ABILITY_REACH (4.5 m, 0–12 s): ability hits **104 / 26 / 15** (a22, on the a21 cache).
+  - **Open:** the 26 still wrong are mostly Razorbloom blasts going to a shooter (a18: 9; their health write sits
+    46–211 bytes from that shooter's shot, so the shot-tie test can't separate them). Lead, not built: in 5 of the 9 the
+    Razorbloom's resting time was refreshed within 0.6 s of the hit (its bloom?) and the shooter was not facing the
+    victim; "refreshed within 1 s and the shooter not facing" takes 4 of them and no labelled bullet hit — too few to
+    trust yet. Also Twitch's drone (4), fire set off by a shot (untested: shooter facing the canister at the first
+    tick), Oryx's dash (stats.cc id 0x3D42206846, no object found).
 - 2026-12-27, attack coverage tried with stats.cc's exact loadouts as labels (`u39_statscc_ids.py`, held out one match at
   a time): only 2 more ids qualify on 18 matches (Ace 0x663DE4CFC9 Stun Grenade 6/6 rounds, Lion 0x5D54962046 Frag 7/7),
   8 of 8 right held out. Not added yet: too few rounds; more stats.cc nights are the lever. Elijah's unread attack rounds

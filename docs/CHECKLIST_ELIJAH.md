@@ -5,6 +5,12 @@ done; nothing here blocks the other work.
 
 ## Needs you at the PC
 
+- [ ] **A 3-minute test replay of moves, in order** (custom game, alone is fine, any map, with replays on). The replay
+      holds a stream of player events with no labels: about 370 kinds, most of them rising with how much you move, so
+      they look like stances and actions (crouch, prone, lean, sprint, vault, aim down sights). Do each move a set number
+      of times, a few seconds apart, and say the list: e.g. crouch 3, stand back up, prone 2, lean left 4, lean right
+      5, aim down sights 6, sprint 3 times, vault a window twice, melee 2, reload 3. Each count picks out its event, and
+      the app could then say how often someone is crouched or leaning when they win or lose a fight. Added 2026-12-28.
 - [ ] **Mark the gas pipes** (roadmap step 11). Open
       `D:\R6_Archive\reports\replay_re\step11_map_data_2026-12-21\props_2026-12-23\all_props.png`: 44 props on 17 maps
       that react when shot. Say which are gas pipes (by the number on each picture). Fortress `630157B535` is already
