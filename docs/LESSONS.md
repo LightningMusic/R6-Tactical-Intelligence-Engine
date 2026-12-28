@@ -19,6 +19,13 @@ Format: `date - what went wrong - what fixed it - rule`.
   die on one tick, look for an explosion first.
 - A wall map from "where nobody walked" looked reasonable on the plan but called 1 in 5 real gun lines blocked once
   tested. Rule: test a derived map against events that prove open space (hits) before using it to judge anything.
+- Elijah was asked how wire breaks and what kills a Thermite charge; a wiki answers both. Rule: look base mechanics up
+  online first (note the source's date), ask him only on conflicts, data that doesn't fit, or his intent.
+- The first "Bandit battery" ids were his death drops, already listed in DEATH_DROPS. Rule: check the known lists
+  (DEATH_DROPS, TYPES, ITEM_IDS) before testing a candidate id.
+- 7 charge kills were credited to claws by distance; opened charges had a claw that close just as often. Rule: a
+  proximity credit needs the same check on the cases where the effect did not happen; prefer a timing link (the
+  battery's switch-on 0.04–0.07 s before the kill) over distance.
 
 ## 2026-12-27 - two causes at one drop
 - Item credit let wire beat a shooter but kept Nitro and grenades behind any shot in the window, so the same blast

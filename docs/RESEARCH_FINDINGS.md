@@ -737,6 +737,45 @@ gadget and the operator.** Scripts and outputs: `D:\R6_Archive\reports\replay_re
     claws: 64% within 2 m of one (278 of 436: hatch 181, wall 97), 27% with none on or near their floor. Everyone
     else's: 79% within 2 m, 9% none. His "none" claws bunch on Coastline (27) and Sept–Oct matches, which points at the
     reinforcement reading there as much as at placement. Not a verdict; not shown to anyone as one.
+  - **Elijah's answers D and E (2026-12-27, later), plus a web check of the base mechanics** (his ask: look base
+    mechanics up first, ask him only when sources disagree or the data doesn't fit). Wire up close: melee is the usual
+    way (explosives are limited and hurt the user). Wiki ([tomclancy.wiki.gg Barbed Wire](https://tomclancy.wiki.gg/wiki/Rainbow_Six:Barbed_Wire),
+    siege.gg): wire is immune to bullets, two melee hits or an explosive. Charges: electricity (Bandit, Kaid) is the
+    normal way; Mute's jammer stops one being set off (Y10S4 designer notes: radius 2.475 m; Ace's S.E.L.M.A. is not
+    affected); Tubarão's Zoto freezes one for ~10 s (Ubisoft Deep Freeze guide); a stopped or frozen charge can then be
+    shot, meleed or blown up; a single shot or explosion ruins a charge before it goes off (2015 Ubisoft spotlight); its
+    own team can shoot it by accident. One battery powers only the reinforced section it is plugged into, not the next
+    one (Rainbow Six fandom wiki); Thatcher's EMP turns batteries off for ~10 s.
+  - **Bandit's battery: found** (`d17_bandit_battery.py`, `d18_bandit_search.py`, `d19_battery_test.py` → `.txt`/`.json`).
+    d17's first candidates (0x37802D17CF/D1, 0x6588E0E4FF, from step 8's g8_asset_assoc.txt) were already listed as
+    **his death drops** (gadget_types.DEATH_DROPS: they fall at his death spot) — check DEATH_DROPS first. d18 searched
+    every unnamed object in 40 Bandit rounds vs 40 without: **0x5917D2F8F3** is in 38/40 Bandit rounds and 0/40 others,
+    Bandit within 1.5 m of it in 114/115 sightings. On 96 Bandit + 40 control rounds (d19): 316 placements in 88 Bandit
+    rounds, 0 in control; Bandit within 2 m at 314/316. It sits on the floor at the wall's foot: ~1.4 m below and
+    0.67–0.8 m across from a charge on the same wall. Its packets follow the charge's pattern (`d21_battery_flags.py`):
+    intro 0x1FC0, set down 0x03C0, on ~2.3 s later as 0x04C0/01, 0x06C0/00 or 0x0440/xx, 0x0380 (looks like picked up),
+    0x0880 destroyed. Not in gadget_types yet.
+  - **Electricity kills on charges, by timing** (`d22_battery_state.py`, `d23_electric_timing.py` → `.txt`/`.json`,
+    165 rounds). A charge killed by a battery gets its kill packet **0.035–0.074 s after the battery's switch-on packet**
+    (Bandit puts it down after the charge goes on: 10 charges in 8 rounds), or **0.03–0.04 s after the charge's own
+    armed packet** while a battery within 2.5 m is already on (2 more). No charge that opened a wall has a battery
+    switch-on in the 0.1 s before its armed packet (1 at 0.10 s was a placement 0x03C0). So **12 of the 34 "unknown"
+    are Bandit, proven by timing**. Two more died 0.07–0.12 s after a battery's own 0x0880 (one blast took both? open).
+    A battery "on" beside a charge does not stop it opening: 24 charges opened with a battery on within 2.5 m and no
+    0x0880, so on/off for a wall is not read yet (adjacent section, Thatcher EMP, or pickup: open). **Claws: the
+    distance credit is withdrawn to "possible".** Claws send 0x0440/0D status packets every few hundredths of a second
+    (29 opened charges had one within 0.1 s of arming), and charges with a standing claw within 2 m split 7 killed /
+    13 opened, so distance proves nothing; the 7 "claw" kills above are possible, not credited. (2 of the killed had
+    0x0420/0D instead of 0x0440/0D: open.)
+  - **Other causes of the 34 + the 23 with neither** (`d16_charge_causes.py` → `d16_charge_causes.txt`): a defender
+    Impact Grenade came to rest 0.5 m away 0.1 s before one kill (Dec 10, match 126 r2: credited as a blast); 3 killed
+    charges had a Mute jammer standing within 1.5–1.7 m and died 6–33 s after arming (jammed, then destroyed: possible;
+    one was Elijah's jammer, match 99 r6, 1.5 m); defenders fired 19 shots in the kill second of one (match 93 r13:
+    possible shot). Tubarão's canister is not decoded (2 Bandit+Tubarão rounds and 2 "neither" Tubarão rounds wait on it).
+    Tally of the 43 kills now: Bandit by timing 12, claw possible 7, jammer possible 3, blast 1, battery-destroyed-same-tick
+    2, Thermite died 2, unknown 16. The 23 "neither": 6 never armed and 2 more lost their Thermite within 10 s (not read as
+    denial); 3 had a jammer within 2.5 m (jammed: possible); 12 open (across all 23, Kaid was on defence in 7 rounds and
+    Tubarão in 3).
 - 2026-12-27, attack coverage tried with stats.cc's exact loadouts as labels (`u39_statscc_ids.py`, held out one match at
   a time): only 2 more ids qualify on 18 matches (Ace 0x663DE4CFC9 Stun Grenade 6/6 rounds, Lion 0x5D54962046 Frag 7/7),
   8 of 8 right held out. Not added yet: too few rounds; more stats.cc nights are the lever. Elijah's unread attack rounds

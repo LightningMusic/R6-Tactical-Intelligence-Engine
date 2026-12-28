@@ -21,8 +21,21 @@ done; nothing here blocks the other work.
       gadgets") and say if one you threw or set down is missing or one is listed that you didn't use. Against stats.cc it
       named 561 of 562 right; your own memory checks the rounds stats.cc can't. Added 2026-12-26.
 
-- [ ] **Denial, two more questions** (your answers of 2026-12-27 are in; what they changed is just below). Answer with
-      the letter:
+- [x] **Denial, two more questions** (answered 2026-12-27: D melee; E electricity, also Mute stops it, Tubarão freezes
+      it, then a shot / melee / blast ruins it, or its own team shoots it). From now on, base mechanics get looked up
+      online first; you get asked only when sources disagree or the data doesn't fit.
+      What D and E changed:
+      - Wire broken up close counts as melee.
+      - Bandit's battery is now found in the replay. It appears only in Bandit rounds (88 of 96, none of 40 others),
+        with Bandit standing at it 314 times out of 316.
+      - Bandit kills are proven by timing. The charge dies 0.04–0.07 s after a battery switches on beside it (the
+        Bandit trick), or right as the charge arms on a live wall. That's 12 of the 34 unexplained charges. No charge
+        that opened a wall shows this.
+      - Claws: the 7 "died next to a claw" from before are now only "possible". Charges that opened a wall had a claw
+        that close just as often (13), so distance proves nothing for claws.
+      - Mute: 3 charges died next to a standing jammer (one was yours, Nov 5, 1.5 m away): possible. A defender's
+        impact grenade explains 1. 16 are still unknown.
+      The old questions, for the record:
       - D. The enemy Montagne broke your wire on Chalet standing right at it. How do attackers break barbed wire
         up close? (a) melee; (b) only with an explosive or a gadget; (c) both; (d) don't know.
       - E. 12 enemy Thermite charges died without going off in rounds with no Kaid or Bandit on defense. What usually

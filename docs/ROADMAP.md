@@ -351,6 +351,11 @@ Notes:
     test from walked cells failed the bar (1 in 5 real gun lines read blocked); bullet impacts next. Camera/alarm intel
     only when a teammate called it (needs the comms timeline). Two more questions (D, E) in CHECKLIST_ELIJAH.md. Still
     not in the app.
+  - Note 2026-12-27 evening (D, E answered; mechanics now looked up online first): Bandit's battery decoded
+    (0x5917D2F8F3, 314/316 owner); Bandit charge kills proven by timing (kill 0.04–0.07 s after a battery switches on, or
+    on arming at a live wall): 12; claw credit withdrawn to "possible" (claw within 2 m: 7 killed vs 13 opened); jammer 3
+    possible, blast 1, unknown 16. Still not in the app; next: battery into gadget_types + the fire record, then the
+    denial measure into Stats with the "possible" tier shown apart.
 
 ## [x] Step 9. Explosions and gadget damage (2026-12-20)
 
