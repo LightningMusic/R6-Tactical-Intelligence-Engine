@@ -196,7 +196,16 @@ def _abilities(record: Optional[dict], names: set[str], operator: Optional[str])
     if got is None:
         return None
     from integration.gadgets import _norm
-    from integration.secondary_items import COUNTER_ABILITIES, ability_ids, merge_twins
+    from integration.secondary_items import COUNTER_ABILITIES, METER_ABILITIES, ability_ids, merge_twins
+    metered = {_norm(op): a for op, a in METER_ABILITIES.items()}
+    if _norm(operator) in metered:                    # switched on, read from the meter (version 16's "ability_meters")
+        meters = (record or {}).get("ability_meters")
+        if meters is None:
+            return None
+        mine = [spans for user, spans in meters.items() if norm(user) in names]
+        if not mine:
+            return None                               # their ability item wasn't found: not read
+        return tuple((metered[_norm(operator)], float(on), 0) for spans in mine for on, _off in spans)
     counted = {_norm(op): a for op, a in COUNTER_ABILITIES.items()}
     if _norm(operator) in counted:
         charges = (record or {}).get("ability_charges")

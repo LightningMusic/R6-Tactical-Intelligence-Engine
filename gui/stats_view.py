@@ -608,9 +608,11 @@ class StatsView(QWidget):
                 "charges, Castle's panels, drones like Echo's and Twitch's, ...) are read the same way as secondaries: "
                 "each charge has its operator's own id, and the round records it being set down, thrown or launched. "
                 "Abilities that leave no object (Blitz's flashes, Finka's surges, Lion's and Jackal's scans, Oryx's "
-                "dashes, ...) are counted from the operator's charge counter instead, one use per charge spent. 53 "
-                "operators' abilities are read so far; a round on one whose ability is switched on rather than spent "
-                "(Montagne's shield, Glaz's scope, Vigil, Caveira...) is left out rather than shown as using nothing. "
+                "dashes, ...) are counted from the operator's charge counter instead, one use per charge spent, and "
+                "abilities switched on (Vigil's cloak, Caveira's Silent Step, Nøkk, Iana, Solis, Solid Snake, Clash) "
+                "from their ability's meter, one use each time it drained. 60 operators' abilities are read so far; a "
+                "round on one without a reading yet (Montagne's shield, Glaz's scope, Warden, IQ, Pulse...) is left "
+                "out rather than shown as using nothing. "
                 "Being used is counted here, not what it did after; walls and floors opened are the surfaces the "
                 "replay says it broke.")
 

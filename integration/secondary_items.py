@@ -181,6 +181,58 @@ def counter_uses(data: bytes, usernames: list[str], clock: Callable[[int], int])
     return out
 
 
+# Abilities switched on rather than spent drain a meter on the operator's ability item: property 0x9B814FCB, a float,
+# 1 = full, falling while the ability is on and refilling after (abilities_2026-12-28/t1_toggle.txt, t2_timeline.txt).
+# Checked against Ubisoft's numbers on Vigil: the ERC-7 went from 12 to 15 s in Y11S1.3 (May 2026); a full drain took 15 s
+# in October 2026 and ran at 1/12 per second in February 2026. One drain = one use (t3_meter_spans.txt: Vigil's uses
+# 4-15 s, Iana's Gemini 10 s, Caveira's up to 15 s). Seen on these operators only; Warden's item carries the meter but no
+# drain showed in 3 rounds, so he is left out (open).
+METER = struct.pack("<I", 0x9B814FCB)
+METER_ABILITIES = {"Vigil": "ERC-7 cloak", "Caveira": "Silent Step", "Nøkk": "HEL Presence Reduction",
+                   "Iana": "Gemini Replicator", "Solis": "SPEC-IO Electro-Sensor", "Solid Snake": "Soliton Radar",
+                   "Clash": "CCE Shield"}
+METER_DROP = 0.02          # a run of falling values must lose this much to be a use (one stray value is not)
+METER_GAP = 1              # late-stream seconds: falling runs this close together are one use
+
+
+def meter_spans(data: bytes, owners: dict[str, list[int]], clock: Callable[[int], int]) -> dict[str, list[list[float]]]:
+    """{username: [[on, off], ...]} on the movement clock: each run of their ability item's meter falling (METER).
+    `owners` = {username: [ability item refs]} (replay_utility.operator_gadget_items)."""
+    from integration import replay_utility as RU
+    from integration.positions import LATE_STREAM_LAG
+    ref_user = {ref: u for u, refs in owners.items() for ref in refs}
+    series: dict[str, list[tuple[int, float]]] = {}
+    i = data.find(METER)
+    while i != -1:
+        if i + 9 <= len(data) and data[i + 4] == 4:
+            ref = RU._record_ref(data, i)
+            if ref in ref_user:
+                v = struct.unpack_from("<f", data, i + 5)[0]
+                if math.isfinite(v) and -0.01 <= v <= 1.01:
+                    series.setdefault(ref_user[ref], []).append((clock(i), v))
+        i = data.find(METER, i + 4)
+    out: dict[str, list[list[float]]] = {}
+    for user, s in series.items():
+        runs: list[list[float]] = []            # [start s, end s, top, bottom]
+        for (t0, a), (t1, b) in zip(s, s[1:]):
+            if b < a - 1e-4:
+                if runs and t0 - runs[-1][1] <= METER_GAP and b <= runs[-1][3] + 1e-4:
+                    runs[-1][1], runs[-1][3] = t1, b
+                else:                           # the meter is only written when it changes: a full value long
+                    runs.append([t0 if t1 - t0 <= METER_GAP else t1, t1, a, b])   # before is not the start
+        lag = 0.5 - LATE_STREAM_LAG
+        uses: list[list[float]] = []
+        for r0, r1, top, bottom in runs:
+            if top - bottom < METER_DROP:
+                continue
+            if uses and r0 - uses[-1][1] <= METER_GAP:          # back to back with a flicker between: one use
+                uses[-1][1] = r1
+            else:
+                uses.append([r0, r1])
+        out[user] = [[round(max(0.0, a + lag), 1), round(b + lag, 1)] for a, b in uses]
+    return {u: v for u, v in out.items() if v}
+
+
 # One ability object is sometimes written as two item entities: same id, same owner, coming to rest at the same spot
 # (within 5 cm) within 2 s of each other (Kaid's claw 115 times in 1,064 on the stick, Razorblooms 24 in 1,995). Merged,
 # the objects equal the gadget-charge counter's uses for Kaid in 90% of rounds instead of 41% (18 stats.cc matches;

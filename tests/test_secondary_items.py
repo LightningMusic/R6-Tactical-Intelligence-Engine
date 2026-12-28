@@ -1,6 +1,8 @@
 """Secondary gadgets from the round's own item entities (integration/secondary_items.py)."""
 import struct
 
+import pytest
+
 from integration import secondary_items as SI
 from integration.gadgets import INTRO
 from integration.positions import FC
@@ -190,6 +192,43 @@ def test_the_stats_page_reads_counted_abilities_and_old_records_stay_unread():
     assert SP._abilities({"enrich_version": 15, "abilities": [gu]}, {"elijah_p"}, "Lesion") == (("Gu Mine", 30.0, 0),)
     thorn = {"who": "Elijah_P", "gadget": "Razorbloom Shell", "t": 30.0, "type_id": "0x53d5d2c065"}
     assert SP._abilities({"enrich_version": 14, "abilities": [thorn]}, {"elijah_p"}, "Thorn") == ()
+
+
+def _meter_stream(ref, values):
+    """[record header for ref][0x9B814FCB][len 4][float] for each (late second, value): one clock reading per second."""
+    from integration import positions as P
+    out, sec = b"", 0
+    for s, v in values:
+        while sec <= s:
+            out += P.CLOCK + b"\x04" + struct.pack("<I", sec); sec += 1
+        out += bytes([0x23]) + struct.pack("<I", ref) + b"\0\0\0\0" + struct.pack("<I", 0x9B814FCB) + b"\x04" + \
+            struct.pack("<f", v)
+    return out
+
+
+def test_a_switched_on_ability_is_read_from_its_meter_draining():
+    from integration.damage import late_clock
+    from integration.secondary_items import meter_spans
+    ref = 0xF0001234
+    # full at the start, written again only when it changes: Vigil cloaks at 24 s for 5 s, then 60-62 s with a flicker
+    data = _meter_stream(ref, [(0, 1.0), (24, 0.93), (25, 0.86), (26, 0.79), (28, 0.65), (29, 0.65), (35, 0.99),
+                               (60, 0.9), (61, 0.85), (61, 0.86), (62, 0.8), (90, 0.995), (91, 0.99)])
+    spans = meter_spans(data, {"Elijah_P": [ref]}, late_clock(data)[0])["Elijah_P"]
+    assert [round(b - a) for a, b in spans] == [4, 2]     # from the first falling value, not the full one 24 s before
+    assert spans[0][0] == pytest.approx(24 - 0.1, abs=0.01)  # late second + 0.5 - LATE_STREAM_LAG
+    # a drop of 0.005 is not a use
+    assert len(spans) == 2
+
+
+def test_the_stats_page_reads_switched_on_abilities_from_the_meter_record():
+    from analysis import stats_page as SP
+    rec = {"enrich_version": 16, "abilities": [], "ability_meters": {"Elijah_P": [[23.9, 28.9], [59.9, 61.9]],
+                                                                       "James_P": []}}
+    assert SP._abilities(rec, {"elijah_p"}, "Vigil") == (("ERC-7 cloak", 23.9, 0), ("ERC-7 cloak", 59.9, 0))
+    assert SP._abilities(rec, {"james_p"}, "Caveira") == ()                       # item found, never switched on
+    assert SP._abilities(rec, {"hector_p"}, "Nøkk") is None                       # item not found: not read
+    assert SP._abilities({"abilities": []}, {"elijah_p"}, "Vigil") is None        # before version 16
+    assert SP._abilities(rec, {"elijah_p"}, "Warden") is None                     # no reading for Warden yet
 
 
 def test_a_secondary_id_comes_before_the_ability_table():
