@@ -81,23 +81,57 @@ DESTROYED_BIT = 0x0800   # a placed item's packet with this flag bit: it was des
 # Kinds where the bit was checked: a wire, shield or alarm with an enemy blast on it gets it 0.1-0.3 s after the blast
 # (6 of 6), and none of stats.cc's 39 wire hits came from a wire after it. Claymores never get it (0 of 58: their trigger
 # is another record), and for thrown abilities the item entity is only the projectile, so it means something else there.
-DESTROYABLE = frozenset({"Barbed Wire", "Deployable Shield", "Proximity Alarm", "Bulletproof Camera"})
+# Bulletproof Cameras were in this list until d25 (denial_2026-12-27): 17 of 29 cameras with the bit got it again 1-66 s
+# later, so for a camera it does not mean destroyed (its own EMP pulse? open).
+DESTROYABLE = frozenset({"Barbed Wire", "Deployable Shield", "Proximity Alarm"})
+# Gadgets an EMP switches off: the bit comes once when it goes off and again when it comes back, 9 s later for an Impact
+# EMP Grenade and 15 s for Thatcher's (d25: Bandit's batteries, 6 + 6 pairs; Ubisoft: 9 s / 15 s). A last one with no
+# partner, with the round running on long enough for it to have come back, is it going off for good: destroyed, or its
+# wall blown open (match 151 r5: a battery off at 109.7 s next to the charge that opened the wall at 112.9 s).
+EMP_OFF = frozenset({"Shock Wire"})
+EMP_GAP = (8.0, 16.5)
 
 
-def destroyed_at(data: bytes, refs: set[int]) -> dict[int, int]:
-    """{entity ref: stream offset of its first destroyed packet} for the given item entities. Flags with any of the
-    top four bits set are round-start state dumps, not events, and are skipped."""
-    out: dict[int, int] = {}
+def off_packets(data: bytes, refs: set[int]) -> dict[int, list[int]]:
+    """{entity ref: stream offsets of its packets with the destroyed bit} for the given item entities. Flags with any
+    of the top four bits set are round-start state dumps, not events, and are skipped."""
+    out: dict[int, list[int]] = collections.defaultdict(list)
     i = data.find(FC)
     while i != -1:
         if i + 6 <= len(data):
             ref = _ref_at(data, i)
-            if ref in refs and ref not in out:
+            if ref in refs:
                 f = struct.unpack_from("<H", data, i + 4)[0]
                 if f & DESTROYED_BIT and not f & 0xF000:
-                    out[ref] = i
+                    out[ref].append(i)
         i = data.find(FC, i + 1)
     return out
+
+
+def destroyed_at(data: bytes, refs: set[int]) -> dict[int, int]:
+    """{entity ref: stream offset of its first destroyed packet} for the given item entities."""
+    return {ref: offs[0] for ref, offs in off_packets(data, refs).items() if offs}
+
+
+def emp_spans(times: list[float], end: Optional[float]) -> tuple[list[list[float]], Optional[float]]:
+    """([[off, on], ...], off for good) from an EMP-able gadget's destroyed-bit times: two in a row EMP_GAP apart are
+    one switch-off; a time left over is it going off for good, when the round (ending at `end`) ran EMP_GAP[1] past it.
+    The packet often comes twice within a second (and not always in stream order): those are one."""
+    one: list[float] = []
+    for t in sorted(times):
+        if not one or t - one[-1] > 1.0:
+            one.append(t)
+    times = one
+    spans, dead, k = [], None, 0
+    while k < len(times):
+        if k + 1 < len(times) and EMP_GAP[0] <= times[k + 1] - times[k] <= EMP_GAP[1]:
+            spans.append([times[k], times[k + 1]])
+            k += 2
+            continue
+        if dead is None and end is not None and end - times[k] >= EMP_GAP[1]:
+            dead = times[k]
+        k += 1
+    return spans, dead
 
 
 def broken_by(data: bytes) -> dict[int, list[tuple[int, int]]]:
@@ -112,14 +146,27 @@ def broken_by(data: bytes) -> dict[int, list[tuple[int, int]]]:
     return out
 
 
+def ability_ids() -> dict[int, tuple[str, str]]:
+    """{resource id: (ability, operator)} for the abilities whose item ids are confirmed (integration/ability_ids.py:
+    Bandit's batteries, Kaid's claws, Mute's jammers, Thermite's charges, ...). Probable ids and second parts of one
+    placement are left out."""
+    from integration.ability_ids import ABILITY_IDS
+    return {rid: (a, op) for rid, (a, op, tier) in ABILITY_IDS.items() if tier == "CONFIRMED"}
+
+
 def decode_items(data: bytes, positions: Optional[dict], t_at: Optional[Callable[[int], Optional[float]]],
                  op_of: Optional[dict] = None, ids: Optional[dict[int, tuple[str, str]]] = None,
-                 broke: Optional[dict[int, list[tuple[int, int]]]] = None) -> Optional[list[dict]]:
+                 broke: Optional[dict[int, list[tuple[int, int]]]] = None,
+                 ents: Optional[dict[int, dict[str, Any]]] = None) -> Optional[list[dict]]:
     """[{"t", "x", "y", "z", "t_rest", "x_rest", "y_rest", "z_rest", "who", "op", "gadget", "type_id"}], one per
     secondary gadget thrown or set down; (t, x, y, z) where it was let go, *_rest where it came to rest (for a thrown
     explosive: where it went off). Plus "opened" (how many walls, floors or barricades it broke) and "t_opened" (when the
-    first broke) for one that broke any, and "t_destroyed" for a wire, shield, alarm or camera that was destroyed
-    before the round ended (DESTROYABLE). Times on the movement clock. None when the round has no positions."""
+    first broke) for one that broke any, and "t_destroyed" for a wire, shield or alarm that was destroyed before the
+    round ended (DESTROYABLE); a battery (EMP_OFF) gets "emp_off" = [[off, on], ...] for each time an EMP switched it
+    off, and "t_off" when it went off for good (destroyed, or its wall opened: the replay doesn't say which). Times on
+    the movement clock. None when the round has no positions.
+    With ids=ability_ids() the same records come out for operators' abilities ("gadget" is then the ability's name).
+    `ents` is item_entities(data), when the caller already has it."""
     if t_at is None or not positions:
         return None
     if ids is None:
@@ -129,9 +176,11 @@ def decode_items(data: bytes, positions: Optional[dict], t_at: Optional[Callable
     players = positions.get("players") or {}
     ops = {_norm(k): (v.get("name", "") if isinstance(v, dict) else str(v or "")) for k, v in (op_of or {}).items()}
     op_by_player = {name: ops.get(_norm(name), "") for name in players}
-    ents = item_entities(data)
-    gone = destroyed_at(data, {r for r, it in ents.items() if it["world"] and it["rid"] is not None
-                               and (ids.get(it["rid"]) or ("",))[0] in DESTROYABLE})
+    if ents is None:
+        ents = item_entities(data)
+    offs = off_packets(data, {r for r, it in ents.items() if it["world"] and it["rid"] is not None
+                              and (ids.get(it["rid"]) or ("",))[0] in DESTROYABLE | EMP_OFF})
+    end = t_at(len(data))
     out = []
     for ref, it in ents.items():
         known = ids.get(it["rid"]) if it["rid"] is not None else None
@@ -164,8 +213,16 @@ def decode_items(data: bytes, positions: Optional[dict], t_at: Optional[Callable
             rec["opened"] = len({oid for _o, oid in hits})
             t_o = t_at(min(o for o, _oid in hits))
             rec["t_opened"] = round(t_o, 2) if t_o is not None else None
-        if ref in gone and gone[ref] > o1:
-            t_d = t_at(gone[ref])
+        after = [o for o in offs.get(ref) or [] if o > o1]
+        if after and gadget in EMP_OFF:
+            ts = [t for t in (t_at(o) for o in after) if t is not None]
+            spans, dead = emp_spans(ts, end)
+            if spans:
+                rec["emp_off"] = [[round(a, 2), round(b, 2)] for a, b in spans]
+            if dead is not None:
+                rec["t_off"] = round(dead, 2)
+        elif after:
+            t_d = t_at(after[0])
             if t_d is not None:
                 rec["t_destroyed"] = round(t_d, 2)
         out.append(rec)

@@ -49,7 +49,10 @@ log = logging.getLogger(__name__)
 #     gadget_damage.item_kill); a player's own side's Nitro or grenade (OWN_ITEMS) as friendly damage, their own as
 #     "self_damage"; items carry "opened" (walls, floors, barricades broken) and "t_opened". stats.cc's labelled
 #     secondary hits 75 -> 81 of 88, own-side 3 -> 5 of 7; gun credit unchanged; item kills 18 of 19 right.
-ENRICH_VERSION = 13
+# 14: operators' abilities read from their own item ids (integration/ability_ids.py, 39 confirmed ids for 35 operators,
+#     Bandit's batteries among them): "abilities" = [{t, x, y, z, t_rest, ..., who, op, gadget, type_id, opened}] on the
+#     round, the same records as "items"; and the stored rounds re-read for "t_destroyed" (version 13 left them unread).
+ENRICH_VERSION = 14
 
 
 def logs(trace: list[dict], evidence: dict) -> dict:
@@ -242,15 +245,21 @@ def enrich(shots: dict, data: bytes, raw: dict, positions: Optional[dict] = None
 
     try:
         from integration import positions as _positions
-        from integration.secondary_items import decode_items
+        from integration.secondary_items import ability_ids, broken_by, decode_items, item_entities
         if t_at is None and frames is not None:
             _p, t_at = _positions.decode_round_timed(data, raw, hz=4.0, frames=frames)
             positions = positions or _p
         op_of = {p.get("username"): (p.get("roleName") or p.get("operator") or "")
                  for p in (raw.get("players") or []) if p.get("username")}
-        items = decode_items(data, positions, t_at, op_of) if t_at is not None else None
+        ents = item_entities(data) if t_at is not None else None
+        broke = broken_by(data) if t_at is not None else None
+        items = decode_items(data, positions, t_at, op_of, broke=broke, ents=ents) if t_at is not None else None
         if items is not None:
             shots["items"] = items
+            # operators' abilities, read the same way from their own item ids (integration/ability_ids.py); kept
+            # apart from "items" so the secondaries' counts and damage credit stay as they were
+            shots["abilities"] = decode_items(data, positions, t_at, op_of, ids=ability_ids(), broke=broke,
+                                              ents=ents) or []
             # the secondary each player took, from the replay's own loadout values (integration/loadouts.py, without
             # the operators' options: 850 of 889 named right on the stats.cc games); None where it can't say. Tells a
             # round where they used nothing from one whose gadget has no known id yet.
@@ -258,6 +267,7 @@ def enrich(shots: dict, data: bytes, raw: dict, positions: Optional[dict] = None
             shots["secondaries"] = {u: v[0] for u, v in secondaries(data, list(op_of)).items()}
         else:
             shots.pop("items", None)
+            shots.pop("abilities", None)
             shots.pop("secondaries", None)
     except Exception as e:                                       # noqa: BLE001 - enrichment only
         log.warning("secondary gadgets failed: %s", e)

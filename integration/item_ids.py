@@ -104,4 +104,5 @@ ITEM_IDS: dict[int, tuple[str, str]] = {
     0x3db37b333e: ('Nitro Cell', 'Warden'),   # 57/59 sightings, operator takes it 84%, class 0x16f69084
     0x40fa9418a5: ('Smoke Grenade', 'Ying'),   # 30/32 sightings, operator takes it 40%, class 0x16f69084
     0x37802d2201: ('Claymore', 'Zofia'),   # 9/9 sightings, operator takes it 36%, class 0x9a86604c
+    0x59ef4b63b5: ('Impact EMP Grenade', 'Montagne'),   # hand-checked: 9/114 Montagne rounds vs 0/60 without, Montagne let it go 13/17, Bandit batteries off 9 s after it (denial_2026-12-27 d24/d25)
 }

@@ -111,6 +111,55 @@ def test_the_stats_page_counts_uses_only_where_the_gadget_taken_can_be_seen():
     SP.set_operator_options({})
 
 
+def test_ability_ids_never_name_a_secondary_or_a_death_drop_and_bandits_battery_is_confirmed():
+    from integration.ability_ids import ABILITY_IDS
+    from integration.gadget_types import DEATH_DROPS
+    from integration.item_ids import ITEM_IDS
+    assert not [rid for rid in ABILITY_IDS if rid in ITEM_IDS or rid in DEATH_DROPS]
+    assert SI.ability_ids()[0x5917D2F8F3] == ("Shock Wire", "Bandit")
+    assert all(tier in ("CONFIRMED", "PROBABLE", "PART") for _a, _o, tier in ABILITY_IDS.values())
+    assert not [rid for rid in SI.ability_ids() if ABILITY_IDS[rid][2] != "CONFIRMED"]
+
+
+def test_a_battery_is_read_as_bandits_ability_with_the_ability_ids():
+    bat = 0x5917D2F8F3
+    data, t_at = _round(_intro(0xF0000040, bat, cls=0x9A86604C), _sample(0xF0000040, 0.0, 0.0, -100.0),
+                        b"\x00" * 300, _sample(0xF0000040, 30.0, 5.0, 0.0))
+    ops = {"LightningMusic6": "BANDIT"}
+    g = SI.decode_items(data, _pos(LightningMusic6=(30.0, 5.0)), t_at, ops, ids=SI.ability_ids())[0]
+    assert (g["gadget"], g["op"], g["who"]) == ("Shock Wire", "Bandit", "LightningMusic6")
+    assert SI.decode_items(data, _pos(LightningMusic6=(30.0, 5.0)), t_at, ops, ids=IDS) == []   # not a secondary
+
+
+def test_an_emp_switching_a_battery_off_is_not_it_being_destroyed():
+    # match 110 r1 (d24): off 67.88, back on 76.43 and again 76.91 (stream order 67.88, 76.91, 76.43)
+    assert SI.emp_spans([67.88, 76.91, 76.43], end=170.0) == ([[67.88, 76.43]], None)
+    assert SI.emp_spans([40.0, 55.0, 90.0], end=170.0) == ([[40.0, 55.0]], 90.0)   # Thatcher's 15 s, then off for good
+    assert SI.emp_spans([160.0], end=170.0) == ([], None)          # too near the end to tell an EMP from a kill
+    assert "Bulletproof Camera" not in SI.DESTROYABLE                # its bit repeats 1-66 s apart (d25)
+
+
+def test_a_battery_switched_off_by_an_emp_gets_its_off_span():
+    bat = 0x5917D2F8F3
+    data, t_at = _round(_intro(0xF0000041, bat, cls=0x9A86604C), _sample(0xF0000041, 0.0, 0.0, -100.0),
+                        b"\x00" * 300, _sample(0xF0000041, 30.0, 5.0, 0.0),
+                        b"\x00" * 2000, _sample(0xF0000041, 0.0, 0.0, 0.0, flags=0x0880),
+                        b"\x00" * 9000, _sample(0xF0000041, 0.0, 0.0, 0.0, flags=0x0880), b"\x00" * 30000)
+    g = SI.decode_items(data, _pos(B_P=(30.0, 5.0)), t_at, {"B_P": "BANDIT"}, ids=SI.ability_ids())[0]
+    assert len(g["emp_off"]) == 1 and round(g["emp_off"][0][1] - g["emp_off"][0][0]) == 9
+    assert "t_destroyed" not in g and "t_off" not in g
+
+
+def test_the_stats_page_reads_abilities_only_where_the_record_and_the_operator_allow():
+    from analysis import stats_page as SP
+    rec = {"abilities": [{"who": "Elijah_P", "gadget": "Shock Wire", "t": 20.0, "opened": 0},
+                         {"who": "James_P", "gadget": "Electroclaw", "t": 70.0}]}
+    assert SP._abilities(rec, {"elijah_p"}, "Bandit") == (("Shock Wire", 20.0, 0),)
+    assert SP._abilities(rec, {"elijah_p"}, "Montagne") is None        # his shield is not an object: not read
+    assert SP._abilities({"items": []}, {"elijah_p"}, "Bandit") is None  # a record from before version 14
+    assert SP._abilities(dict(rec, abilities=[]), {"elijah_p"}, "Bandit") == ()
+
+
 def test_a_secondary_id_comes_before_the_ability_table():
     from integration import gadgets as G
     from integration.item_ids import ITEM_IDS

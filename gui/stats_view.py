@@ -33,6 +33,8 @@ SHOOTING_COLUMNS = ["Player", "Rounds read", "Shots a round", "Shots that hit", 
 GUN_COLUMNS = ["Player", "Gun", "Rounds", "Shots", "Shots that hit", "Damage a shot", "Everyone else with it: hit"]
 UTILITY_COLUMNS = ["Player", "Rounds read", "Secondaries used a round", "Rounds with one used", "In the prep phase",
                    "Used most", "Damage done", "Kills", "Walls and floors opened"]
+ABILITY_COLUMNS = ["Player", "Rounds read", "Uses a round", "Rounds with one used", "In the prep phase", "Used most",
+                   "Walls and floors opened"]
 COMMS_COLUMNS = ["Player", "Rounds with comms", "Lines a round", "Words a round", "Share of the talking",
                  "Enemy callouts"]
 FIGHT_COLUMNS = ["Player", "Rounds read", "Fights a round", "Hit first: won", "Hit first: lost", "Hit second: won",
@@ -94,6 +96,16 @@ def utility_cells(name: str, t: Totals) -> list[Cell]:
             (", ".join(f"{g} {k}" for g, k in top) if top else "–", top[0][1] if top else -1.0),
             count(t.utility_damage) if n else ("–", -1.0), count(t.utility_kills) if n else ("–", -1.0),
             count(t.utility_opened) if n else ("–", -1.0)]
+
+
+def ability_cells(name: str, t: Totals) -> list[Cell]:
+    n = t.ability_rounds
+    top = sorted(t.ability_by.items(), key=lambda kv: -kv[1])[:2]
+    return [(name, 0), count(n), per(t.ability_used / n if n else None, 2),
+            share(t.ability_any / n if n else None, t.ability_any, n),
+            share(t.ability_prep / t.ability_used if t.ability_used else None, t.ability_prep, t.ability_used),
+            (", ".join(f"{g} {k}" for g, k in top) if top else "–", top[0][1] if top else -1.0),
+            count(t.ability_opened) if n else ("–", -1.0)]
 
 
 def gun_cells(g) -> list[Cell]:
@@ -271,6 +283,8 @@ class StatsView(QWidget):
         self.shooting_note = self._note(layout)
         self.utility_table = self._table(layout, "Utility", UTILITY_COLUMNS, words=1)
         self.utility_note = self._note(layout)
+        self.ability_table = self._table(layout, "Abilities", ABILITY_COLUMNS, words=1)
+        self.ability_note = self._note(layout)
         self.fight_table = self._table(layout, "Fights", FIGHT_COLUMNS, words=1)
         self.death_table = self._table(layout, "How they died", DEATH_COLUMNS, words=1)
         self.fight_note = self._note(layout)
@@ -538,6 +552,8 @@ class StatsView(QWidget):
         self.shooting_note.setText(self._shooting_note(s.total))
         self._fill(self.utility_table, [(utility_cells(n, t), t.utility_rounds) for n, t in s.players])
         self.utility_note.setText(self._utility_note(s.total))
+        self._fill(self.ability_table, [(ability_cells(n, t), t.ability_rounds) for n, t in s.players])
+        self.ability_note.setText(self._ability_note(s.total))
         fought = [(fight_cells(n, t), t.fight_rounds) for n, t in s.players]
         if s.fight_others.fight_rounds:
             fought.append((fight_cells(EVERYONE_ELSE, s.fight_others), s.fight_others.fight_rounds))
@@ -580,6 +596,20 @@ class StatsView(QWidget):
                 "shot was right beside the hit in the replay (a hit beside a shot stays with the gun). Walls and floors "
                 "opened are the surfaces the replay says that gadget broke. Keeping a space shut (wire, shields) isn't "
                 "counted yet.")
+
+    @staticmethod
+    def _ability_note(t: Totals) -> str:
+        if not t.rounds:
+            return ""
+        if not t.ability_rounds:
+            return ("None of these rounds has its operators' abilities read yet. They are read from the replay when a "
+                    "match is imported (or re-read).")
+        return ("Abilities that are objects in the replay (Bandit's batteries, Kaid's claws, Mute's jammers, Thermite's "
+                "charges, Castle's panels, drones like Echo's and Twitch's, ...) are read the same way as secondaries: "
+                "each charge has its operator's own id, and the round records it being set down, thrown or launched. "
+                "35 operators' abilities are read so far; a round on an operator without one (Montagne's shield, "
+                "Glaz's scope, Vigil, Caveira...) is left out rather than shown as using nothing. Being set down is "
+                "counted here, not what it did after; walls and floors opened are the surfaces the replay says it broke.")
 
     @staticmethod
     def _fight_note(t: Totals) -> str:
