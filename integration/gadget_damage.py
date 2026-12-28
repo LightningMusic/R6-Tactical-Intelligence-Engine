@@ -122,6 +122,8 @@ ABILITY_REACH: dict[str, tuple[float, Optional[float], Optional[float], Optional
     "Breaching Round": (4.0, -1.0, None, None, None), "T.R.I.P. Connector": (3.0, -1.0, None, 15, None),
     "Welcome Mat": (3.0, -1.0, None, 30, None), "Surya Gate": (4.5, -1.0, None, None, None),
     "KS79 LIFELINE": (3.0, -1.0, 10.0, None, None),
+    # Flores's drone blows where it parked (a19: 6 of stats.cc's 8 drone hits 1.9-4.2 m from it, 2-11 s after)
+    "RCE-Ratero Charge": (4.5, 0.0, 12.0, None, None),
 }
 # What one hit of each usually does (stats.cc's labelled amounts): an ability whose usual amount the drop matches is
 # chosen before a nearer one whose amount doesn't (gas victims often stood nearer a Gu, a Razorbloom or Kapkan's device).

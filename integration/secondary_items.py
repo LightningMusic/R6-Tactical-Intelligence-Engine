@@ -161,12 +161,12 @@ def ability_ids() -> dict[int, tuple[str, str]]:
 # Finka and Lion each drop starts the ability's recharge meter (0xB5F44CC8, 0 to 1) at the same second (t2_timeline.txt).
 # Left out: switched-on abilities whose counter never moves (Vigil, Caveira, Nokk, Warden, Glaz, IQ, Pulse, Solis,
 # Montagne...), Striker/Sentry (their counter is a secondary), and operators whose counter isn't found (Capitao, Iana,
-# Amaru, Zero).
+# Amaru, Zero). Flores left 2026-12-28 (fire record 17): his drone's own id is confirmed (ability_ids, a19: the objects
+# equal his counter 12/12), so his drones are read as objects, with a place.
 COUNTER_ABILITIES = {"Blitz": "G52 Tactical Shield flash", "Finka": "Adrenal Surge", "Lion": "EE-ONE-D scan",
                      "Jackal": "Eyenox scan", "Dokkaebi": "Logic Bomb", "Deimos": "Deathmark Tracker",
                      "Oryx": "Remah Dash", "Osa": "Talon-8 Clear Shield", "Ying": "Candela", "Sens": "R.O.U. Projector",
-                     "Flores": "RCE-Ratero Charge", "Gridlock": "Trax Stingers", "Alibi": "Prisma", "Mira": "Black Mirror",
-                     "Tubarão": "Zoto Canister"}
+                     "Gridlock": "Trax Stingers", "Alibi": "Prisma", "Mira": "Black Mirror", "Tubarão": "Zoto Canister"}
 
 
 def counter_uses(data: bytes, usernames: list[str], clock: Callable[[int], int]) -> dict[str, list[float]]:

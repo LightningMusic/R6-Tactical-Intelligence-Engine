@@ -186,6 +186,7 @@ def _utility(record: Optional[dict], names: set[str], operator: Optional[str]) -
 
 
 CONFIRMED_IN_15 = {"lesion", "kali", "fenrir"}    # ability ids confirmed with fire record version 15 (_norm'd operators)
+CONFIRMED_IN_17 = {"flores", "zero"}              # ...and with version 17 (Flores's drone, Zero's Argus camera)
 
 
 def _abilities(record: Optional[dict], names: set[str], operator: Optional[str]) -> Optional[tuple]:
@@ -218,8 +219,9 @@ def _abilities(record: Optional[dict], names: set[str], operator: Optional[str])
     confirmed = ability_ids()
     if _norm(operator) not in {_norm(op) for _a, op in confirmed.values()}:
         return None
-    if _norm(operator) in CONFIRMED_IN_15 and int((record or {}).get("enrich_version") or 0) < 15:
-        return None                                   # their ids weren't read into records before version 15
+    version = int((record or {}).get("enrich_version") or 0)
+    if _norm(operator) in CONFIRMED_IN_15 and version < 15 or _norm(operator) in CONFIRMED_IN_17 and version < 17:
+        return None                                   # their ids weren't read into records before that version
     ids = {f"{rid:#x}" for rid in confirmed}
     return tuple((g.get("gadget"), float(g["t"]), int(g.get("opened") or 0))
                  for g in merge_twins([g for g in got if g.get("t") is not None])
