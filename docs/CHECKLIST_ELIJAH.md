@@ -5,11 +5,12 @@ done; nothing here blocks the other work.
 
 ## Needs you at the PC
 
-- [ ] **Two quick game questions (no PC needed, just say):** can Valkyrie pick her Black Eye cameras back up, and can
-      Fenrir pick his Dread Mines back up? The replay shows both happening twice each (the gadget vanishes beside its
-      owner as their gadget count goes back up), but no guide online says so. The answer decides whether those count as
-      pickups (not a use) in the Abilities table. Razorbloom, Kaid's claws and Ela's mines are already clear. Added
-      2026-12-29.
+- [x] **Two quick game questions** (answered 2026-12-29: yes, both can pick them back up, and so can Lesion his Gu
+      mines). Black Eye and Dread Mine already counted as pickups (live in fire record 19). Gu is different: the thing
+      the replay tracks is the thrown needle, which ends when it lands, so a pickup can't be seen on it. But Lesion's Gu
+      count refills on a fixed 25 s clock (24, 49, 74, 99 s...), so a refill off that clock is a pickup: one in the 10
+      Lesion rounds checked (16 Dec, 22:27 match, 59 s). Not built yet. The question was: can Valkyrie pick her Black
+      Eye cameras back up, and can Fenrir pick his Dread Mines back up? Added 2026-12-29.
 - [ ] **A 3-minute test replay of moves, in order** (custom game, alone is fine, any map, with replays on). The replay
       holds a stream of player events with no labels: about 370 kinds, most of them rising with how much you move, so
       they look like stances and actions (crouch, prone, lean, sprint, vault, aim down sights). Do each move a set number
@@ -26,6 +27,45 @@ done; nothing here blocks the other work.
       Ranked. Added 2026-12-24.
 
 ## When you have time to watch
+
+- [ ] **Watch the five denial rounds** (unconfirmed: nothing is counted from them until you've watched them). Recording
+      times start 5 s before the moment. The recording is on the R6_PROJ stick in `R6Analyzer\data\recordings\`. The two
+      16 December games have no recording (it stopped at about 20:40), so use the in-game replay at the round time.
+      1. **2026-12-21 Nighthaven Labs, round 4** (you on Flores, attack): your claymore kills the enemy Warden. Recording
+         `2026-12-21 20-46-26.mkv` at **45:31** (round time about 1:35). Replay `Match-2026-12-21_21-16-55-72312`, round 4.
+      2. **2026-12-16 Chalet, round 4** (you on Thunderbird, defense): one wire broken by the enemy Montagne at about
+         **1:34**; another wire hurts the enemy Sledge at about **0:42**. No recording; replay
+         `Match-2026-12-16_22-27-30-70548`, round 4.
+      3. **2026-12-16 Consulate, round 8** (you on Frost, defense): your Welcome Mat catches the enemy Ying at about
+         **1:34**. No recording; replay `Match-2026-12-16_23-26-47-70548`, round 8.
+      4. **2026-12-21 Bank, round 2** (you on Tachanka, defense): the enemy Blitz comes near your wire (recording
+         **1:13:47**, round time about 2:47), then shoots the gas pipe beside it (**1:13:59**, about 2:36).
+         Recording `2026-12-21 20-46-26.mkv`; replay `Match-2026-12-21_21-54-12-72312`, round 2.
+      5. **2026-12-21 Fortress, round 2** (you on Thunderbird, defense): the enemy Jackal comes within about 2 m of your
+         wire and backs off, three times: recording **3:08:25**, **3:08:34**, **3:08:45** (round time about 1:25, 1:16,
+         1:05). Recording `2026-12-21 20-46-26.mkv`; replay `Match-2026-12-21_23-47-12-72312`, round 2.
+      Each one: Yes / No / Can't tell. Added 2026-12-29.
+
+- [x] **Denial answers A, B, C** (2026-12-29). A: an enemy who walks up to a gadget and backs off is "possible" only,
+      shown apart, never denial. B: a camera or alarm shot out is intel only when a teammate called it. C: your claws
+      have destroyed hard breach charges a few times, so a charge that went off beside a claw means the claw was off
+      or gone first. Checked against the replay:
+      - All 6 enemy Thermite charges that opened a wall beside one of your claws had the claw switched off or gone
+        first. In 4 an enemy Thatcher's EMP turned the claw off 2.6–4.5 s before the charge armed. In the other 2 (Kafe
+        22 Sept round 3, Fortress 21 Dec round 1) the claw had been destroyed 30 s and 17 s before.
+      - Every other Kaid's charge kill happened on a claw that was on and not EMP'd. Of their 19 claw–charge pairs
+        where the charge opened, 17 had the claw EMP'd or destroyed first.
+      - What the claw's packets mean (new): one packet when an EMP switches it off, and two more about 15 s later as it
+        comes back on (Thatcher's EMP lasts about 15 s). A different packet when it's destroyed, after which it goes
+        silent exactly 5 s later (11 of 11).
+      - Your own claw kills: none of the 17 enemy Thermite charges in your 139 Kaid rounds was killed. Hibana's pellets
+        (73 in those rounds, some of them right beside your live claws on 17 Sept and 2 Dec) can't be read yet: the replay
+        only shows them landing, not what happened next. So the kills you remember are probably Hibana pellets or rounds
+        before the archive starts; still open.
+      - Claymores: the Stats tab's 18 kills is right. The "18 hurt, 17 killed" in the denial count was one short each
+        way: it only counted a claymore within 3 m of the enemy, and one 110-damage kill (3 Sept, Chalet, round 7) was
+        3.4 m away. In full, your claymores hit 19 enemies and killed 18. The 19th took 63 damage and a teammate killed
+        him. One more kill (17 Dec, round 4) can't be told from a Frag yet, and it isn't counted either way.
 
 - [ ] **Spot-check your own utility** once the new Stats tab Utility table is on the stick (secondary gadgets: wire,
       Nitro, Impact, shields, cameras, alarms...). Pick two or three rounds you remember, open the moments list ("Secondary
@@ -89,7 +129,9 @@ done; nothing here blocks the other work.
         part. A first look, not a verdict.
       Updated 2026-12-27.
 
-- [x] **Confirm five denial rounds** (answered 2026-12-27: 1–3 yes, 4 gas pipe, 5 check walls; A b, B c). Watch these in
+- [x] **Confirm five denial rounds** (recorded 2026-12-27 as: 1–3 yes, 4 gas pipe, 5 check walls; A b, B c. Corrected
+      2026-12-29: none of the five is confirmed, you don't remember rounds that precisely; they're in "Watch the five
+      denial rounds" above with recording times). Watch these in
       the in-game replay and answer each one Yes / No / Can't tell. Times are the round timer. Enemies are named by
       operator.
       1. **2026-12-21 Nighthaven Labs, round 4** (you on Flores, attack). Your claymore kills the enemy Warden at about

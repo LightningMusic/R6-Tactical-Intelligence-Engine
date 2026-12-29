@@ -14,6 +14,13 @@ Format: `date - what went wrong - what fixed it - rule`.
 - A probe that found nothing first got its own lookup wrong (`name_slots` per round names only the dead: n = 1).
   Rule: when a test shows n near zero, check the join before reading the result.
 - The v18 run log's hash was blank under Windows PowerShell; pwsh prints it. Rule: start the re-read script with pwsh.
+- The record said three of five denial rounds were "confirmed"; Elijah says none were (he doesn't remember rounds that
+  precisely). Rule: an answer about a specific past round is a lead, not ground truth; give him the recording time so
+  he can watch it, and keep it unconfirmed until he has.
+- The same claymore count was given as "18 kills" (Stats tab) and "18 hurt, 17 killed" (denial) without saying they
+  were different measures. Rule: when a number repeats under a new method, reconcile it event by event before sending.
+- A flag bit read as "destroyed" on one gadget meant "switched off" on another (claws, batteries: 0x08C0/0x0880 then a
+  pair ~15 s later). Rule: check whether the entity keeps sending packets after a "destroyed" flag.
 
 ## 2026-12-28 - a background job killed by its own parent
 - A v14 job ran build + re-read from one PowerShell script: the build was "not recognized" (twice: v14 and v15), and

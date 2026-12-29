@@ -356,6 +356,12 @@ Notes:
     on arming at a live wall): 12; claw credit withdrawn to "possible" (claw within 2 m: 7 killed vs 13 opened); jammer 3
     possible, blast 1, unknown 16. Still not in the app; next: battery into gadget_types + the fire record, then the
     denial measure into Stats with the "possible" tier shown apart.
+  - Note 2026-12-29 (correction, his message): the five candidate rounds are NOT confirmed ("rounds 1–3 confirmed"
+    above was wrong); kept unconfirmed, with recording file and time each in CHECKLIST_ELIJAH.md. His answer C checked:
+    all 6 charges that opened beside his claws had the claw EMP'd (0x08C0, back on ~15 s later) or destroyed (0x04E0)
+    first; claw kills only on live claws. Claymores: 19 hit, 18 killed (the Stats tab's 18 is right). For the denial
+    measure in Stats: A turned-back = "possible" only, shown apart; B camera/alarm intel only when a teammate called it;
+    "hurt" from the stored gadget credit, not distance. RESEARCH_FINDINGS, Gadgets, "denial".
   - Note 2026-12-28 (Elijah: "every unique ability should have some kind of unique ID"): the battery is in, and so is
     every ability that is an object in the replay — `integration/ability_ids.py`, generated from the archive item
     table, 39 confirmed ids for 35 operators (15 probable, not read yet); fire record version 14 carries them as

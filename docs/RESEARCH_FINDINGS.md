@@ -810,6 +810,48 @@ gadget and the operator.** Scripts and outputs: `D:\R6_Archive\reports\replay_re
     for a last switch-off with no partner when the round ran ≥ 16.5 s on (destroyed, or its wall opened: in 151 r5 a
     battery went off for good at 109.7 s next to the charge that opened the wall at 112.9 s; the replay doesn't say
     which). Open: what a camera's 0x0880 is; whether a battery's lone 0x0880 is destroyed or wall-gone.
+  - **Elijah's answers A, B, C again (2026-12-29), and a correction.** A: an enemy who walks up to a gadget and backs off
+    is "possible" only, shown apart, never denial (as the measure already flags turned-back). B: a camera or alarm shot
+    out is intel only when a teammate called it. C: his claws have destroyed hard breach charges a few times, so a
+    breach that went off next to a claw most likely means the claw was destroyed or EMP'd first. **Correction:** the
+    five candidate rounds are NOT confirmed (the 2026-12-27 "rounds 1–3 confirmed" above was wrong; he doesn't remember
+    rounds that precisely): unconfirmed, nothing credited from them; CHECKLIST_ELIJAH.md lists each with its recording
+    file and time (via `analysis.vod_index.spot` on the stick's recordings, 5 s lead): three in
+    `2026-12-21 20-46-26.mkv` (45:31; 1:13:47/1:13:59; 3:08:25/34/45), the two 16 Dec games (matches 223, 225) have no
+    recording (the 16 Dec file ends ~20:40), so in-game replay only.
+  - **Claw packets read, answer C checked** (`d26_claw_breaches.py` → `d26_claw_breaches.txt/.json`, `d27_claw_packets.py`
+    → `d27_claw_packets.txt`, `d28_claw_hibana.py` → `d28_claw_hibana.txt/.json`, all in `denial_2026-12-27\`; every
+    Exothermic/S.E.L.M.A. within 2.5 m of a Kaid claw on its floor in the d6 cache, 1,310 rounds). A live claw sends
+    0x0440/0D (0x0420/0D in 2025) about 28 times a second. **0x08C0 = switched off by an EMP, not destroyed:** status
+    packets go on after it, and a pair of 0x08C0 follows 13.4–15.0 s later (back on; m167 r6, m177 r3, m53 r8), Thatcher's
+    E.G.S. fired 0.8–3 s before in most (the beam entity sits at the firing spot, 3.4–8 m away). **0x04E0 = destroyed**
+    (likely): its packets stop exactly 5.0 s later in 11 of 11 (a second witness for the Razorbloom `0440-0440-04e0`
+    ends, a36, still open there). Elijah's 6 charges that opened beside his claws (9 pairs: one claw shows as a thrown
+    entity plus the live one): EMP'd 2.6–4.5 s before arming in 4 (Kafe 22 Sep r2, Outback 19 Oct r4, Chalet 10 Nov r4,
+    Consulate 16 Dec r2; in the last an unnamed object 0x5EB564EDB1 came to rest 1.8 m away at the 0x08C0), destroyed
+    before in 2 (Kafe r3 04E0 30 s before, Fortress 21 Dec r1 17 s before). **None armed on a live claw.** Other Kaids:
+    every charge killed by a claw armed on a live un-EMP'd claw (m118 r3, m168 r4 on a claw thrown 3 s before, m180 r2,
+    m201 r5 a claw thrown 0.4 s after arming); of their 19 opened pairs, 17 had the claw EMP'd or destroyed first (m173
+    r3: claw silent 50 s, no mark, maybe picked up; m180 r2: status ran to +1 s with a Kali lance 5.6 s before: open).
+    So "opened beside a claw" is explained, as he said. **His own claw kills: not found.** In his 139 Kaid rounds there
+    are 17 enemy Thermite charges (none killed), 4 S.E.L.M.A., 73 X-KAIROS. Pellets sat 0.35–2.6 m from his live claw
+    (Nighthaven 17 Sep r2: 6; Border 2 Dec r5: 6, r4: 3), but **a pellet's 0x800-bit packet is its landing** (802/802 at
+    t_rest), and no pellet is ever credited with a wall (0/957), so pellet fates aren't read: the landed pellet isn't a
+    tracked entity (as for Gu). Open: the landed pellet and Gu entities; whether his remembered kills are pellets or
+    pre-archive rounds.
+  - **Claymore count, explained** (2026-12-29; stick copy v19 vs `d7_denial.json`). The Stats tab's 18 claymore kills
+    (stored gadget_kills "Claymore", one a round) and the denial count's "18 hurt, 17 killed" are different measures.
+    17 kills are in both. The denial count missed match 196 r7 (3 Sep, Chalet): the 110-damage kill landed with the
+    enemy 3.4 m from his claymore, past the measure's 2.0 + 1.0 m reach (positions at 4 Hz, lag 0.6 s). It counted
+    196 r2, an enemy hit twice (31 + 32 damage) who lived and was killed by a teammate. So **19 enemies hit, 18 killed**.
+    The Stats tab's 18 is right. Match 228 r4 (17 Dec, attack, no claymore of his read that round) is stored as
+    "Claymore or Frag Grenade" and is counted as neither. Fix when denial goes into the app: take "hurt" from the stored
+    gadget credit (gadget_damage) rather than a distance test.
+  - **Gu pickups (2026-12-29, his answer: Lesion can pick his Gu back up).** The pickup rule (fire record 19) can't
+    see it: the Gu entity is the needle in flight and ends on landing. Lesion's counter 0x4FBDD114 refills on a fixed
+    25 s clock (rises at 24/49/74/99/124/149/174 s, phase 19–24 s per round), 10 Lesion rounds on the 4 stats.cc nights
+    (dumped inline). One rise off that clock: match 2026-12-16 22:27, 59 s (scheduled 48, 73) = a pickup. Not built: tie
+    an off-clock rise to the landed Gu nearest Lesion and mark it, once the landed mine's position is trusted.
   - **Open, seen on the way:** an item's first world packet is not always its release (Elijah's EMP in 151 r5: first
     packet 84.1 s, came to rest 96.3 s, 12 packets) — "t" for thrown items may be early; untested how often.
 - **2026-12-27/28, every ability with an object in the replay has its own id** (`D:\R6_Archive\reports\replay_re\
