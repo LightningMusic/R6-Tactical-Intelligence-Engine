@@ -381,6 +381,10 @@ Notes:
     got their ids (61 operators). The Stats tab's Abilities table shows damage done and kills. Live 2026-12-28 on the
     stick and the server, both re-read (only shot records changed; stick gadget damage 39.6k → 60.4k, server 12.3k →
     20.2k).
+  - Note 2026-12-28 night (fire record version 18, 99d0529): a blast leaves a mark in the replay just before the damage
+    it causes; with it, a Razorbloom that bloomed (or a grenade / Nitro that went off) in the same instant as someone's
+    shot gets the damage: stats.cc's labelled ability hits 104 → 110 of 145, secondaries 81 → 82, gun credit within 1
+    hit. Being re-read into the stick and the server.
 
 ## [x] Step 9. Explosions and gadget damage (2026-12-20)
 

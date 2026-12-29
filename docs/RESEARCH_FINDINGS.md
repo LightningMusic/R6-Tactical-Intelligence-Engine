@@ -959,7 +959,36 @@ gadget and the operator.** Scripts and outputs: `D:\R6_Archive\reports\replay_re
     Ratero 403 new). Server: gadget damage 12,338 → 20,210, kills 65 → 85. Stick backup matches.db.bak-v16-20261228;
     server swapped by merge_replace (backup matches.db.bak-v16-20261228, integrity ok, 78 matches / 463 rounds,
     container ENRICH_VERSION 17).
-  - **Open:** the 26 still wrong are mostly Razorbloom blasts going to a shooter (a18: 9; their health write sits
+  - **A Razorbloom's bloom, and a blast mark in the late stream (2026-12-28 evening, a23–a30, fire record 18, 99d0529).**
+    Scripts and outputs in `D:\R6_Archive\reports\replay_re\abilities_2026-12-28\`.
+    - a23/a24 (one razor's every packet, then every razor's packet flags in runs): a resting Razorbloom writes a 0x0440
+      position packet every frame for its whole life (thrown 0x0380/0x0280, lands 0x07E0/0x07A0, settles 0x03C0). Its
+      packets stop when it goes: usually its world position once more (0x05C0 / 0x07C0 / 0x06C0 / 0x04C0) and then 0x0820
+      (the destroyed bit), 0x0560 or 0x03E0. So the record's `t_rest` (last world packet) is the bloom time when it bloomed.
+    - a25 (razor end vs stats.cc's 29 labelled Razorbloom hits): 25 within 0.9 s of a razor's last packet (the late clock
+      is whole seconds). Ends `0440-0440-0440-04E0` (16) and `0440 x4` with no world packet (16) never had a hit 0–1.5 s
+      after: likely shells shot or meleed before they bloomed (untested; Ubisoft/guides: shooting or meleeing it is a
+      counter). Web check (games.gg Thorn guide, Ubisoft's Thorn page): proximity trap, short countdown, blades all
+      round; up to 125 within 1 m, less further — matches stats.cc's 100–117 and 20 amounts.
+    - a26 (every u32 in the 600 bytes before / 120 after each labelled health write, by label): `14 F3 BF FE 01 01` =
+      property **0xFEBFF314**, 1-byte value 1, sits ~410 bytes before **89%** of Razorbloom hits and **1%** of bullet
+      hits; also before 34% of explosive and 2 of 3 projectile hits. Other groups have their own markers (gas, fire,
+      gas-pipe fire, laser, toxic: listed in a26_before_health.txt; not followed up).
+    - a27/a28: the flag is never on a gadget's record; it is on per-player component entities (the health entity's ref
+      + 9 for most; 9 of them in one tick in the case looked at) — set for several players at once after a blast
+      (impact, frag, Grzmot, S.E.L.M.A., Razorbloom). Who gets it is **not a radius** (flagged median 12.5 m from the
+      blast, not flagged 12.9 m); many flag ticks have no decoded blast within 1.5 s. Meaning open (values: 5,991 x 1,
+      162 x 0, 2,633 with another type tag).
+    - Built (a30, the app's own code on the a29 cache = a21 + `ev["blasts"]`): `gadget_damage.BLAST_TIE` — a drop tied
+      to a shot (SHOT_TIE_BYTES) with a blast mark within 600 bytes before its health write goes to an enemy Razorbloom
+      whose last packet is within 1 s and that is within reach, or a Nitro / Frag / Impact that went off within 1 s
+      (BLAST_ITEMS); the same for the killer's own on a fatal drop. **Ability hits 104 → 110 of 145 (wrong 26 → 20),
+      secondaries 81 → 82 of 88, bullets 1,759 → 1,758** (lost: a bloom 1 s after a real shot on the same player); the
+      same at 0.7–1.5 s, 600–1000 bytes, and with every ability allowed; claymores add nothing. Tests 311 passed.
+    - Still wrong (8 Razorbloom hits): 5 to a shooter with no mark near, 2 to nobody, 1 dying shot. Open: what the
+      flag means and who gets it; the other groups' markers (a26) as their own blast/tick marks.
+  - (Followed up the same evening: the "refresh" is the bloom, and a blast mark in the late stream separates them —
+    the a23–a30 bullet above, fire record 18.) **Open:** the 26 still wrong are mostly Razorbloom blasts going to a shooter (a18: 9; their health write sits
     46–211 bytes from that shooter's shot, so the shot-tie test can't separate them). Lead, not built: in 5 of the 9 the
     Razorbloom's resting time was refreshed within 0.6 s of the hit (its bloom?) and the shooter was not facing the
     victim; "refreshed within 1 s and the shooter not facing" takes 4 of them and no labelled bullet hit — too few to
