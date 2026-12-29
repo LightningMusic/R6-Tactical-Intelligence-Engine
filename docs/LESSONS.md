@@ -6,6 +6,15 @@ fixed it. Merge repeats instead of adding them again, and keep the whole file sh
 
 Format: `date - what went wrong - what fixed it - rule`.
 
+## 2026-12-29 - a second witness for every new reading
+- "Packets stop beside the owner" looked like a pickup, but it also fits launched and wall-set gadgets (the owner is
+  always near those), and the app's first run marked S.E.L.M.A.s and a Gu. The owner's counter going back up at that
+  moment (16 of 20 vs 1 of 81) is what made it trustworthy, and limiting it to gadgets that showed both removed the
+  rest (626b760). Rule: a new event needs a second, independent signal and a control rate before it goes in the app.
+- A probe that found nothing first got its own lookup wrong (`name_slots` per round names only the dead: n = 1).
+  Rule: when a test shows n near zero, check the join before reading the result.
+- The v18 run log's hash was blank under Windows PowerShell; pwsh prints it. Rule: start the re-read script with pwsh.
+
 ## 2026-12-28 - a background job killed by its own parent
 - A v14 job ran build + re-read from one PowerShell script: the build was "not recognized" (twice: v14 and v15), and
   stopping the script killed the re-read, whose `>` log PowerShell itself was piping (it had already written rounds
@@ -26,6 +35,12 @@ Format: `date - what went wrong - what fixed it - rule`.
   min lost. Rule: finish and score every change on the cached evidence first, then start the heavy re-read once.
 - A PowerShell-built Python file failed to parse: `"$nlABIL"` reads as one variable named `nlABIL`. Rule: write
   `${nl}` (or a here-string) when a variable touches text.
+- Timing a late-stream offset with the movement/frame clock printed every time as 0 (it clamps the late stream to the
+  round's end; damage.late_clock's own docstring says so). Rule: frame clock for movement-stream offsets, late_clock
+  (whole seconds, minus 0.6) for the late stream, and check which one an offset is in first.
+- The Razorbloom fix came from contrast, not from reading one record: every u32 before each labelled health write,
+  ranked by "before gadget hits" vs "before bullet hits", found the blast mark in one run. Rule: when a label set
+  exists, rank candidate bytes against it before hand-reading hex.
 
 ## 2026-12-27 - one flag, several meanings
 - The 0x800 "destroyed" bit checked out for wire, but the same bit lands on every Gu the moment it lands (it's the

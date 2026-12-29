@@ -987,6 +987,44 @@ gadget and the operator.** Scripts and outputs: `D:\R6_Archive\reports\replay_re
       same at 0.7–1.5 s, 600–1000 bytes, and with every ability allowed; claymores add nothing. Tests 311 passed.
     - Still wrong (8 Razorbloom hits): 5 to a shooter with no mark near, 2 to nobody, 1 dying shot. Open: what the
       flag means and who gets it; the other groups' markers (a26) as their own blast/tick marks.
+    - **Live 2026-12-29 (fire record 18, `D:\R6_Archive\v18_2026-12-28`, check_v15.py):** only shot records changed
+      (stick 1,288 rounds, server 453), tables and player_round_stats identical. Stick gadget damage 60,355 → 61,825,
+      gadget kills 256 → 259, gun damage 1,016,128 → 1,014,658; server gadget damage 20,210 → 20,742, gun 360,455 →
+      359,923. Stick backup matches.db.bak-v17-20261228 (new sha 3BCB7E00…); server swapped by merge_replace (backup
+      matches.db.bak-v17-20261228, integrity ok, 78 matches / 463 rounds, container ENRICH_VERSION 18, `/` 200).
+  - **Does the stream name the damage source next to a health write? (a31, 2026-12-29 night, not found.)** For each of
+    stats.cc's labelled hits, every u32 in the 600 bytes before / 120 after its health write: (1) the ref of the parked
+    entity with the label's own item id (item_entities) was never there for any gadget group, and no other parked
+    entity's ref was either (share 0.000): the late stream around health writes doesn't name item entities by ref. (2)
+    The attacker's health-entity ref + k (k = −30..30, refs named over the whole match) against another player's: best
+    gaps bullet k+0 9% vs 1%, explosive k+1 18% vs 1%, fire k+17 33% vs 3% (n 12) — nothing near the ~90% a "damaged
+    by" field would give. Tried: values only, ±600/120 bytes. Untested: wider windows, other id spaces (a player index,
+    the controller ref), the health record's own other properties. Open. `a31_source_ref.py/.txt`.
+  - **What happens to each placed gadget: picked up, bloomed, still there (a32–a35, 2026-12-29 night, fire record 19,
+    626b760).** Scripts and outputs in `abilities_2026-12-28\`.
+    - a32 (every Razorbloom whose packets stop mid-round, 18 stats.cc matches): when the packets stop on the resting flag
+      (0x0440 to the last), the Thorn stood within 3 m of it in **17 of 18** (life 1.4–30 s, mostly prep): picked up.
+      Ending `0440-0440-04e0` (16): Thorn 13–42 m away, no hit after; an enemy firing within 15° of facing it within 1.6 s
+      in only 2 of them — destroyed (shot, blown, EMP) is the guess, **not confirmed** (stats.cc keeps no gadget-destroyed
+      events: its tables checked, `siege_2026-12-23.db`). Guides (dotesports, games.gg, Ubisoft High Calibre): a placed
+      shell can be picked up again, shot, blown up or EMP'd.
+    - a33 (every item/ability, by gadget, the last three flags and the owner's distance): the same resting-to-the-end
+      pattern with the owner beside it shows for Electroclaw, Grzmot, Pest, Gu, Black Eye...; for launched or wall-set
+      ones (Kiba, Cluster Charge, E.G.S., X-KAIROS) the owner is always near, so it means nothing there.
+    - a34 (the owner's ability counter 0x4FBDD114 at those ends): it **goes back up** within 1.5 s at **16 of 20**
+      Razorbloom pickups, against **1 of 81** other Razorbloom ends; Grzmot 7 of 8, Electroclaw 7 of 7, Prisma 3 of 3,
+      Black Eye 2 of 2, Dread Mine 2 of 2; Pest 0 of 4 (launched). So a shell taken back gives its charge back, and the
+      re-throw is a new object: counting objects (or counter drops) counted it twice.
+    - Built (a35, the app's code on the 18 matches): `secondary_items.picked_up` (last three packets one non-world flag,
+      owner within 3 m, a counter rise within 1.5 s, not at the round's end), for PICKUP_ABILITIES only (Razorbloom,
+      Grzmot, Electroclaw, Prisma, Black Eye, Dread Mine: the a35 run also marked 2 S.E.L.M.A., 1 Kiba, 1 Cluster Charge
+      and 1 Gu, which aren't taken back — Lesion's counter refills by itself). Marked: Razorbloom 15 of 159 objects,
+      Electroclaw 8 of 92, Grzmot 7 of 91, Dread Mine 2 of 49, Black Eye 2 of 44. The Stats tab doesn't count them as
+      uses; `gadget_damage.PICKED_UP_ENDS` drops them as damage candidates after it. Labelled hits **unchanged** (bullet
+      1,758, secondary 82, ability 110). Every item and ability that stops before the round's end also stores "t_end"
+      and "end_flags", so ends can be studied later without the replay. Tests 215 passed.
+    - Open: what `04e0` ends are (destroyed? by whom); Black Eye and Dread Mine being retrievable rests on 2 cases each
+      (data, not game knowledge: Elijah can confirm); the 4 Razorbloom pickups with no counter rise (3 in prep).
   - (Followed up the same evening: the "refresh" is the bloom, and a blast mark in the late stream separates them —
     the a23–a30 bullet above, fire record 18.) **Open:** the 26 still wrong are mostly Razorbloom blasts going to a shooter (a18: 9; their health write sits
     46–211 bytes from that shooter's shot, so the shot-tie test can't separate them). Lead, not built: in 5 of the 9 the

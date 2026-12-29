@@ -384,7 +384,13 @@ Notes:
   - Note 2026-12-28 night (fire record version 18, 99d0529): a blast leaves a mark in the replay just before the damage
     it causes; with it, a Razorbloom that bloomed (or a grenade / Nitro that went off) in the same instant as someone's
     shot gets the damage: stats.cc's labelled ability hits 104 → 110 of 145, secondaries 81 → 82, gun credit within 1
-    hit. Being re-read into the stick and the server.
+    hit. Live 2026-12-29 on the stick and the server, both re-read (only shot records changed; stick gadget damage
+    60.4k → 61.8k, server 20.2k → 20.7k).
+  - Note 2026-12-29 (fire record version 19, 626b760): a Razorbloom, Kaid's claw, Ela's mine, Valkyrie's camera or
+    Fenrir's mine that its owner picked up again is now marked (its packets stop beside them as their charge counter
+    goes back up: 16 of 20 vs 1 of 81) and is no longer counted as a use in the Stats tab (the re-throw is); about 1 in
+    11 Razorblooms and claws. Every gadget also stores when and how its packets ended. Labelled hits unchanged. Being
+    re-read into the stick and the server.
 
 ## [x] Step 9. Explosions and gadget damage (2026-12-20)
 
