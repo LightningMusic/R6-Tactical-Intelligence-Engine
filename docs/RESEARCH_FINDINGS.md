@@ -1034,6 +1034,11 @@ gadget and the operator.** Scripts and outputs: `D:\R6_Archive\reports\replay_re
       uses; `gadget_damage.PICKED_UP_ENDS` drops them as damage candidates after it. Labelled hits **unchanged** (bullet
       1,758, secondary 82, ability 110). Every item and ability that stops before the round's end also stores "t_end"
       and "end_flags", so ends can be studied later without the replay. Tests 215 passed.
+    - **Live 2026-12-29 (fire record 19, `D:\R6_Archive\v19_2026-12-29`, check_v15.py):** only shot records changed
+      (stick 1,288, server 453); abilities, items, tables and player_round_stats identical. Gadget damage stick
+      61,825 → 61,782 and gadget kills 259 → 258; server 20,742 → 20,734, kills 85 → 84 (a picked-up gadget no longer
+      takes damage after it was taken back; the gun gets it). Stick backup `matches.db.bak-v18-20261229`, new sha
+      B6A7D1D4…, integrity ok, 234 matches; server swapped (integrity ok, 78 matches, ENRICH_VERSION 19, healthy, HTTP 200).
     - Open: what `04e0` ends are (destroyed? by whom); Black Eye and Dread Mine being retrievable rests on 2 cases each
       (data, not game knowledge: Elijah can confirm); the 4 Razorbloom pickups with no counter rise (3 in prep).
   - (Followed up the same evening: the "refresh" is the bloom, and a blast mark in the late stream separates them —

@@ -389,8 +389,9 @@ Notes:
   - Note 2026-12-29 (fire record version 19, 626b760): a Razorbloom, Kaid's claw, Ela's mine, Valkyrie's camera or
     Fenrir's mine that its owner picked up again is now marked (its packets stop beside them as their charge counter
     goes back up: 16 of 20 vs 1 of 81) and is no longer counted as a use in the Stats tab (the re-throw is); about 1 in
-    11 Razorblooms and claws. Every gadget also stores when and how its packets ended. Labelled hits unchanged. Being
-    re-read into the stick and the server.
+    11 Razorblooms and claws. Every gadget also stores when and how its packets ended. Labelled hits unchanged. Live
+    2026-12-29 on the stick and the server, both re-read (only shot records changed; 43 damage and 1 kill on the stick,
+    8 and 1 on the server, moved from a taken-back gadget to the gun).
 
 ## [x] Step 9. Explosions and gadget damage (2026-12-20)
 
