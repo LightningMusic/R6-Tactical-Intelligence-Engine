@@ -5,6 +5,11 @@ done; nothing here blocks the other work.
 
 ## Needs you at the PC
 
+- [ ] **Two quick game questions (no PC needed, just say):** can Valkyrie pick her Black Eye cameras back up, and can
+      Fenrir pick his Dread Mines back up? The replay shows both happening twice each (the gadget vanishes beside its
+      owner as their gadget count goes back up), but no guide online says so. The answer decides whether those count as
+      pickups (not a use) in the Abilities table. Razorbloom, Kaid's claws and Ela's mines are already clear. Added
+      2026-12-29.
 - [ ] **A 3-minute test replay of moves, in order** (custom game, alone is fine, any map, with replays on). The replay
       holds a stream of player events with no labels: about 370 kinds, most of them rising with how much you move, so
       they look like stances and actions (crouch, prone, lean, sprint, vault, aim down sights). Do each move a set number

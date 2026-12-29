@@ -1000,6 +1000,17 @@ gadget and the operator.** Scripts and outputs: `D:\R6_Archive\reports\replay_re
     gaps bullet k+0 9% vs 1%, explosive k+1 18% vs 1%, fire k+17 33% vs 3% (n 12) — nothing near the ~90% a "damaged
     by" field would give. Tried: values only, ±600/120 bytes. Untested: wider windows, other id spaces (a player index,
     the controller ref), the health record's own other properties. Open. `a31_source_ref.py/.txt`.
+    - a37/a38 (the record just before each health write's record): nearly always an 18-byte record (one u32 property)
+      of an entity that is not an item, not a player's health entity ±20 and has no position; commonest properties
+      0xA374F4B6 (small values 0x0B–0xC2) and 0x6C463718 (rising values), one ref (0xF009BD75) recurring across
+      matches. Its value equals the attacker's controller, loadout owner, handle or health ref in **0 of 1,768** bullet
+      hits and 0 in every gadget group (another player's: 0 too). It is whatever else updated in the same tick, not a
+      damage-source field. `a37_record_before.py/.txt`, `a38_small_record.py/.txt`. Untested: the health record's own
+      other properties; what 0xA374F4B6 / 0x6C463718 are.
+    - a36 (Razorbloom ends ending 0x04E0, 16): an enemy explosive came to rest within 1 m of it at that moment in 3 (Ash's
+      breaching round 0.6 m, Flores's drone 1.0 m, a Kludge drone 4.4 m with an enemy beside it) against 1 of 63 blooms;
+      an enemy firing within 30° of facing it within 2.5 s in 4 of 16, no more than at blooms (15 of 63) — the facing
+      test can't tell; 9 with nothing seen. Destroyed stays the guess, **open**. `a36_razor_04e0.py/.txt`.
   - **What happens to each placed gadget: picked up, bloomed, still there (a32–a35, 2026-12-29 night, fire record 19,
     626b760).** Scripts and outputs in `abilities_2026-12-28\`.
     - a32 (every Razorbloom whose packets stop mid-round, 18 stats.cc matches): when the packets stop on the resting flag
