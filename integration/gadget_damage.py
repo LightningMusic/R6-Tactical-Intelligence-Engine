@@ -126,6 +126,10 @@ ABILITY_REACH: dict[str, tuple[float, Optional[float], Optional[float], Optional
     # Flores's drone blows where it parked (a19: 6 of stats.cc's 8 drone hits 1.9-4.2 m from it, 2-11 s after)
     "RCE-Ratero Charge": (4.5, 0.0, 12.0, None, None),
 }
+# An ability object its owner picked up again (fire record 19's "picked_up", secondary_items.picked_up) does nothing after
+# that: it stops being a candidate PICKED_UP_SLACK s after it (the clocks' error).
+PICKED_UP_ENDS = True
+PICKED_UP_SLACK = 0.5
 # What one hit of each usually does (stats.cc's labelled amounts): an ability whose usual amount the drop matches is
 # chosen before a nearer one whose amount doesn't (gas victims often stood nearer a Gu, a Razorbloom or Kapkan's device).
 ABILITY_SIG: dict[str, frozenset[int]] = {
@@ -267,6 +271,8 @@ def _ability_cands(vp: tuple, tm: float, amount: int, ev: dict) -> list[tuple[in
         rule = ABILITY_REACH.get(a.get("gadget"))
         if not rule or not a.get("who"):
             continue
+        if PICKED_UP_ENDS and a.get("picked_up") is not None and tm > a["picked_up"] + PICKED_UP_SLACK:
+            continue                                  # its owner took it back (secondary_items.picked_up)
         reach, lo, hi, least, most = rule
         if a.get("x_rest") is not None:
             p, rest = (a["x_rest"], a["y_rest"], a["z_rest"]), (a["t_rest"] if a.get("t_rest") is not None else a["t"])

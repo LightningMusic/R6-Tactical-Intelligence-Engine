@@ -249,3 +249,71 @@ def test_stats_page_counts_ability_damage_apart_from_secondaries():
     assert _ability_effect(record, {"thorn_p"}, (("Razorbloom Shell", 20.0, 0),)) == (55, 1)
     assert _ability_effect(record, {"thorn_p"}, None) is None                    # not read: no number
     assert _ability_effect(record, {"someone"}, ()) == (0, 0)
+
+
+def _razor_round(tail_flags, pad_after=30000):
+    """A Razorbloom thrown, landing at (30, 5, 0), then packets with `tail_flags`; one "second" per kilobyte."""
+    razor = 0x55192E34C1
+    return _round(_intro(0xF0000050, razor, cls=0x9A86604C), _sample(0xF0000050, 0.0, 0.0, -100.0),
+                  b"\x00" * 300, _sample(0xF0000050, 30.0, 5.0, 0.0, flags=0x07E0), b"\x00" * 1000,
+                  *[_sample(0xF0000050, 0.1, 0.0, 0.0, flags=f) for f in tail_flags], b"\x00" * pad_after)
+
+
+def test_a_shell_its_owner_picked_up_is_marked_and_one_that_bloomed_or_stayed_is_not():
+    ops = {"Thorn_P": "THORN"}
+    data, t_at = _razor_round([0x0440] * 4)
+    last = t_at(data.rfind(FC))
+    at_shell = _pos(Thorn_P=(30.5, 5.0))
+    g = SI.decode_items(data, at_shell, t_at, ops, ids=SI.ability_ids(), rises={"Thorn_P": [last + 0.4]})[0]
+    assert g["picked_up"] == round(last, 2)
+    assert (g["t_end"], g["end_flags"]) == (round(last, 2), "0440-0440-0440")     # how its packets ended, stored
+    # her counter didn't go back up, or she was nowhere near it: not picked up
+    assert "picked_up" not in SI.decode_items(data, at_shell, t_at, ops, ids=SI.ability_ids(), rises={"Thorn_P": [20.0]})[0]
+    far = _pos(Thorn_P=(60.0, 5.0))
+    assert "picked_up" not in SI.decode_items(data, far, t_at, ops, ids=SI.ability_ids(), rises={"Thorn_P": [last]})[0]
+    # no rises given (an old caller): nothing marked
+    assert "picked_up" not in SI.decode_items(data, at_shell, t_at, ops, ids=SI.ability_ids())[0]
+    # a bloom ends on its world position once more and the destroyed bit
+    data, t_at = _razor_round([0x0440, 0x0440, 0x05C0, 0x0820])
+    last = t_at(data.rfind(FC))
+    assert "picked_up" not in SI.decode_items(data, at_shell, t_at, ops, ids=SI.ability_ids(),
+                                              rises={"Thorn_P": [last]})[0]
+    # still resting when the round ended
+    data, t_at = _razor_round([0x0440] * 4, pad_after=0)
+    last = t_at(data.rfind(FC))
+    g = SI.decode_items(data, at_shell, t_at, ops, ids=SI.ability_ids(), rises={"Thorn_P": [last]})[0]
+    assert "picked_up" not in g and "t_end" not in g
+
+
+def test_counter_rises_are_the_ability_counter_going_up(monkeypatch):
+    from integration import positions as P
+    from integration import replay_utility as RU
+    from integration.damage import late_clock
+    ref = 0xF0005678
+    monkeypatch.setattr(RU, "loadout_owners", lambda data, users: {"Thorn_P": 1})
+    monkeypatch.setattr(RU, "operator_gadget_items", lambda data, owners, slot_hash=RU.OWNER_ITEM_HASH: {"Thorn_P": [ref]})
+    out, sec = b"", 0
+    for s, v in [(0, 0), (0, 4), (20, 3), (30, 2), (41, 3), (50, 2)]:       # set to 4, two thrown, one taken back, thrown
+        while sec <= s:
+            out += P.CLOCK + b"\x04" + struct.pack("<I", sec); sec += 1
+        out += bytes([0x23]) + struct.pack("<I", ref) + b"\0\0\0\0" + RU.PRIMARY_GADGET_COUNT + b"\x04" + struct.pack("<I", v)
+    rises = SI.counter_rises(out, ["Thorn_P"], late_clock(out)[0])["Thorn_P"]
+    assert rises == [pytest.approx(0 - 0.1, abs=0.11), pytest.approx(41 - 0.1, abs=0.01)]
+
+
+def test_the_stats_page_does_not_count_a_picked_up_shell_as_a_use():
+    from analysis import stats_page as SP
+    tid = "0x55192e34c1"
+    shells = [{"who": "Thorn_P", "gadget": "Razorbloom Shell", "t": 20.0, "type_id": tid, "picked_up": 41.0},
+              {"who": "Thorn_P", "gadget": "Razorbloom Shell", "t": 45.0, "type_id": tid}]
+    assert SP._abilities({"enrich_version": 19, "abilities": shells}, {"thorn_p"}, "Thorn") == (("Razorbloom Shell", 45.0, 0),)
+
+
+def test_a_picked_up_shell_takes_no_damage_after_it_was_taken_back():
+    from integration import gadget_damage as G
+    shell = {"who": "Thorn_P", "gadget": "Razorbloom Shell", "t": 20.0, "t_rest": 21.0,
+             "x": 30.0, "y": 5.0, "z": 0.0, "x_rest": 30.0, "y_rest": 5.0, "z_rest": 0.0}
+    ev = {"abilities": [dict(shell, picked_up=41.0)]}
+    assert G._ability_cands((31.0, 5.0, 0.0), 30.0, 20, ev)            # before she took it: still a candidate
+    assert not G._ability_cands((31.0, 5.0, 0.0), 60.0, 20, ev)        # after: gone
+    assert G._ability_cands((31.0, 5.0, 0.0), 60.0, 20, {"abilities": [shell]})

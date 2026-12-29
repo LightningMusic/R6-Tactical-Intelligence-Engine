@@ -194,7 +194,8 @@ def _abilities(record: Optional[dict], names: set[str], operator: Optional[str])
     "abilities"). None when the round can't show them: the record predates version 14, or their operator has no
     confirmed ability id (integration/ability_ids.py) -- not read, which is not the same as used none. An operator whose
     ability leaves no item (secondary_items.COUNTER_ABILITIES) is read from the record's "ability_charges" (version 15)
-    instead: one use per charge their counter lost, with no surfaces opened."""
+    instead: one use per charge their counter lost, with no surfaces opened. An object its owner picked up again
+    (version 19's "picked_up": Thorn taking a shell back to throw it elsewhere) is not a use; the re-throw is."""
     got = (record or {}).get("abilities")
     if got is None:
         return None
@@ -226,6 +227,7 @@ def _abilities(record: Optional[dict], names: set[str], operator: Optional[str])
     return tuple((g.get("gadget"), float(g["t"]), int(g.get("opened") or 0))
                  for g in merge_twins([g for g in got if g.get("t") is not None])
                  if g.get("who") and norm(g["who"]) in names
+                 and not g.get("picked_up")                           # taken back by its owner (version 19): not a use
                  and (g.get("type_id") is None or g["type_id"] in ids))   # an id withdrawn since it was stored
 
 

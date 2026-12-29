@@ -44,7 +44,9 @@ def _world(f: int, x: float, y: float, z: float) -> bool:
 
 
 def item_entities(data: bytes) -> dict[int, dict[str, Any]]:
-    """{entity ref: {"cls", "rid", "world": [(offset, x, y, z)]}} for every entity first seen parked at (0, 0, -100)."""
+    """{entity ref: {"cls", "rid", "world": [(offset, x, y, z)], "last", "tail"}} for every entity first seen parked at
+    (0, 0, -100). "last" is the offset of its last packet and "tail" the flags of its last three (round-start state dumps,
+    flags with any of the top four bits set, left out), so how its packets end can be read (picked_up)."""
     intro: dict[int, bytes] = {}
     i = data.find(INTRO)
     while i != -1:
@@ -56,12 +58,17 @@ def item_entities(data: bytes) -> dict[int, dict[str, Any]]:
         i = data.find(INTRO, i + 1)
     first: dict[int, tuple[float, float, float]] = {}
     world: dict[int, list[tuple[int, float, float, float]]] = collections.defaultdict(list)
+    last: dict[int, int] = {}
+    tail: dict[int, collections.deque] = {}
     i = data.find(FC)
     while i != -1:
         if i + 18 <= len(data):
             ref = _ref_at(data, i)
             if ref is not None:
                 f = struct.unpack_from("<H", data, i + 4)[0]
+                if not f & 0xF000:
+                    last[ref] = i
+                    tail.setdefault(ref, collections.deque(maxlen=3)).append(f)
                 x, y, z = struct.unpack_from("<3f", data, i + 6)
                 if all(math.isfinite(v) for v in (x, y, z)):
                     if ref not in first:
@@ -73,8 +80,40 @@ def item_entities(data: bytes) -> dict[int, dict[str, Any]]:
     for ref, (x, y, z) in first.items():
         if abs(x) < 0.01 and abs(y) < 0.01 and abs(z - PARK_Z) < 0.01:
             cls, rid = _intro_ids(intro[ref]) if ref in intro else (None, None)
-            out[ref] = {"cls": cls, "rid": rid, "world": world.get(ref, [])}
+            out[ref] = {"cls": cls, "rid": rid, "world": world.get(ref, []), "last": last.get(ref),
+                        "tail": tuple(tail.get(ref) or ())}
     return out
+
+
+# A placed ability its owner picks up again (Thorn's Razorbloom, Ela's Grzmot, Kaid's claw, Prisma, Valkyrie's camera,
+# Fenrir's mine...): its packets stop on its resting flag, no last world packet or destroyed bit (a bloom ends 0x05C0 then
+# 0x0820/0x0560), with the owner beside it, and the owner's charge counter (0x4FBDD114) goes back up by one at that moment
+# (abilities a32-a34, 2026-12-29, 18 stats.cc matches: Razorbloom 16 of 20 such ends, against 1 of 81 other ends; Grzmot
+# 7 of 8, Electroclaw 7 of 7, Prisma 3 of 3). Re-thrown, the same charge is a new object, so a picked-up one is not a use.
+# Only these: each showed the whole pattern (resting end, owner beside it, counter back up) more than once (a34), and the
+# app's own run (a35) also marked 2 S.E.L.M.A.s, 1 Kiba, 1 Cluster Charge and 1 Gu, which can't be taken back (Lesion's
+# counter refills by itself, so a rise can fall there by chance). Prisma's ids are only probable, so it isn't read yet.
+PICKUP_ABILITIES = frozenset({"Razorbloom Shell", "Grzmot Mine", "Electroclaw", "Prisma", "Black Eye Cameras",
+                              "F-NATT Dread Mine"})
+PICKUP_M = 3.0          # owner this close to where it rested at its last packet
+PICKUP_S = 1.5          # and a rise of their counter this close in time
+PICKUP_END_S = 0.5      # packets that stop this close to the round's end stopped with the round
+
+
+def picked_up(it: dict[str, Any], t_last: Optional[float], rest: tuple[float, float, float], owner_pts: list,
+              rises: list[float], end: Optional[float]) -> bool:
+    """True when the item entity `it` (item_entities) was picked up by its owner (PICKUP_M, PICKUP_S): its last three
+    packets carry one flag without the world bit, the owner stood within PICKUP_M of `rest` at its last packet `t_last`,
+    and a rise of their counter (`rises`, counter_rises) sits within PICKUP_S of it."""
+    tail = it.get("tail") or ()
+    if t_last is None or len(tail) < 3 or len(set(tail)) != 1 or tail[0] & 0x0100:
+        return False
+    if end is not None and t_last >= end - PICKUP_END_S:
+        return False
+    if not any(abs(r - t_last) <= PICKUP_S for r in rises or ()):
+        return False
+    q = at(owner_pts or [], t_last)
+    return q is not None and abs(q[0] - t_last) <= PICKUP_S and math.dist(q[1:4], rest) <= PICKUP_M
 
 
 DESTROYED_BIT = 0x0800   # a placed item's packet with this flag bit: it was destroyed (2026-12-27, d2-d5)
@@ -181,6 +220,31 @@ def counter_uses(data: bytes, usernames: list[str], clock: Callable[[int], int])
     return out
 
 
+def counter_rises(data: bytes, usernames: list[str], clock: Callable[[int], int]) -> dict[str, list[float]]:
+    """{username: [seconds on the movement clock]} for each time their operator's ability counter went UP: the start of
+    the round (the count being set), and a charge they picked up again (picked_up). Timed as counter_uses."""
+    from integration import replay_utility as RU
+    from integration.positions import LATE_STREAM_LAG
+    items = RU.operator_gadget_items(data, RU.loadout_owners(data, list(usernames)), RU.OWNER_ITEM_HASH)
+    ref_user = {ref: u for u, refs in items.items() for ref in refs}
+    out: dict[str, list[float]] = {}
+    if not ref_user:
+        return out
+    series: dict[int, list[tuple[int, int]]] = collections.defaultdict(list)
+    i = data.find(RU.PRIMARY_GADGET_COUNT)
+    while i != -1:
+        if data[i + 4:i + 5] == b"\x04" and i + 9 <= len(data):
+            ref = RU._record_ref(data, i)
+            if ref in ref_user:
+                series[ref].append((i, RU._u32(data, i + 5)))
+        i = data.find(RU.PRIMARY_GADGET_COUNT, i + 4)
+    for ref, s in series.items():
+        for (_o0, a), (o, b) in zip(s, s[1:]):
+            if a < b <= RU.MAX_COUNT:
+                out.setdefault(ref_user[ref], []).append(round(max(0.0, clock(o) + 0.5 - LATE_STREAM_LAG), 1))
+    return out
+
+
 # Abilities switched on rather than spent drain a meter on the operator's ability item: property 0x9B814FCB, a float,
 # 1 = full, falling while the ability is on and refilling after (abilities_2026-12-28/t1_toggle.txt, t2_timeline.txt).
 # Checked against Ubisoft's numbers on Vigil: the ERC-7 went from 12 to 15 s in Y11S1.3 (May 2026); a full drain took 15 s
@@ -261,7 +325,8 @@ def merge_twins(records: list[dict]) -> list[dict]:
 def decode_items(data: bytes, positions: Optional[dict], t_at: Optional[Callable[[int], Optional[float]]],
                  op_of: Optional[dict] = None, ids: Optional[dict[int, tuple[str, str]]] = None,
                  broke: Optional[dict[int, list[tuple[int, int]]]] = None,
-                 ents: Optional[dict[int, dict[str, Any]]] = None) -> Optional[list[dict]]:
+                 ents: Optional[dict[int, dict[str, Any]]] = None,
+                 rises: Optional[dict[str, list[float]]] = None) -> Optional[list[dict]]:
     """[{"t", "x", "y", "z", "t_rest", "x_rest", "y_rest", "z_rest", "who", "op", "gadget", "type_id"}], one per
     secondary gadget thrown or set down; (t, x, y, z) where it was let go, *_rest where it came to rest (for a thrown
     explosive: where it went off). Plus "opened" (how many walls, floors or barricades it broke) and "t_opened" (when the
@@ -270,7 +335,8 @@ def decode_items(data: bytes, positions: Optional[dict], t_at: Optional[Callable
     off, and "t_off" when it went off for good (destroyed, or its wall opened: the replay doesn't say which). Times on
     the movement clock. None when the round has no positions.
     With ids=ability_ids() the same records come out for operators' abilities ("gadget" is then the ability's name).
-    `ents` is item_entities(data), when the caller already has it."""
+    `ents` is item_entities(data), when the caller already has it. With `rises` (counter_rises), a record its owner
+    picked up again gets "picked_up" = when (picked_up: not a use; a re-throw is a new record)."""
     if t_at is None or not positions:
         return None
     if ids is None:
@@ -329,5 +395,14 @@ def decode_items(data: bytes, positions: Optional[dict], t_at: Optional[Callable
             t_d = t_at(after[0])
             if t_d is not None:
                 rec["t_destroyed"] = round(t_d, 2)
+        t_last = t_at(it["last"]) if it.get("last") is not None else None
+        if t_last is not None and (end is None or t_last < end - PICKUP_END_S):
+            # how its packets ended, kept for later reading without the replay: when, and the last three flags (a bloom
+            # 0440-05c0-0820, picked up 0440-0440-0440, 0440-0440-04e0 not yet known: abilities a24/a25/a32)
+            rec["t_end"] = round(t_last, 2)
+            rec["end_flags"] = "-".join(f"{f:04x}" for f in it.get("tail") or ())
+        if rises is not None and who is not None and gadget in PICKUP_ABILITIES:
+            if picked_up(it, t_last, (x1, y1, z1), (players.get(who) or {}).get("pts") or [], rises.get(who) or [], end):
+                rec["picked_up"] = round(t_last, 2)
         out.append(rec)
     return sorted(out, key=lambda g: g["t"])

@@ -67,7 +67,12 @@ log = logging.getLogger(__name__)
 # 18: a blast's mark in the late stream (gadget_damage.BLAST_TIE: 0xFEBFF314 = 1 just before the health writes it causes)
 #     lets a Razorbloom that bloomed, or a grenade / Nitro that went off, within 1 s take a drop tied to a shot: stats.cc's
 #     labelled ability hits 104 -> 110 of 145, secondaries 81 -> 82 of 88, gun credit 1,759 -> 1,758.
-ENRICH_VERSION = 18
+# 19: an ability its owner picked up again carries "picked_up" (secondary_items.picked_up: packets stop on its resting
+#     flag beside them as their counter goes back up; Razorbloom 15, Electroclaw 8, Grzmot 7 on the 18 stats.cc matches),
+#     is not a use in the Stats tab and takes no damage after it (gadget_damage.PICKED_UP_ENDS); every item and ability
+#     whose packets stop before the round ends carries "t_end" and "end_flags" (its last three flags). Labelled hits
+#     unchanged.
+ENRICH_VERSION = 19
 
 
 def logs(trace: list[dict], evidence: dict) -> dict:
@@ -262,8 +267,9 @@ def enrich(shots: dict, data: bytes, raw: dict, positions: Optional[dict] = None
 
     try:
         from integration import positions as _positions
-        from integration.secondary_items import (METER_ABILITIES, ability_ids, broken_by, counter_uses, decode_items,
-                                                 item_entities, merge_twins, meter_spans)
+        from integration.secondary_items import (METER_ABILITIES, ability_ids, broken_by, counter_rises, counter_uses,
+                                                 decode_items, item_entities, merge_twins, meter_spans)
+        from integration.damage import late_clock
         if t_at is None and frames is not None:
             _p, t_at = _positions.decode_round_timed(data, raw, hz=4.0, frames=frames)
             positions = positions or _p
@@ -275,15 +281,15 @@ def enrich(shots: dict, data: bytes, raw: dict, positions: Optional[dict] = None
         if items is not None:
             shots["items"] = items
             # operators' abilities, read the same way from their own item ids (integration/ability_ids.py); kept
-            # apart from "items" so the secondaries' counts and damage credit stay as they were
+            # apart from "items" so the secondaries' counts and damage credit stay as they were. One its owner picked
+            # up again carries "picked_up" (version 19: the counter rose as its packets stopped beside them)
+            clock = late_clock(data)[0]
             shots["abilities"] = merge_twins(decode_items(data, positions, t_at, op_of, ids=ability_ids(), broke=broke,
-                                                          ents=ents) or [])
+                                                          ents=ents, rises=counter_rises(data, list(op_of), clock)) or [])
             # every player's ability-charge drops, timed (secondary_items.counter_uses): the uses of abilities that
             # leave no item of their own (COUNTER_ABILITIES: Blitz's flashes, Finka's surges, Lion's scans...)
-            from integration.damage import late_clock
             from integration import replay_utility as _ru
             from integration.gadgets import _norm
-            clock = late_clock(data)[0]
             shots["ability_charges"] = counter_uses(data, list(op_of), clock)
             # and the abilities switched on rather than spent: each time their item's meter drained, [on, off]
             # (secondary_items.METER_ABILITIES: Vigil, Caveira, Nokk, Iana, Solis, Solid Snake, Clash)
