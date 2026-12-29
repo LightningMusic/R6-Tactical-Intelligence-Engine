@@ -362,6 +362,9 @@ Notes:
     first; claw kills only on live claws. Claymores: 19 hit, 18 killed (the Stats tab's 18 is right). For the denial
     measure in Stats: A turned-back = "possible" only, shown apart; B camera/alarm intel only when a teammate called it;
     "hurt" from the stored gadget credit, not distance. RESEARCH_FINDINGS, Gadgets, "denial".
+  - Gate 2026-12-29 (his instruction): the denial measure stays OUT of the Stats tab until Elijah has watched the three
+    21 Dec recording spots (Nighthaven Labs round 4, Bank round 2, Fortress round 2: "Watch the five denial rounds" in
+    CHECKLIST_ELIJAH.md, file and times unchanged) and confirmed them.
   - Note 2026-12-28 (Elijah: "every unique ability should have some kind of unique ID"): the battery is in, and so is
     every ability that is an object in the replay — `integration/ability_ids.py`, generated from the archive item
     table, 39 confirmed ids for 35 operators (15 probable, not read yet); fire record version 14 carries them as

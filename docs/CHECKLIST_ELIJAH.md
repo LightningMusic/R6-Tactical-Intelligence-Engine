@@ -44,7 +44,8 @@ done; nothing here blocks the other work.
       5. **2026-12-21 Fortress, round 2** (you on Thunderbird, defense): the enemy Jackal comes within about 2 m of your
          wire and backs off, three times: recording **3:08:25**, **3:08:34**, **3:08:45** (round time about 1:25, 1:16,
          1:05). Recording `2026-12-21 20-46-26.mkv`; replay `Match-2026-12-21_23-47-12-72312`, round 2.
-      Each one: Yes / No / Can't tell. Added 2026-12-29.
+      Each one: Yes / No / Can't tell. The denial measure stays out of the Stats tab until you've watched and confirmed
+      1, 4 and 5 (the three with a recording). Added 2026-12-29.
 
 - [x] **Denial answers A, B, C** (2026-12-29). A: an enemy who walks up to a gadget and backs off is "possible" only,
       shown apart, never denial. B: a camera or alarm shot out is intel only when a teammate called it. C: your claws
