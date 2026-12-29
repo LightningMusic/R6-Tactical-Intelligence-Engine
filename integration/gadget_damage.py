@@ -27,6 +27,7 @@ from __future__ import annotations
 import bisect
 import collections
 import math
+import struct
 from typing import Any, Callable, Iterable, Optional
 
 from integration import positions as _positions
@@ -148,6 +149,22 @@ SET_OFF_BY: frozenset[str] = frozenset({
     "S.E.L.M.A. Aqua Breacher", "BU-GI Auto Breacher", "APM-6 Cluster Charge", "Shock Drone", "Kludge Drone",
     "LV Explosive Lance", "X-KAIROS", "KS79 LIFELINE", "Airjab Launcher", "Exothermic Charge"})
 FIRE = True
+# A blast writes property 0xFEBFF314 = 1 on several players' per-player component (the health entity's ref + 9, mostly)
+# in the late stream, in the same tick, just before the health writes it causes (abilities a26-a28, 2026-12-28: within
+# 600 bytes before 89% of stats.cc's Razorbloom hits and 1% of its bullet hits; who gets it is not a radius, meaning
+# open). A Razorbloom's last world packet is its bloom (a23-a25: 25 of 29 labelled hits within 0.9 s of it). So a drop
+# tied to a shot (SHOT_TIE_BYTES) still goes to an enemy BLAST_ABILITIES object that came to rest within BLAST_REST_S
+# of it when a blast mark sits within BLAST_BACK bytes before its health write.
+BLAST_FLAG = struct.pack("<I", 0xFEBFF314)
+BLAST_TIE = True
+BLAST_BACK = 600
+BLAST_REST_S = 1.0
+BLAST_ABILITIES: frozenset[str] = frozenset({"Razorbloom Shell"})
+# and the thrown secondaries that went off within BLAST_REST_S of the drop (their resting spot is where they went off)
+BLAST_ITEMS: frozenset[str] = frozenset({"Nitro Cell", "Frag Grenade", "Impact Grenade"})
+# Scored on stats.cc's 18 matches (a30): labelled ability hits 104 -> 110 of 145, secondaries 81 -> 82 of 88, gun credit
+# 1,759 -> 1,758 (a Razorbloom that bloomed a second after a real shot on the same player); the same at 0.7-1.5 s and
+# 600-1000 bytes, and with every ability allowed.
 
 
 def _fits(gadget: str, amount: int) -> bool:
@@ -314,16 +331,60 @@ def _dying_shot(victim: str, t: float, ev: dict) -> bool:
                and when - _damage.DYING_BEFORE <= t <= when + _damage.DYING_AFTER for when, k, y in ev.get("feed") or [])
 
 
+def blast_marks(data: bytes) -> list[int]:
+    """Stream offsets, in order, of every record holding BLAST_FLAG = 1 (a 1-byte value)."""
+    from integration.replay_utility import RECORD_MARKERS
+    out = []
+    i = data.find(BLAST_FLAG)
+    while i != -1:
+        if i >= 9 and i + 6 <= len(data) and data[i - 9] in RECORD_MARKERS and data[i - 4:i] == b"\0\0\0\0" \
+                and data[i + 4] == 1 and data[i + 5] == 1:
+            out.append(i)
+        i = data.find(BLAST_FLAG, i + 1)
+    return out
+
+
+def _blast_before(place: Optional[int], ev: dict) -> bool:
+    marks = ev.get("blasts")
+    if not BLAST_TIE or place is None or not marks:
+        return False
+    k = bisect.bisect_right(marks, place)
+    return k > 0 and place - marks[k - 1] <= BLAST_BACK
+
+
+def _blast_cands(vp: tuple, tm: float, amount: int, ev: dict) -> list:
+    """[(rank, metres, owner, gadget)]: BLAST_ITEMS that went off (came to rest) within BLAST_REST_S of the drop and
+    within their ITEM_REACH of the victim, then _ability_cands limited to BLAST_ABILITIES objects whose last packet (a
+    Razorbloom's bloom) is within BLAST_REST_S of it."""
+    out = []
+    for it in ev.get("items") or []:
+        if it.get("gadget") in BLAST_ITEMS and it.get("who") and it.get("x_rest") is not None:
+            p, rest = _rest(it)
+            d = math.dist(p, vp)
+            if d <= ITEM_REACH[it["gadget"]][0] and abs(tm - rest) <= BLAST_REST_S:
+                out.append((-1, d, it["who"], it["gadget"]))
+    return out + [c for c in _ability_cands(vp, tm, amount, ev) if c[3] in BLAST_ABILITIES
+                  and any(a.get("who") == c[2] and a.get("gadget") == c[3] and abs(tm - _rest(a)[1]) <= BLAST_REST_S
+                          and abs(math.dist(_rest(a)[0], vp) - c[1]) < 1e-6 for a in ev.get("abilities") or [])]
+
+
 def _victim_at(victim: str, t: float, ev: dict) -> tuple[float, Optional[tuple]]:
     tm = t - LATE_LAG if TRAP_LAG else t
     return tm, _where((ev.get("tracks") or {}).get(victim) or [], tm)
 
 
-def item_over_shot(victim: str, t: float, amount: int, ev: dict, gap: Optional[int] = None) -> Optional[tuple[str, str]]:
+def item_over_shot(victim: str, t: float, amount: int, ev: dict, gap: Optional[int] = None,
+                   place: Optional[int] = None) -> Optional[tuple[str, str]]:
     """(owner, gadget) when an enemy secondary item fits this drop although someone was shooting the victim then
     (damage.attribute_evidence): a kind in ITEM_OVER_SHOT always, any other kind when `gap` (stream bytes from the
-    nearest enemy shot to the drop) is over SHOT_TIE_BYTES."""
+    nearest enemy shot to the drop) is over SHOT_TIE_BYTES; a tied drop right after a blast mark (`place`: its health
+    write) goes to an enemy Razorbloom that bloomed then (BLAST_TIE)."""
     loose = SHOT_TIE_BYTES is not None and gap is not None and gap > SHOT_TIE_BYTES
+    if not loose and _blast_before(place, ev):
+        tm, vp = _victim_at(victim, t, ev)
+        blast = _sided(_blast_cands(vp, tm, amount, ev), victim, ev, "enemy") if vp is not None else []
+        if blast:
+            return min(blast)[2], min(blast)[3]
     if not ITEMS or not (ITEM_OVER_SHOT or loose):
         return None
     tm = t - LATE_LAG if TRAP_LAG else t
@@ -343,10 +404,12 @@ def item_over_shot(victim: str, t: float, amount: int, ev: dict, gap: Optional[i
     return (min(abil)[2], min(abil)[3]) if abil else None
 
 
-def item_kill(victim: str, t: float, amount: int, ev: dict, killer: str, gap: Optional[int]) -> Optional[str]:
+def item_kill(victim: str, t: float, amount: int, ev: dict, killer: str, gap: Optional[int],
+              place: Optional[int] = None) -> Optional[str]:
     """The killer's own secondary item that dealt this killing drop, or None: one of theirs fits it and the drop is not
     tied to a shot of theirs (`gap`: stream bytes from the killer's nearest shot, None when they fired none near it),
-    the same test item_over_shot uses. Off when SHOT_TIE_BYTES is None."""
+    the same test item_over_shot uses, or their Razorbloom bloomed right then with a blast mark before the health write
+    (BLAST_TIE). Off when SHOT_TIE_BYTES is None."""
     if not ITEMS or SHOT_TIE_BYTES is None or not killer:
         return None
     tm = t - LATE_LAG if TRAP_LAG else t
@@ -354,6 +417,10 @@ def item_kill(victim: str, t: float, amount: int, ev: dict, killer: str, gap: Op
     if vp is None:
         return None
     loose = gap is None or gap > SHOT_TIE_BYTES
+    if not loose and _blast_before(place, ev):
+        blast = [c for c in _blast_cands(vp, tm, amount, ev) if c[2] == killer]
+        if blast:
+            return min(blast)[3]
     keep = [c for c in _item_cands(vp, tm, amount, ev) if c[2] == killer and (c[3] in ITEM_OVER_SHOT or loose)]
     if keep:
         return min(keep)[3]
@@ -465,4 +532,4 @@ def evidence(data: bytes, dissect: dict, clock: Callable[[int], int], positions:
         op = p.get("roleName") or p.get("operator") or ""
         ops[p.get("username")] = op.get("name", "") if isinstance(op, dict) else str(op)
     return {"uses": gadget_uses(data, users, clock), "ops": ops,
-            "gadgets": (positions or {}).get("gadgets") or [], "tracks": tracks(positions)}
+            "gadgets": (positions or {}).get("gadgets") or [], "tracks": tracks(positions), "blasts": blast_marks(data)}

@@ -344,7 +344,7 @@ def attribute_evidence(ev: dict, slots: Optional[dict[int, str]] = None, trace: 
                     # shot of theirs in the window ties it
                     mine = [abs(off - place) if place is not None else 0
                             for _tt, w, _n, _e, off in full[lo:hi] if w == who]
-                    kit = _item_kill(victim, t, drop, ev, who, min(mine) if mine else None)
+                    kit = _item_kill(victim, t, drop, ev, who, min(mine) if mine else None, place)
                     if kit is not None:                  # the killer's own Nitro, grenade, claymore or wire did it
                         if trace is not None:
                             trace.append({"victim": victim, "t": t, "drop": drop, "left": left, "who": who,
@@ -358,7 +358,7 @@ def attribute_evidence(ev: dict, slots: Optional[dict[int, str]] = None, trace: 
             else:
                 who = voted
                 gap = min(closest)[0] if closest else None
-                over = _item_over_shot(victim, t, drop, ev, gap) if who is not None and victim else None
+                over = _item_over_shot(victim, t, drop, ev, gap, place) if who is not None and victim else None
                 if over is not None:                     # an enemy's wire or grenade right there (gadget_damage)
                     if trace is not None:
                         trace.append({"victim": victim, "t": t, "drop": drop, "left": left, "who": over[0],

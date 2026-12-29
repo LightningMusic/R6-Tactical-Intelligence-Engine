@@ -294,6 +294,32 @@ def test_an_ability_takes_a_drop_from_a_shooter_only_when_no_shot_sits_beside_it
     assert out["players"]["Kapkan_P"]["damage"] == 0
 
 
+def test_a_blast_mark_lets_a_bloom_take_a_drop_tied_to_a_shot():
+    # 2026-12-28 (abilities a26-a30): a blast writes 0xFEBFF314 = 1 just before the health writes it causes; with it, a
+    # Razorbloom that bloomed then takes the drop from a shooter whose shot sits beside it (ability hits 104 -> 110)
+    base = dict(feed=[], clock_ticks=200, bursts=[(100, "Kapkan_P", 3, 7, 4995)],
+                health={0xF0000001: [(0, 100, 10), (100, 80, 5000)]})
+    bloom = [_ability("Razorbloom Shell", "Thorn_P", 99.6, 11.0)]
+    marked = _ev(abilities=bloom, blasts=[4700], **base)
+    out = D.attribute_evidence(marked, {0xF0000001: "Ash_P"})
+    assert out["players"]["Thorn_P"]["by_gadget"] == {"Razorbloom Shell": 20}
+    assert out["players"]["Kapkan_P"]["damage"] == 0
+    for ev in (_ev(abilities=bloom, **base),                                         # no blast mark: the shooter's
+               _ev(abilities=bloom, blasts=[3000], **base),                          # a mark too far back
+               _ev(abilities=[_ability("Razorbloom Shell", "Thorn_P", 60.0, 11.0)], blasts=[4700], **base)):  # bloomed long before
+        assert D.attribute_evidence(ev, {0xF0000001: "Ash_P"})["players"]["Kapkan_P"]["damage"] == 20
+    nitro = _ev(items=[_item("Nitro Cell", "Valk_P", 99.6, 12.0)], blasts=[4700], **dict(base, health={
+        0xF0000001: [(0, 100, 10), (100, 20, 5000)]}))
+    assert D.attribute_evidence(nitro, {0xF0000001: "Ash_P"})["players"]["Valk_P"]["by_gadget"] == {"Nitro Cell": 80}
+
+
+def test_blast_marks_reads_the_flag_records():
+    rec = b"\x23" + (0xF0061010).to_bytes(4, "little") + b"\0\0\0\0" + GD.BLAST_FLAG + b"\x01\x01"
+    off = b"\x23" + (0xF0061011).to_bytes(4, "little") + b"\0\0\0\0" + GD.BLAST_FLAG + b"\x01\x00"
+    data = b"\x55" * 40 + rec + b"\x00" * 7 + off + GD.BLAST_FLAG + b"\x01\x01"
+    assert GD.blast_marks(data) == [40 + 9]
+
+
 def test_the_own_sides_gas_is_friendly_damage():
     ev = _ev(abilities=[_ability("Remote Gas Grenade", "Smoke_P", 90.0, 31.0)], feed=[], clock_ticks=200, bursts=[],
              health={0xF0000002: [(0, 100, 10), (100, 85, 500)]})

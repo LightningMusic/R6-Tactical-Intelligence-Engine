@@ -64,7 +64,10 @@ log = logging.getLogger(__name__)
 #     stats.cc's labelled ability hits 63 -> 98 of 145 right, to nobody 37 -> 15; gun credit 1,760 -> 1,759. Goyo's
 #     canister fire to whoever set it off (gadget_damage.fire_by; 16 of 19 fire hits): ability hits 102 of 145, friendly
 #     fire 38 -> 41 of 73 right.
-ENRICH_VERSION = 17
+# 18: a blast's mark in the late stream (gadget_damage.BLAST_TIE: 0xFEBFF314 = 1 just before the health writes it causes)
+#     lets a Razorbloom that bloomed, or a grenade / Nitro that went off, within 1 s take a drop tied to a shot: stats.cc's
+#     labelled ability hits 104 -> 110 of 145, secondaries 81 -> 82 of 88, gun credit 1,759 -> 1,758.
+ENRICH_VERSION = 18
 
 
 def logs(trace: list[dict], evidence: dict) -> dict:
