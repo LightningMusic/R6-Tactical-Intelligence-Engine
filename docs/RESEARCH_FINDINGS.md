@@ -327,7 +327,7 @@ are gas pipes is open. Scripts and outputs: `g11_pipe*.py` / `.txt` in
 - **Elijah walked the maps in game (2026-12-30, still going).** His counts against the list: Bank B 2 + 1F 1 (= ours;
   his first look at 1F found only the fire extinguisher, then the pipe), Border 2F 2 + 1F 1 (= ours; he also saw 2
   extinguishers on each of 2F and 1F, none on our list), Chalet B 2 (= ours), Calypso Casino 2F 1–2 + 1F 2 (ours 2F 2 +
-  1F 1; one far from our drawn spot; which floor that one is on: asked), Clubhouse 2F 2 + 1F 3 with two on stair flights
+  1F 1; one far from our drawn spot; which floor that one is on: 2F, read from his recording, next bullet), Clubhouse 2F 2 + 1F 3 with two on stair flights
   (ours: #3 z 1.9 and #8 z -2.7 sit between floors) + B 1 so far (ours B 3), Coastline 1 (ours 2, 1F, 11.7 m apart:
   open). The list only holds props someone shot in our 1,418 rounds, so unlisted pipes are expected; the drawn spots
   come from our own plan alignment and are off in places. Extinguisher vs pipe still untested.
@@ -339,6 +339,26 @@ are gas pipes is open. Scripts and outputs: `g11_pipe*.py` / `.txt` in
   the round ended. Meaning of the two endings: open.
   Elijah was alive at 11 of the 14 hits but 7.9–55 m from the prop, so his recording may not show it; best moment per
   prop is in CHECKLIST_ELIJAH.md.
+- **His walk read back from his own recording (2026-12-30, `D:\R6_Archive\reports\night_2026-12-30\`).** The walk was
+  Map Training > Clear House (saves no replay), on six maps; the loading screens' top-right label names each (Border
+  10:51, Bank 15:48, Calypso Casino 21:25, Chalet 27:23, Clubhouse 32:50, Coastline 38:35 into the recording).
+  - **Tried:** his mic track (track 2) transcribed with Whisper large-v3 (`transcribe_mic.py` → `comms/…/self.json`, 26
+    lines; word times for 16–42 min with `word_times.py` → `casino_words.txt`, because segment starts drift across
+    long pauses). The ping feed is cropped once a second (`feed/`, ffmpeg `crop=440:50:840:488` on the 1280×720
+    video) and template-matched on the "[TEAM] LightningMusic6" text (OpenCV, score > 0.6). That found 17 pings, each
+    with the game's room label. A colour threshold on the blue text was tried first: it caught blue scenery and missed
+    pings on light walls.
+  - **Showed:** he pinged pipes with a plain spot (flag icon) and extinguishers show a bottle icon, so the feed tells
+    the two apart. **Casino:** the second pipe is on **2F** (2F South Mezzanine, pinged 0:22:52 right after "a second
+    one not anywhere close to what the map was saying"). Casino has four by his walk: 2F Kitchen, 2F South
+    Mezzanine, a 1F one seen from 1F Janitor (no ping), and 1F Bathroom. Ours has three: two at z 35.6 and one at
+    z 31.2. Bank: 1F Electrical Room on his second look. Full table: `pipe_walk_pings.md`.
+  - The one replay of the evening, the solo Bank custom game (18:03, stick match 237), has no prop hit packets and no
+    fire resource: he shot nothing (`g11_pipe9_bank1230.py` → `.txt`, `g11_pipe3_1230.txt`; the Kafe game after it
+    shows none either).
+  - **Open:** matching each ping's room to our object ids (needs room labels on the plans); whether a ping shows up
+    in a replay (with a position), which would locate a pipe exactly. Untested: the only replay of the evening has
+    three pings (1F Office Hallway on the extinguisher, B Secure Hallway, B Server Room) to look for.
 - **Open:** which of the 44 are gas pipes (Elijah, from the pictures; or a recording at a set-off time); whether the
   entity reference in the record is the shooter; reading the flags at the round end as "burning" or "used".
 - Earlier tries, kept:

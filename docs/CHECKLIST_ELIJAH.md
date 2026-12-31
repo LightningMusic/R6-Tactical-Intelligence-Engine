@@ -23,8 +23,13 @@ done; nothing here blocks the other work.
       confirmed. Added 2026-12-23.
       Your walk so far (2026-12-30) matches the list on Bank, Border, Chalet and the Clubhouse upper floors. Clubhouse
       basement still has 2 of ours to find, and Coastline has one more on our list than you found. The list only has
-      props someone shot in our games, so extra pipes are expected. Open question: on Casino, is the second pipe that
-      was far from the picture's mark on the second floor, or is it one of the two on the first floor?
+      props someone shot in our games, so extra pipes are expected.
+      Casino answered from your 30 Dec recording (no need to answer): the second one is on the **second floor**, at
+      2F South Mezzanine (you pinged it at 0:22:52). So Casino has four: 2F Kitchen, 2F South Mezzanine, one on 1F
+      seen from 1F Janitor, and 1F Bathroom. Bank, from your second look (0:17:39, 1F Electrical Room): two in the
+      basement and one on the first floor, which is exactly our three Bank props. Every ping you made, with the
+      game's room name and what you said:
+      `D:\R6_Archive\reports\night_2026-12-30\pipe_walk_pings.md`.
       To see the six that went off on 21 Dec (recording `2026-12-21 20-46-26.mkv` on the stick; times start 5 s
       before the hit; the recording shows only your screen, and you were 8–28 m away each time, so the in-game replay
       at the round timer may show it better):

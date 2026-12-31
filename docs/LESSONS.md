@@ -6,6 +6,14 @@ fixed it. Merge repeats instead of adding them again, and keep the whole file sh
 
 Format: `date - what went wrong - what fixed it - rule`.
 
+## 2026-12-30 - the recording's HUD is data
+- The Casino floor question was asked twice and he didn't remember. His recording already had the answer: the game
+  prints a room label for every ping and for where you stand, and the loading screen names the map. Rule: before
+  asking him where something was, read the HUD in the recording (ping feed, location label, map name, drill timer).
+- Whisper segment starts drift across long pauses (one segment "started" 5 minutes before its words). Rule: for exact
+  moments, re-run the stretch with word timestamps.
+- Map Training saves no replay, so a walk done there leaves only the recording.
+
 ## 2026-12-29 - a second witness for every new reading
 - "Packets stop beside the owner" looked like a pickup, but it also fits launched and wall-set gadgets (the owner is
   always near those), and the app's first run marked S.E.L.M.A.s and a Gu. The owner's counter going back up at that
