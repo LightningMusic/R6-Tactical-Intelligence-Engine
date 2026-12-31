@@ -39,10 +39,40 @@ def is_custom(match_type: Any) -> Optional[bool]:
     return n in CUSTOM_MATCH_TYPES or "custom" in n
 
 
-def is_competition(match_type: Any, *, unknown: bool = True) -> bool:
+def is_solo_custom(match_type: Any, players: Optional[int]) -> bool:
+    """A custom game with exactly one player in it: a map walk or practice alone, not a scrim. (2026-12-30: his
+    gas-pipe walk on Bank was stored as a one-round scrim win.) `players` None or 0 means nothing was stored to count,
+    which never makes a game solo."""
+    return bool(is_custom(match_type)) and players == 1
+
+
+def players_in(match: Any) -> Optional[int]:
+    """How many different players a match's rounds name (stored player_stats, or an import's raw_player_stats);
+    None when they name nobody."""
+    names: set[str] = set()
+    for r in getattr(match, "rounds", None) or []:
+        for s in getattr(r, "player_stats", None) or []:
+            p = getattr(s, "player", None)
+            n = getattr(p, "name", None) if p is not None else None
+            if n is None:
+                n = getattr(s, "player_id", None)
+                n = None if n is None else f"#{n}"
+            if n is not None:
+                names.add(str(n).strip().lower())
+        for d in getattr(r, "raw_player_stats", None) or []:
+            n = d.get("username") if isinstance(d, dict) else None
+            if n:
+                names.add(str(n).strip().lower())
+    return len(names) or None
+
+
+def is_competition(match_type: Any, *, unknown: bool = True, players: Optional[int] = None) -> bool:
     """Whether to treat this upload as one of our competition games. An unknown match type
     falls back to ``unknown`` (default True: never silently drop a real debrief just because
-    a replay failed to label itself — current r6-dissect always does)."""
+    a replay failed to label itself — current r6-dissect always does). A custom game with one
+    player (is_solo_custom) is not one."""
+    if is_solo_custom(match_type, players):
+        return False
     known = is_custom(match_type)
     return unknown if known is None else known
 
@@ -52,10 +82,11 @@ def is_competition(match_type: Any, *, unknown: bool = True) -> bool:
 _KINDS = {"ranked": "Ranked", "matchtype(7)": "Unranked", "quickmatch": "Quick match"}
 
 
-def game_kind(match_type: Any) -> Optional[str]:
-    """"Scrim", "Ranked", "Unranked", "Quick match" or "Other"; None when the match has no type saved."""
+def game_kind(match_type: Any, players: Optional[int] = None) -> Optional[str]:
+    """"Scrim", "Practice" (a custom game with one player), "Ranked", "Unranked", "Quick match" or "Other"; None when
+    the match has no type saved."""
     if is_custom(match_type):
-        return "Scrim"
+        return "Practice" if is_solo_custom(match_type, players) else "Scrim"
     name = match_type_name(match_type)
     return _KINDS.get(name.lower(), "Other") if name else None
 

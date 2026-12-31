@@ -105,6 +105,13 @@ def test_game_kinds():
         == ["Scrim", "Ranked", "Unranked", "Quick match", "Other", None]
 
 
+def test_practice_rounds_show_only_when_practice_is_chosen():
+    """A custom game alone (his 2026-12-30 map walk) must not add a round to All games, Scrims or Solo."""
+    rounds = [_round(1), _round(2, kind="Practice"), _round(3, kind="Ranked")]
+    shown = {k: [r.match_id for r in SP.select(rounds, Filters(kind=k))] for k in (None, "Scrim", "Solo", "Practice")}
+    assert shown == {None: [1, 3], "Scrim": [1], "Solo": [3], "Practice": [2]}
+
+
 # -- filters ----------------------------------------------------------------------------------------------
 
 def _round(n, **kw):

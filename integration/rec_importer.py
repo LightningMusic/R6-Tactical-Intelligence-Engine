@@ -445,6 +445,23 @@ class RecImporter:
         mt = raw.get("matchType")
         return mt if isinstance(mt, dict) else None
 
+    @classmethod
+    def peek_player_count(cls, folder: Path, dissect_path: Path = R6_DISSECT_PATH) -> Optional[int]:
+        """How many players the FIRST .rec of a replay folder lists (one dissect of one round), so the server can
+        tell a custom game played alone (a map walk) from a scrim. None when there's nothing to read."""
+        recs = sorted(Path(folder).glob("*.rec"))
+        if not recs:
+            return None
+        try:
+            raw, _err = cls(dissect_path=dissect_path)._run_dissect_with_retry(recs[0])
+        except Exception:
+            return None
+        if not isinstance(raw, dict):
+            return None
+        names = {str(p.get("username")).lower() for p in raw.get("players") or []
+                 if isinstance(p, dict) and p.get("username")}
+        return len(names) or None
+
     def import_multiple_folders(
         self,
         folders: list[Path],

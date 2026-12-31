@@ -21,7 +21,8 @@ from analysis.stats_page import (FEW_ROUNDS, MOMENT_KINDS, Filters, Moment, Roun
 GREY = QColor("#8c8c8c")
 CHOOSE_DATES = -1
 KINDS = [("All games", None), ("Scrims (custom lobbies)", "Scrim"), ("Solo (everything else)", "Solo"),
-         ("   Ranked", "Ranked"), ("   Unranked", "Unranked"), ("   Quick match", "Quick match"), ("   Other", "Other")]
+         ("   Ranked", "Ranked"), ("   Unranked", "Unranked"), ("   Quick match", "Quick match"), ("   Other", "Other"),
+         ("Practice (custom game alone, not counted elsewhere)", "Practice")]
 DATES = [("All time", None), ("Last 7 days", 7), ("Last 30 days", 30), ("Last 90 days", 90),
          ("Choose dates…", CHOOSE_DATES)]
 PLAYER_COLUMNS = ["Player", "Rounds", "Rounds won", "Rating", "Kills", "Deaths", "First kills", "First deaths",

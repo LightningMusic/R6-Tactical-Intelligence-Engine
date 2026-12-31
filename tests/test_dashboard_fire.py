@@ -135,6 +135,14 @@ def test_pug_matches_are_kept_out_of_team_numbers():
     assert [m.match_id for m in kept] == [1, 4]
 
 
+def test_a_custom_game_with_one_player_is_left_out():
+    """A map walk alone (CustomGameLocal, one player) is practice, not one of our games."""
+    from analysis.dashboard_stats import competition_matches
+    kept = competition_matches([_m(1, "CustomGameLocal", (1,)), _m(2, "CustomGameOnline", (1, 2)),
+                                _m(3, "CustomGameOnline", ())], {1, 2, 3, 4, 5})
+    assert [m.match_id for m in kept] == [2, 3]
+
+
 def test_an_unlabelled_match_is_kept_when_the_roster_cannot_be_checked():
     """Without team_ids there is nothing to count, so unknown stays kept rather than silently
     emptying the dashboard."""

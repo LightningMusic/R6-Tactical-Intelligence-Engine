@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import Any, Iterable, Optional
 
-from analysis.match_type import game_kind
+from analysis.match_type import game_kind, players_in
 from analysis.rating import rate_rounds, score
 from analysis.replay_fights import KEYS as FIGHT_KEYS, round_fights
 from analysis.round_sides import ReadableRound, match_sides, norm, readable_rounds
@@ -104,7 +104,8 @@ THROWN = {"Frag Grenade", "Impact Grenade", "Nitro Cell", "Stun Grenade", "Smoke
 @dataclass(frozen=True)
 class Filters:
     player_id: Optional[int] = None
-    kind: Optional[str] = None              # "Scrim", "Solo" (everything else that is known), or one game_kind
+    kind: Optional[str] = None              # "Scrim", "Solo" (everything else that is known), or one game_kind;
+                                            # "Practice" rounds show only when it is chosen
     map: Optional[str] = None
     site: Optional[tuple[str, str]] = None  # (map, site)
     side: Optional[str] = None
@@ -359,7 +360,7 @@ def match_rounds(match: Any, roster: set[int], events: Optional[dict], positions
     readable = {rd.round.round_number: rd for rd in readable_rounds(match, events, None, positions)}
     points = {(n, pid): sum(parts.values())
               for n, pid, parts in rate_rounds(match, events, None, positions, aliases)}
-    kind = game_kind(getattr(match, "match_type", None))
+    kind = game_kind(getattr(match, "match_type", None), players_in(match))
     played = getattr(match, "datetime_played", None)
     spoken = _comms_rounds(comms)
     openings = {int(f["round"]): f for f in (comms or {}).get("openings") or [] if f.get("round") is not None}
@@ -558,6 +559,8 @@ def select(rounds: Iterable[RoundFacts], f: Filters) -> list[RoundFacts]:
         if ((f.map and r.map != f.map) or (f.site and (r.map, r.site) != f.site) or (f.side and r.side != f.side)
                 or (f.since and (not r.day or r.day < f.since)) or (f.until and (not r.day or r.day > f.until))):
             continue
+        if r.kind == "Practice" and f.kind != "Practice":
+            continue                                    # a custom game alone (a map walk) counts only when asked for
         if f.kind == "Solo":
             if r.kind in (None, "Scrim"):
                 continue

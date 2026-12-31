@@ -84,6 +84,16 @@ class SessionProcessingService:
             if server_settings.competitions_only():
                 from analysis import match_type as mt
                 mtype = cls._resolve_match_type(work_dir, meta_data)
+                players = cls._resolve_players(work_dir, meta_data) if mt.is_custom(mtype) else None
+                if mt.is_solo_custom(mtype, players):
+                    ServerRepository().update_analysis_status(
+                        session_id, "skipped",
+                        error=f"A custom game with one player ({mt.label(mtype)}): practice, not a competition — "
+                              f"uploaded and summarised, no debrief.",
+                    )
+                    print(f"[SessionProcessing] Session {session_id}: {mt.label(mtype)} with one player is "
+                          f"practice — skipping transcription and AI (competitions_only).")
+                    return summary
                 if not mt.is_competition(mtype):
                     ServerRepository().update_analysis_status(
                         session_id, "skipped",
@@ -121,6 +131,21 @@ class SessionProcessingService:
                                                dissect_path=server_settings.R6_DISSECT_PATH)
         except Exception as e:
             print(f"[SessionProcessing] Could not read match type for the competition gate: {e}")
+            return None
+
+    @classmethod
+    def _resolve_players(cls, work_dir: Path, meta_data: Optional[dict]) -> Optional[int]:
+        """How many players the match had, for telling a custom game played alone from a scrim: the client's
+        metadata value when it carries one, otherwise a one-round peek at the replay. None when unknown."""
+        n = (meta_data or {}).get("player_count")
+        if isinstance(n, int) and n > 0:
+            return n
+        try:
+            from integration.rec_importer import RecImporter
+            return RecImporter.peek_player_count(work_dir / "replays",
+                                                 dissect_path=server_settings.R6_DISSECT_PATH)
+        except Exception as e:
+            print(f"[SessionProcessing] Could not count players for the competition gate: {e}")
             return None
 
     @classmethod

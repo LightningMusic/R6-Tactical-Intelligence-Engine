@@ -216,7 +216,7 @@ def pair_with_ours(games: Iterable[Game], conn: sqlite3.Connection) -> None:
         g.ours = mid
         m = conn.execute("SELECT map, match_type FROM matches WHERE match_id=?", (mid,)).fetchone()
         g.map_name = (m[0] if m and m[0] else f"map {g.map_id}")
-        g.kind = game_kind(m[1]) or "" if m else ""
+        g.kind = game_kind(m[1], len(users) or None) or "" if m else ""
         ops: dict[tuple[int, str], str] = {}
         for rn, pid, op in conn.execute(
                 "SELECT r.round_number, s.player_id, o.name FROM player_round_stats s JOIN rounds r USING(round_id) "

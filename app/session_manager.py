@@ -14,6 +14,7 @@ from models.match import Match, Round
 from datetime import datetime
 from analysis.transcript_parser import TranscriptParser
 from analysis.timeline_aligner import TimelineAligner
+from analysis.match_type import players_in
 from app.packaging import SessionPackage, generate_session_id
 from app.upload_queue import UploadQueue, QUEUE_DIR
 
@@ -522,6 +523,9 @@ class SessionManager:
                 # transcription + AI on it without re-dissecting. See
                 # analysis/match_type.py.
                 "match_type": result.match_type,
+                # How many players the match had: a custom game with one player
+                # is practice (a map walk), not a competition.
+                "player_count": players_in(result),
             }
             # Names this client already knows for the match's in-game IDs,
             # so the server's catalog learns them too -- including a map

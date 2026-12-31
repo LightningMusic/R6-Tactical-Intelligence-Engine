@@ -160,17 +160,19 @@ def competition_matches(matches: list, team_ids: Optional[set] = None) -> list:
       pre-v6 rows include 9 matches with NOBODY from the roster in them. A match with fewer than
       MIN_ROSTER_FOR_TEAM of our players cannot say anything about the team, whatever its label.
 
-    An explicit custom lobby is always kept, since that is the game telling us directly; real
+    An explicit custom lobby is kept, since that is the game telling us directly; real
     customs sometimes show only 2 linked roster players when the others were never linked.
+    The one exception is a custom game with a single player in it (match_type.is_solo_custom).
     """
-    from analysis.match_type import is_custom
+    from analysis.match_type import is_custom, is_solo_custom, players_in
 
     out = []
     for m in matches:
         kind = getattr(m, "match_type", None)
         known = is_custom(kind)
         if known is True:
-            out.append(m)
+            if not is_solo_custom(kind, players_in(m)):   # a custom game alone (a map walk) is no competition
+                out.append(m)
         elif known is False:
             continue                                  # Ranked / QuickMatch: never one of ours
         elif team_ids is None or roster_players(m, team_ids) >= MIN_ROSTER_FOR_TEAM:
