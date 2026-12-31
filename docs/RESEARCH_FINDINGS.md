@@ -324,6 +324,21 @@ are gas pipes is open. Scripts and outputs: `g11_pipe*.py` / `.txt` in
   House, Plane), which fits props that came with a later season. Every record has the same shape
   (`g11_pipe6.py`), so the record can't tell a gas pipe from another prop that reacts to being shot (fire
   extinguishers, if the game has them, untested).
+- **Elijah walked the maps in game (2026-12-30, still going).** His counts against the list: Bank B 2 + 1F 1 (= ours;
+  his first look at 1F found only the fire extinguisher, then the pipe), Border 2F 2 + 1F 1 (= ours; he also saw 2
+  extinguishers on each of 2F and 1F, none on our list), Chalet B 2 (= ours), Calypso Casino 2F 1–2 + 1F 2 (ours 2F 2 +
+  1F 1; one far from our drawn spot; which floor that one is on: asked), Clubhouse 2F 2 + 1F 3 with two on stair flights
+  (ours: #3 z 1.9 and #8 z -2.7 sit between floors) + B 1 so far (ours B 3), Coastline 1 (ours 2, 1F, 11.7 m apart:
+  open). The list only holds props someone shot in our 1,418 rounds, so unlisted pipes are expected; the drawn spots
+  come from our own plan alignment and are off in places. Extinguisher vs pipe still untested.
+- **Recording times for the six that went off on 21 Dec** (`g11_pipe8_rectimes.py` → `g11_pipe8_rectimes.txt`, 14 events,
+  `analysis.vod_index.spot` on the stick's recordings). A prop's first hit is its change packet with flag **0x0140**; the
+  confirmed Fortress pipe's is at 84.94 s (stats.cc gas-fire damage at 85 s). Then either **0x08C0 13.1–15.1 s later**
+  after one or two hits (6 events: reads as fire burning out after ~15 s, untested) or **0x0880** (7: 0.0 s after the hit
+  in 2, then 5.0, 7.1, 13.1, 15.1 and 77 s; Bank r2's on the tick Elijah's wire went); 1 hit at 216 s had neither before
+  the round ended. Meaning of the two endings: open.
+  Elijah was alive at 11 of the 14 hits but 7.9–55 m from the prop, so his recording may not show it; best moment per
+  prop is in CHECKLIST_ELIJAH.md.
 - **Open:** which of the 44 are gas pipes (Elijah, from the pictures; or a recording at a set-off time); whether the
   entity reference in the record is the shooter; reading the flags at the round end as "burning" or "used".
 - Earlier tries, kept:

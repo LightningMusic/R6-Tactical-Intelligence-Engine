@@ -21,6 +21,21 @@ done; nothing here blocks the other work.
       `D:\R6_Archive\reports\replay_re\step11_map_data_2026-12-21\props_2026-12-23\all_props.png`: 44 props on 17 maps
       that react when shot. Say which are gas pipes (by the number on each picture). Fortress `630157B535` is already
       confirmed. Added 2026-12-23.
+      Your walk so far (2026-12-30) matches the list on Bank, Border, Chalet and the Clubhouse upper floors. Clubhouse
+      basement still has 2 of ours to find, and Coastline has one more on our list than you found. The list only has
+      props someone shot in our games, so extra pipes are expected. Open question: on Casino, is the second pipe that
+      was far from the picture's mark on the second floor, or is it one of the two on the first floor?
+      To see the six that went off on 21 Dec (recording `2026-12-21 20-46-26.mkv` on the stick; times start 5 s
+      before the hit; the recording shows only your screen, and you were 8–28 m away each time, so the in-game replay
+      at the round timer may show it better):
+      - Bank #1 (basement): round 5 of the 21:54 match, round timer **1:47**, recording **1:25:37** (you 8 m away).
+        Also round 2, timer 2:43, recording 1:13:51.
+      - Bank #2 (basement): round 2 of the 21:54 match, prep **0:23**, recording **1:13:11** (you 28 m away).
+      - Fortress #1 (the confirmed pipe): round 2 of the 23:07 match, timer **2:20**, recording **2:26:59** (16 m).
+      - Fortress #2: round 4 of the 23:47 match, timer **1:39**, recording **3:16:46** (8 m).
+      - Nighthaven Labs #1 (2F): round 7 of the 21:16 match, timer **2:39**, recording **57:53** (13 m).
+      - Nighthaven Labs #2 (1F): round 1 of the 21:16 match, prep **0:11**, recording **32:00** (22 m, you a floor up).
+      All 14 moments: `D:\R6_Archive\reports\replay_re\step11_map_data_2026-12-21\g11_pipe8_rectimes.txt`.
 - [ ] **What did you queue for the "type 22" games?** Seven games on 11, 16 and 21 December are stored as an unnamed
       playlist. The replay header says they have exactly the Ranked game settings and the new Ranked playlist, so they're
       probably Ranked. If you remember (or see it on the end screen in a recording), say so and the app will show them as
